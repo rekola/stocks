@@ -239,13 +239,77 @@ double Quotes::low(int r) const { return groupRange(*snapshot_, mix(r), period_,
 void Quotes::setPeriod(Period period) {
   period_ = period;
   traces_.clear();
-  built_[CHANGE] = built_[HIGH] = built_[LOW] = false;  // other numbers; every other sort key stands
+  built_[CHANGE] = built_[HIGH] = built_[LOW] = false;  // other numbers; every other sort key stands (the volume and the market value are the latest day's, not the period's)
 }
 
 namespace {
-bool isNumeric(int column) { return column == Quotes::PRICE || column == Quotes::CHANGE || column == Quotes::HIGH || column == Quotes::LOW; }
-size_t numberSlot(int column) { return column == Quotes::PRICE ? 0 : column == Quotes::CHANGE ? 1 : column == Quotes::HIGH ? 2 : 3; }
+bool isNumeric(int column) {
+  return column == Quotes::PRICE || column == Quotes::CHANGE || column == Quotes::HIGH || column == Quotes::LOW || column == Quotes::VOLUME ||
+         column == Quotes::MARKET_CAP;
+}
+size_t numberSlot(int column) {
+  switch (column) {
+    case Quotes::PRICE: return 0;
+    case Quotes::CHANGE: return 1;
+    case Quotes::HIGH: return 2;
+    case Quotes::LOW: return 3;
+    case Quotes::VOLUME: return 4;
+    default: return 5;
+  }
+}
+
+// A volume or a market value as a short number: 1.23M, 45.6k, 789.
+std::string compact(double v) {
+  if (v >= 1e12) return fixed(v / 1e12, 2) + "T";
+  if (v >= 1e9) return fixed(v / 1e9, 2) + "G";
+  if (v >= 1e6) return fixed(v / 1e6, 2) + "M";
+  if (v >= 1e3) return fixed(v / 1e3, 1) + "k";
+  return fixed(v, 0);
+}
 }  // namespace
+
+bool Quotes::setLayout(bool narrow, bool volume, bool marketCap) {
+  std::vector<int> columns = {ICON, BASE, QUOTE, NAME, MARKET, PRICE, CHANGE};
+  if (!narrow) {
+    columns.push_back(LOW);
+    columns.push_back(HIGH);
+  }
+  if (volume) columns.push_back(VOLUME);
+  if (marketCap) columns.push_back(MARKET_CAP);
+  columns.push_back(HISTORY);
+  if (columns == columns_) return false;
+  columns_ = std::move(columns);
+  return true;
+}
+
+// What the used members traded on their latest day, together: the volume of the last daily bar of each (a bar with no volume says none).
+// A member whose last bar is older than the others' has stopped, and is no more counted than it is in the price (Group.h).
+double Quotes::volume(int r) const {
+  const Mix & m = mix(r);
+  Timestamp newest = 0;
+  std::vector<Candle> last;
+  for (const Member & member : m.members) {
+    if (member.state != MemberState::Used) continue;
+    const Seq<Candle> days = snapshot_->queue(member.edge, Resolution::Day);
+    if (days.empty()) continue;
+    last.push_back(days.back());
+    newest = std::max(newest, days.back().time);
+  }
+  double sum = 0;
+  bool any = false;
+  for (const Candle & c : last)
+    if (c.time == newest && isDefined(c.volume)) {
+      sum += c.volume;
+      any = true;
+    }
+  return any && sum > 0 ? sum : kUndefined;
+}
+
+double Quotes::marketCap(int r) const {
+  const auto v = snapshot_->attribute(edge(r).base, predicate::marketCap);
+  const std::optional<double> cap = v ? asReal(*v) : std::nullopt;
+  return cap && *cap > 0 ? *cap : kUndefined;
+}
 
 std::string changeTitle(Period period) { return std::string("Change ") + info(period).label; }
 std::string highTitle(Period period) { return std::string(info(period).label) + " high"; }
@@ -265,6 +329,11 @@ std::string Quotes::text(int r, int c) const {
     case LOW: {
       const double v = c == HIGH ? high(r) : low(r);
       return isDefined(v) ? priceText(r, v) : "";  // not known: nothing, not a zero
+    }
+    case VOLUME:
+    case MARKET_CAP: {
+      const double v = c == VOLUME ? volume(r) : marketCap(r);
+      return isDefined(v) ? compact(v) : "";
     }
     case CHANGE: {
       const double v = change(r);
@@ -302,8 +371,8 @@ std::optional<cellui::Color> Quotes::color(int r, int c) const {
 std::optional<double> Quotes::number(int r, int c) const {
   c = own(c);
   if (c == PRICE) return price(r);
-  if (c == CHANGE || c == HIGH || c == LOW) {
-    const double v = c == CHANGE ? change(r) : c == HIGH ? high(r) : low(r);
+  if (c == CHANGE || c == HIGH || c == LOW || c == VOLUME || c == MARKET_CAP) {
+    const double v = c == CHANGE ? change(r) : c == HIGH ? high(r) : c == LOW ? low(r) : c == VOLUME ? volume(r) : marketCap(r);
     return isDefined(v) ? std::optional<double>(v) : std::nullopt;
   }
   return std::nullopt;
@@ -316,7 +385,12 @@ void Quotes::build(int column) const {
     std::vector<double> & v = numbers_[numberSlot(column)];
     v.resize(static_cast<size_t>(n));
     for (int r = 0; r < n; r++) {
-      v[static_cast<size_t>(r)] = column == PRICE ? price(r) : column == CHANGE ? change(r) : column == HIGH ? high(r) : low(r);
+      v[static_cast<size_t>(r)] = column == PRICE    ? price(r)
+                                  : column == CHANGE ? change(r)
+                                  : column == HIGH   ? high(r)
+                                  : column == LOW    ? low(r)
+                                  : column == VOLUME ? volume(r)
+                                                     : marketCap(r);
     }
   } else if (column < HISTORY) {
     std::vector<std::string> & v = texts_[column];
@@ -332,7 +406,7 @@ void Quotes::build(int column) const {
 
 int Quotes::compare(int a, int b, int column) const {
   column = own(column);
-  if (column <= ICON || column >= HISTORY) return 0;  // the icon and the trace sort as equal
+  if (column <= ICON || column == HISTORY) return 0;  // the icon and the trace sort as equal (and a column the table does not have)
   if (!built_[column]) build(column);
   if (isNumeric(column)) {
     const std::vector<double> & v = numbers_[numberSlot(column)];

@@ -53,7 +53,7 @@ const FactField kFactFields[] = {
     {"instrument_info", "instrument_pawn_percentage", "collateral-percent", Kind::Integer},
     {"statistical_info", "number_of_owners", "owners", Kind::Integer},  // Nordnet accounts that hold it
     // a stock: the figures and the calendar
-    {"company_info", "market_cap", "market-cap", Kind::Real},
+    {"company_info", "market_cap", predicate::marketCap, Kind::Real},
     {"company_info", "report_date", "report-day", Kind::Day},
     {"company_info", "report_type", "report-type", Kind::Text},
     {"company_info", "report_description", "report-description", Kind::Text},

@@ -1423,6 +1423,37 @@ TEST(a_display_that_becomes_narrow_hides_the_high_and_low_and_the_sort_follows_i
   CHECK(f.text().find("3m low") != std::string::npos);
 }
 
+TEST(a_stock_preset_shows_the_latest_days_volume_and_the_market_value_on_a_wide_display_and_a_preset_of_other_things_does_not) {
+  Fixture f(false, 150);
+  const EdgeKey nokia = addNokia(*f.store);
+  f.store->appendCandles(nokia, Resolution::Day, {{dayNumber(2026, 1, 6), 1, 1, 1, 4.4, 2500000}});
+  f.app->execute("show-nasdaq-helsinki");
+  CHECK(f.text().find("Volume") != std::string::npos && f.text().find("Mkt cap") != std::string::npos);
+  Table & t = f.browser->table();
+  auto & q = static_cast<Quotes &>(*t.model());
+  CHECK(q.rowCount() == 1);
+  CHECK(q.text(0, q.tableColumn(Quotes::VOLUME)) == "2.50M");  // the table's columns, not the model's
+  CHECK(q.text(0, q.tableColumn(Quotes::MARKET_CAP)) == "12.3k");
+  CHECK(*q.number(0, q.tableColumn(Quotes::VOLUME)) == 2500000 && q.ownColumn(q.tableColumn(Quotes::MARKET_CAP)) == Quotes::MARKET_CAP);
+  CHECK(q.tableColumn(Quotes::VOLUME) < q.tableColumn(Quotes::HISTORY));  // before the trace
+
+  // The sort follows its column to a preset that has it, and is dropped for one that has not.
+  t.sortBy(q.tableColumn(Quotes::VOLUME), SortOrder::DESCENDING);
+  f.app->execute("show-all");
+  auto & all = static_cast<Quotes &>(*t.model());
+  CHECK(t.sortColumn() == all.tableColumn(Quotes::VOLUME) && t.sortOrder() == SortOrder::DESCENDING);
+  f.app->execute("show-indices");
+  CHECK(f.text().find("Mkt cap") == std::string::npos && f.text().find("Volume") == std::string::npos && t.sortColumn() == -1);
+
+  // Less room: no such columns, and the sort by one goes.
+  f.app->execute("show-nasdaq-helsinki");
+  t.sortBy(static_cast<Quotes &>(*t.model()).tableColumn(Quotes::MARKET_CAP), SortOrder::ASCENDING);
+  resizeTo(f, 120);
+  CHECK(f.text().find("Mkt cap") == std::string::npos && t.sortColumn() == -1);
+  resizeTo(f, 150);
+  CHECK(f.text().find("Volume") != std::string::npos && f.text().find("Mkt cap") != std::string::npos);
+}
+
 TEST(the_days_change_of_a_rate_is_the_difference_from_the_previous_close_in_basis_points) {
   RateWorld w;
   EdgeKey k = w.edgeOf("A", kPercentUnit, 3.00, 3.105);
