@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <set>
 #include <fstream>
@@ -519,23 +520,59 @@ TEST(a_refusal_is_refused_and_a_wrong_request_is_a_bug_that_is_said_with_the_ser
   CHECK(listener.messages.size() == 1 && listener.messages[0].find("a malformed id") != std::string::npos);
 }
 
-TEST(an_answer_that_is_not_a_summary_writes_nothing_is_said_and_is_asked_again_later_not_lost) {
+TEST(an_answer_that_is_not_a_summary_writes_nothing_is_said_and_is_not_counted_against_the_edges) {
   Loaded w;
+  const auto good = w.server.answer;
+  // Three bad answers in a row (a proxy's page, a server starting) are Later for every edge, and said once each time they differ.
   int request = 0;
   for (const char * body : {"<html>Bad gateway</html>", R"({"instruments": [{"id": "x"}], "missing": 3})", "nonsense"}) {
     w.server.answer = [body](const std::string &) { return ok(body); };
-    const auto outcomes = loadBatch(w, {kEurusd, kGold}, request++);
-    CHECK(outcomes == std::vector<Outcome>(2, Outcome::Later));  // answered, so no pause of the loader; and not Missing for the session
+    const auto outcomes = loadBatch(w, {kEurusd, kGold}, MarketServerHistory::Daily);
+    CHECK(outcomes == std::vector<Outcome>(2, Outcome::Later));  // answered, so the loader does not stop everything; and not Missing for the session
     CHECK(w.store->snapshot()->queues(kEurusd).empty());
     const auto notices = w.source.historyProvider()->takeNotices();
     CHECK(notices.size() == 1 && notices[0].find("not a summary") != std::string::npos);
-    CHECK(w.source.historyProvider()->takeNotices().empty());
+    request++;
   }
-  // For ever it would be asked, so a few times and then given up.
+  // Then a real one: the edges load from it, none is Missing, and what the bad answers did not use up is intact.
+  w.server.answer = good;
+  CHECK(loadBatch(w, {kEurusd, kGold}, MarketServerHistory::Daily) == std::vector<Outcome>(2, Outcome::Ok));
+  CHECK(w.store->snapshot()->coverage(kEurusd, Resolution::Day) && w.store->snapshot()->coverage(kGold, Resolution::Day));
+  // The count of bad answers starts over: three more are Later again.
   w.server.answer = [](const std::string &) { return ok("nonsense"); };
-  CHECK(loadBatch(w, {kSpx}, MarketServerHistory::Weekly)[0] == Outcome::Later);
-  CHECK(loadBatch(w, {kSpx}, MarketServerHistory::Weekly)[0] == Outcome::Later);
-  CHECK(loadBatch(w, {kSpx}, MarketServerHistory::Weekly)[0] == Outcome::Missing);
+  for (int i = 0; i < MarketServerHistory::kBadAnswers; i++) CHECK(loadBatch(w, {kSpx}, MarketServerHistory::Weekly)[0] == Outcome::Later);
+  // Past them, Offline: the loader's pause applies, for as long as the answers stay bad. And no edge is given up for it.
+  for (int i = 0; i < 5; i++) CHECK(loadBatch(w, {kSpx}, MarketServerHistory::Weekly)[0] == Outcome::Offline);
+  w.server.answer = good;
+  CHECK(loadBatch(w, {kSpx}, MarketServerHistory::Weekly)[0] == Outcome::Ok);
+}
+
+TEST(answers_that_are_never_a_summary_are_paced_by_the_loaders_pause_and_the_edges_load_when_the_server_answers) {
+  Loaded w;
+  const auto good = w.server.answer;
+  std::atomic<int> asked{0};
+  w.server.answer = [&](const std::string &) {
+    asked++;
+    return ok("<html>starting</html>");
+  };
+  // FakeHttp keeps its urls from any thread: the loader's thread is the only one that asks while it runs.
+  HistoryLoader::Options options;
+  options.pause = std::chrono::milliseconds(0);
+  options.later_pause = std::chrono::milliseconds(10);
+  options.offline_pause = std::chrono::milliseconds(300);
+  auto borrowed = std::make_unique<Borrowed>();
+  borrowed->inner = &w.server;
+  HistoryLoader loader(std::shared_ptr<Store>(w.store.get(), [](Store *) {}), std::move(borrowed), options, [] {});
+  loader.addProvider(w.source.historyProvider());
+  loader.want({kEurusd, kGold});
+  std::this_thread::sleep_for(std::chrono::milliseconds(700));
+  // kBadAnswers+1 requests at once, then one a pause: not a spin.
+  CHECK(asked >= MarketServerHistory::kBadAnswers + 1 && asked <= MarketServerHistory::kBadAnswers + 4);
+  CHECK(!w.store->snapshot()->coverage(kEurusd, Resolution::Day));
+  // The server answers properly: the edges load at the next try, with nothing restarted.
+  w.server.answer = good;
+  loader.waitIdle();
+  CHECK(w.store->snapshot()->coverage(kEurusd, Resolution::Day) && w.store->snapshot()->coverage(kGold, Resolution::Day));
 }
 
 TEST(a_queue_that_cannot_be_read_loses_only_its_edge_with_one_message_and_the_others_are_written) {
@@ -682,4 +719,54 @@ TEST(one_edge_not_loaded_yet_pauses_nothing_the_others_load_and_it_is_given_up_a
   loader.want({kGold, kEurusd, kSpx});
   loader.waitIdle();
   CHECK(w.server.summaryUrls.size() == static_cast<size_t>(MarketServerHistory::kTries));  // given up
+}
+
+// ---- A list read before an ingest
+
+TEST(a_list_older_than_the_bars_received_is_out_of_date_so_a_missing_finer_queue_is_later_and_the_list_is_read_again) {
+  Loaded w;
+  const int64_t lastDay = 739933;
+  const Timestamp dayStart = (lastDay - kUnixEpochDayNumber) * 86400;
+  // The list was read before an ingest added intraday bars: the latest bar it knows of the edge is the day's, a day before the daily bar that comes.
+  for (json & i : w.server.instruments["instruments"])
+    if (i["id"] == marketServerEdgeId(kEurusd)) i["last_bar_time"] = dayStart - 86400;
+  w.source.load(*w.store, w.server, w.listener);
+  json withFive;
+  for (json & i : w.server.everything["instruments"])
+    if (i["id"] == marketServerEdgeId(kEurusd)) {
+      withFive = i["queues"]["5m"];
+      i["queues"].erase("5m");  // not loaded yet
+    }
+  const auto provider = std::static_pointer_cast<MarketServerHistory>(w.source.historyProvider());
+  CHECK(loadBatch(w, {kEurusd}, MarketServerHistory::Intraday)[0] == Outcome::Later);  // not Ok: the list proves nothing
+  CHECK(!w.store->snapshot()->coverage(kEurusd, Resolution::Min5));
+  // The history asks for the list to be read again, and the source does it at its next look (the details loop of the runner), once.
+  const size_t reads = static_cast<size_t>(std::count(w.server.urls.begin(), w.server.urls.end(), std::string(kUrl) + "/instruments"));
+  for (json & i : w.server.instruments["instruments"])
+    if (i["id"] == marketServerEdgeId(kEurusd)) i["last_bar_time"] = 1794603600;  // as an ingest left it: a 5-minute bar
+  CHECK(w.source.loadDetails(*w.store, w.server, w.listener));
+  CHECK(static_cast<size_t>(std::count(w.server.urls.begin(), w.server.urls.end(), std::string(kUrl) + "/instruments")) == reads + 1);
+  CHECK(w.source.loadDetails(*w.store, w.server, w.listener));
+  CHECK(static_cast<size_t>(std::count(w.server.urls.begin(), w.server.urls.end(), std::string(kUrl) + "/instruments")) == reads + 1);  // not again
+  // The queue comes; with the current list the answer is Ok, with its intraday bars.
+  for (json & i : w.server.everything["instruments"])
+    if (i["id"] == marketServerEdgeId(kEurusd)) i["queues"]["5m"] = withFive;
+  CHECK(loadBatch(w, {kEurusd}, MarketServerHistory::Intraday)[0] == Outcome::Ok);
+  CHECK(!w.store->snapshot()->candles(kEurusd, Resolution::Min5).candles.empty());
+  CHECK(!provider->takeListOutOfDate());
+}
+
+TEST(a_current_list_still_lets_an_edge_with_only_daily_bars_be_ok_after_one_request) {
+  Server server;
+  goldHasDaysOnly(server);
+  auto store = plainStore();
+  Listener listener;
+  MarketServerSource::Options o;
+  o.url = kUrl;
+  MarketServerSource source(o);
+  source.load(*store, server, listener);
+  CHECK(source.historyProvider()->loadBatch(*store, server, {kGold}, MarketServerHistory::Intraday, [] { return true; }) == std::vector<Outcome>{Outcome::Ok});
+  CHECK(!std::static_pointer_cast<MarketServerHistory>(source.historyProvider())->takeListOutOfDate());
+  source.loadDetails(*store, server, listener);
+  CHECK(std::count(server.urls.begin(), server.urls.end(), std::string(kUrl) + "/instruments") == 1L);  // nothing asked for a new list
 }

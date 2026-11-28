@@ -129,7 +129,14 @@ void MarketServerSource::report(SourceListener & listener, const std::string & t
   listener.message("market-server: " + text);
 }
 
-void MarketServerSource::load(Store & store, Http & http, SourceListener & listener) {
+void MarketServerSource::load(Store & store, Http & http, SourceListener & listener) { read(store, http, listener); }
+
+bool MarketServerSource::loadDetails(Store & store, Http & http, SourceListener & listener) {
+  if (history_->takeListOutOfDate() && !listener.cancelled()) read(store, http, listener);
+  return true;
+}
+
+void MarketServerSource::read(Store & store, Http & http, SourceListener & listener) {
   if (listener.cancelled()) return;
   const HttpResult r = http.get(options_.url + "/instruments");
   if (listener.cancelled() || http.cancelled()) return;  // no answer because it was stopped: nothing to say

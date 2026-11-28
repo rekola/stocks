@@ -39,6 +39,7 @@ class MarketServerSource : public Source {
     std::chrono::milliseconds refresh = std::chrono::minutes(10);       // the next look at /instruments
     std::chrono::milliseconds retry = std::chrono::seconds(30);         // after a look that got no answer
     std::chrono::milliseconds history_lifetime = std::chrono::minutes(5);
+    std::chrono::milliseconds list_check = std::chrono::seconds(5);    // how often the history is asked whether the list is out of date
   };
   MarketServerSource() : MarketServerSource(Options{}) {}
   explicit MarketServerSource(Options);
@@ -52,6 +53,10 @@ class MarketServerSource : public Source {
   void load(Store &, Http &, SourceListener &) override;
   std::chrono::milliseconds refreshInterval() const override { return reached_ ? options_.refresh : options_.retry; }
   std::shared_ptr<HistoryProvider> historyProvider() override { return history_; }
+  // Not details: the runner calls this every detailsInterval() (as long as it says "more"), and it is how the history, which runs on another thread,
+  // has /instruments read again soon: when an answer showed that the list is out of date, it is read here, and not at the next refresh. Always "more".
+  bool loadDetails(Store &, Http &, SourceListener &) override;
+  std::chrono::milliseconds detailsInterval() const override { return options_.list_check; }
 
   // What a /instruments answer is made into: the rows. Throws std::runtime_error where the answer is no list of instruments. `said` is
   // told once of each instrument that cannot be made (it is skipped), `datasets` gets the codes of the datasets of those that were, and `lastBars` the latest bar time the server says of each (by id).
@@ -60,6 +65,7 @@ class MarketServerSource : public Source {
 
  private:
   void report(SourceListener &, const std::string & text);
+  void read(Store &, Http &, SourceListener &);  // /instruments into the rows
 
   Options options_;
   std::shared_ptr<MarketServerHistory> history_;

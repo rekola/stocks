@@ -66,8 +66,11 @@ next to them, up to 50 edges in a request (`/summary?edge=ID,…&resolution=R`) 
 Bars of a row that was loaded are asked for again after five minutes, when the row is on the screen. A row the server lists but has not
 read from its disk yet is asked for again after five seconds, three times at most, and holds up no other row; a row the server has only
 daily bars of is done after one request and shows its day from them; a part of an answer that cannot be read loses its row only,
-and is said once; and an answer that is no summary at all is asked for again later. Only when the server gives no answer does the app
-stop asking for a minute. The prices are the
+and is said once; and an answer that is no summary at all (a proxy's page, a server starting) is asked for again later three times in a
+row, then once a minute for as long as it lasts, never counted against a row, and the rows load when the server answers properly. Only
+when the server gives no answer does the app stop asking for a minute. The list of instruments is read again within seconds when an
+answer shows it is out of date (bars later than the list says, after an ingest), so that a queue the server has not loaded yet is waited
+for and one it does not have is not. The prices are the
 bars' closes and are as old as their last bar, which lags by weeks (see Bars above): the table has no column for the age of
 a price, so look at the chart of a row, whose axis has the dates of its bars. If the server is down, the app says so once and
 tries again; the rows already loaded stay.
