@@ -50,6 +50,7 @@ class PhysicalSource : public Source {
   std::string description() const override { return "Physical gold (a bar by the gram, a coin by the ounce), estimated from the gold spot price of another source"; }
   void load(Store &, Http &, SourceListener &) override;
   // Until a spot price is found, it tries again every few seconds (the source that has it is loading); after, at the refresh.
+  Timeliness timeliness() const override { return Timeliness::Delayed; }  // an estimate made of a spot price
   std::chrono::milliseconds refreshInterval() const override { return misses_ > 0 ? std::min(refresh_, kRetry) : refresh_; }
 
  private:

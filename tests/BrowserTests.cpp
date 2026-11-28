@@ -8,6 +8,7 @@
 #include "Positions.h"
 #include "portfolio/Portfolio.h"
 #include "source/DatasetCodes.h"
+#include "source/KnownIsins.h"
 #include "Synthetic.h"
 #include "TransactionsView.h"
 #include "model/Dates.h"
@@ -351,7 +352,7 @@ TEST(a_preset_shows_one_row_per_group_with_what_its_datasets_say_together) {
 
 TEST(the_commodities_preset_has_the_metals_of_the_london_bullion_market_beside_those_of_no_market) {
   Fixture f(false);
-  InstrumentId gold = f.store->addInstrument("XAU", "Gold", InstrumentKind::Commodity, "XC0009655157");
+  InstrumentId gold = f.store->addInstrument("XAU", "Gold", InstrumentKind::Commodity, known_isin::kGold);
   InstrumentId silver = f.store->addInstrument("XAG", "Silver", InstrumentKind::Commodity, "XC0009653103");
   InstrumentId usd = f.store->addInstrument("USD", "US dollar", InstrumentKind::Currency);
   MarketId none = f.store->addMarket("XXXX", "No market"), bullion = f.store->addMarket("XLBM", "London Bullion Market");
@@ -1233,7 +1234,7 @@ TEST(the_currencies_preset_shows_the_coins_beside_the_currency_pairs_and_no_comm
   Fixture f(false);
   Rows rows = periodWorld(*f.store);
   InstrumentId coin = f.store->addInstrument("BTC", "Bitcoin", InstrumentKind::Crypto, "XTV15WLZJMF0");
-  InstrumentId gold = f.store->addInstrument("XAU", "Gold", InstrumentKind::Commodity, "XC0009655157");
+  InstrumentId gold = f.store->addInstrument("XAU", "Gold", InstrumentKind::Commodity, known_isin::kGold);
   for (InstrumentId base : {coin, gold})
     f.store->appendCandles({base, rows.riseFall.quote, rows.riseFall.market, rows.riseFall.dataset}, Resolution::Day, {{kToday, 1, 1, 1, 60000, 1}});
   f.app->execute("show-currencies");
@@ -2415,7 +2416,7 @@ TEST(the_physical_preset_has_what_is_held_in_hand_and_not_the_funds_or_the_spot)
   Holdings h = addHoldings(*f.store);
   addUntradables(*f.store, h);  // the fund is on XOFF too, and the index and the rate on XXXX
   InstrumentId gold = f.store->addInstrument("GOLDCOIN", "Gold coin (1 oz fine)", InstrumentKind::Commodity);
-  InstrumentId spot = f.store->addInstrument("GOLD", "Gold", InstrumentKind::Commodity, "XC0009655157");
+  InstrumentId spot = f.store->addInstrument("GOLD", "Gold", InstrumentKind::Commodity, known_isin::kGold);
   MarketId off = *f.store->snapshot()->findMarket(kOffExchange), none = *f.store->snapshot()->findMarket(kNoMarket);
   DatasetId data = f.store->addDataset(kPhysicalDataset, "Estimate");
   for (const EdgeKey & k : {EdgeKey{gold, h.usd, off, data}, EdgeKey{spot, h.usd, none, h.user}})
@@ -2431,6 +2432,28 @@ TEST(the_physical_preset_has_what_is_held_in_hand_and_not_the_funds_or_the_spot)
   f.app->execute("show-physical");
   CHECK(f.browser->context() == Context::Markets && quotes != nullptr);
   CHECK(!f.app->commands().description("show-physical").empty());
+}
+
+TEST(the_commodities_preset_leaves_out_what_is_only_held_in_hand_and_the_physical_preset_shows_it) {
+  Fixture f(false);
+  InstrumentId usd = f.store->addInstrument("USD", "US dollar", InstrumentKind::Currency);
+  InstrumentId gold = f.store->addInstrument("XAU", "Gold", InstrumentKind::Commodity, known_isin::kGold);
+  InstrumentId bar = f.store->addInstrument("GOLDBAR", "Gold bar", InstrumentKind::Commodity, known_isin::kGoldBar);
+  MarketId none = f.store->addMarket("XXXX", "No market"), off = f.store->addMarket("XOFF", "Off exchange");
+  DatasetId a = f.store->addDataset("providera");
+  const std::vector<Candle> bars = {{0, 1, 1, 1, 1.0, 1}, {1000, 1, 1, 1, 1.1, 1}};
+  f.store->appendCandles({gold, usd, none, a}, Resolution::Day, bars);
+  f.store->appendCandles({bar, usd, off, a}, Resolution::Day, bars);
+  f.app->execute("show-all");  // Commodities is the tag it starts on: another first, so that it is read again
+  f.app->execute("show-commodities");
+  auto quotes = std::dynamic_pointer_cast<Quotes>(f.browser->table().model());
+  CHECK(quotes->rowCount() == 1 && quotes->text(0, Quotes::BASE) == "XAU");
+  f.store->appendCandles({bar, usd, off, a}, Resolution::Day, {{2000, 1, 1, 1, 1.2, 1}});  // more data for the bar changes nothing here
+  f.app->widgets().postToRoot(StoreChanged{});
+  CHECK(quotes->rowCount() == 1);
+  f.app->execute("show-physical");
+  quotes = std::dynamic_pointer_cast<Quotes>(f.browser->table().model());
+  CHECK(quotes->rowCount() == 1 && quotes->text(0, Quotes::BASE) == "GOLDBAR");
 }
 
 namespace {

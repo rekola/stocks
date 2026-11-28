@@ -28,10 +28,11 @@ double combine(std::vector<double> values);
 double disagreement(const std::vector<double> & values);
 
 // How timely a dataset says it is (the `timeliness` fact of the dataset, which its source states): a *realtime* one says what is happening now, a
-// *delayed* one (also one that says nothing: it is not known to be faster) is late by a pipeline or a feed, and a *daily* one says a price a day and
-// not the second. The faster say what the slower only say later, so the numbers of a row are the first of these that a row has, never mixed with the next:
-// a delayed price is older than it looks, and a daily one has no exact time.
-enum class Timeliness : uint8_t { Realtime, Delayed, Daily };
+// *delayed* one is late by a pipeline or a feed, and a *daily* one says a price a day and not the second. The faster say what the slower only say
+// later, so the numbers of a row are the first of these kinds that a row has, never mixed with the next: a delayed price is older than it looks, and a daily
+// one has no exact time. A dataset that says nothing is *unknown*: it is not known to be slower than any (a fund's NAV is as daily in the bank's own
+// dataset as in Nordnet's), so it never makes another kind be left out, and is never left out for being of another kind.
+enum class Timeliness : uint8_t { Realtime, Delayed, Daily, Unknown };
 Timeliness timelinessOf(const Snapshot &, DatasetId);
 
 // What counts as *live*, and what is left out, among the members of one kind of timeliness. The newest of them is live when it said its price within
@@ -58,7 +59,7 @@ enum class MemberState : uint8_t {
 struct Member {
   EdgeKey edge;
   MemberState state = MemberState::NoPrice;
-  Timeliness timeliness = Timeliness::Delayed;
+  Timeliness timeliness = Timeliness::Unknown;
   double price = kUndefined;   // the member's own last price
   Timestamp time = 0;          // when it said it, UTC seconds; 0 where not known
   double offset = kUndefined;  // its price against the combined one as a fraction (0.01: one per cent above); undefined for a combined 0

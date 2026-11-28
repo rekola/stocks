@@ -28,9 +28,10 @@ struct Preset {
   const char *mic = nullptr;
   KindSet kinds;
   const char * list = nullptr;
+  const char * without = nullptr;  // of every market but not the groups that are only on this one (Commodities: the physical items are on XOFF only)
 };
 constexpr Preset kPresets[] = {
-    {"Commodities", "show-commodities", nullptr, InstrumentKind::Commodity},
+    {"Commodities", "show-commodities", nullptr, InstrumentKind::Commodity, nullptr, kOffExchange},
     {"Nasdaq Helsinki", "show-nasdaq-helsinki", "XHEL"},
     {"Currencies", "show-currencies", nullptr, {InstrumentKind::Currency, InstrumentKind::Crypto}},  // the coins are money too
     {"Indices", "show-indices", nullptr, InstrumentKind::Index},
@@ -80,7 +81,7 @@ constexpr const char * kMenuGlyph = "\xE2\x89\xA1";
 
 Quotes::Scope scopeOf(const Snapshot & snapshot, const Preset & preset) {
   if (!preset.mic)
-    return {.all = true, .kinds = preset.kinds};
+    return {.all = true, .without = preset.without ? snapshot.findMarket(preset.without) : std::nullopt, .kinds = preset.kinds};
   return {.market = snapshot.findMarket(preset.mic), .kinds = preset.kinds};
 }
 
@@ -93,7 +94,7 @@ std::vector<EdgeKey> edgesOf(const Snapshot & snapshot, const Preset & preset) {
     return keys;
   }
   if (!preset.mic) {
-    std::vector<EdgeKey> keys = allQuoteEdges(snapshot);
+    std::vector<EdgeKey> keys = allQuoteEdges(snapshot, preset.without ? snapshot.findMarket(preset.without) : std::nullopt);
     std::erase_if(keys, [&](const EdgeKey & k) { return !preset.kinds.admits(snapshot.kind(k.base)); });
     return keys;
   }

@@ -35,7 +35,8 @@ SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique
                            std::chrono::milliseconds realtimePeriod) {
   // What each source says of its datasets' timeliness: a row follows the fastest kind it has (Group.h).
   for (const std::unique_ptr<Source> & source : sources) {
-    const char * text = source->timeliness() == Timeliness::Realtime ? "realtime" : source->timeliness() == Timeliness::Daily ? "daily" : "delayed";
+    const Timeliness how = source->timeliness();
+    const char * text = how == Timeliness::Realtime ? "realtime" : how == Timeliness::Daily ? "daily" : how == Timeliness::Delayed ? "delayed" : "unknown";  // unknown is said too: it takes back what an earlier run said
     for (const std::string & code : source->datasetCodes()) {
       try {
         store->setAttribute(NodeRef(store->addDataset(code)), {predicate::timeliness, text});
