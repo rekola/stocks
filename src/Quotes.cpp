@@ -232,11 +232,8 @@ void Quotes::setFilter(DatasetFilter filter) {
   for (bool & b : built_) b = false;
 }
 
-// The price of a row is the members' together; none: 0.
-double Quotes::price(int r) const {
-  const double p = mix(r).price;
-  return isDefined(p) ? p : 0;
-}
+// The price of a row is the members' together; none (a row whose bars are not loaded yet): undefined, which the table shows as nothing.
+double Quotes::price(int r) const { return mix(r).price; }
 
 // The members' own numbers for the period (Summary.h) made one: there from the first list a source gave, so a table sorts by it before any
 // history is loaded, and the bars keep it up to date.
@@ -269,7 +266,10 @@ std::string Quotes::text(int r, int c) const {
     case BASE: return baseOf(*snapshot_, edge(r));
     case QUOTE: return quoteOf(*snapshot_, edge(r));
     case NAME: return nameOf(*snapshot_, edge(r));
-    case PRICE: return priceText(r, price(r));
+    case PRICE: {
+      const double v = price(r);
+      return isDefined(v) ? priceText(r, v) : "";  // no price yet: nothing, not a zero
+    }
     case HIGH:
     case LOW: {
       const double v = c == HIGH ? high(r) : low(r);
@@ -310,9 +310,8 @@ std::optional<cellui::Color> Quotes::color(int r, int c) const {
 
 std::optional<double> Quotes::number(int r, int c) const {
   c = own(c);
-  if (c == PRICE) return price(r);
-  if (c == CHANGE || c == HIGH || c == LOW) {
-    const double v = c == CHANGE ? change(r) : c == HIGH ? high(r) : low(r);
+  if (c == PRICE || c == CHANGE || c == HIGH || c == LOW) {
+    const double v = c == PRICE ? price(r) : c == CHANGE ? change(r) : c == HIGH ? high(r) : low(r);
     return isDefined(v) ? std::optional<double>(v) : std::nullopt;
   }
   return std::nullopt;
