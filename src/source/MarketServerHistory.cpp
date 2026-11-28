@@ -2,6 +2,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include "model/Dates.h"
+
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <set>
@@ -10,6 +13,11 @@
 
 using json = nlohmann::json;
 using Outcome = HistoryProvider::Outcome;
+
+// The instant (UTC seconds) a bar starts at: a slot's, or a date's.
+static Timestamp startOf(Resolution resolution, int64_t key) {
+  return isDateResolution(resolution) ? (key - kUnixEpochDayNumber) * 86400 : instantOfSlot(resolution, key);
+}
 
 std::string marketServerEdgeId(const EdgeKey & e) {
   return text(NodeKey{e.base.value}) + "/" + text(NodeKey{e.quote.value}) + "/" + text(NodeKey{e.market.value}) + "/" + text(NodeKey{e.dataset.value});
@@ -41,7 +49,7 @@ std::string errorOf(const HttpResult & r) {
   return r.body.empty() ? "no message" : r.body.substr(0, 200);
 }
 
-[[noreturn]] void malformed(const std::string & what) { throw std::runtime_error("market-server: the answer is not a summary: " + what); }
+[[noreturn]] void malformed(const std::string & what) { throw std::runtime_error(what); }
 
 // One column of an answer: `count` numbers, each null where undefined.
 std::vector<double> column(const json & queue, const char * key, size_t count) {
@@ -92,9 +100,17 @@ MarketServerHistory::MarketServerHistory(std::string baseUrl, std::chrono::milli
   while (!url_.empty() && url_.back() == '/') url_.pop_back();
 }
 
-void MarketServerHistory::setDatasets(std::vector<std::string> codes) {
+void MarketServerHistory::setInstruments(std::vector<std::string> datasets, std::map<std::string, Timestamp> lastBars) {
   std::lock_guard lock(mutex_);
-  datasets_ = std::move(codes);
+  datasets_ = std::move(datasets);
+  lastBars_ = std::move(lastBars);
+}
+
+bool MarketServerHistory::takeListOutOfDate() { return listOutOfDate_.exchange(false); }
+
+std::vector<std::string> MarketServerHistory::takeNotices() {
+  std::lock_guard lock(mutex_);
+  return std::exchange(notices_, {});
 }
 
 std::string MarketServerHistory::dataset() const {
@@ -123,7 +139,7 @@ MarketServerHistory::Request MarketServerHistory::requestOf(Period period) {
 std::vector<Resolution> MarketServerHistory::resolutionsOf(int request) {
   switch (request) {
     case Intraday: return {Resolution::Min5, Resolution::Day};
-    case Hourly: return {Resolution::Hour1};
+    case Hourly: return {Resolution::Hour1, Resolution::Day};
     case Weekly: return {Resolution::Week};
     default: return {Resolution::Day};
   }
@@ -170,11 +186,27 @@ std::vector<HistoryProvider::Outcome> MarketServerHistory::loadBatch(Store & sto
   if (r.status == 400) throw std::runtime_error("market-server: the request was refused as wrong (a bug of the application): " + errorOf(r));
   if (!r.ok()) throw std::runtime_error("market-server: HTTP " + std::to_string(r.status) + " from " + url_ + " (is it a market server?)");
 
-  // Read the whole answer before anything is written: an answer that is not one writes nothing.
+  // An answer that is no summary at all (not JSON, no "instruments" and "missing") is a failure of the batch, and not of the edges: it may be a page
+  // of a proxy or a server that is starting. It is not counted against any edge's tries (those are for a server that answered and has not loaded the
+  // edge's queue). The first kBadAnswers in a row are Later (something did answer; the edges wait their own time and nothing else is held up); after
+  // them every edge is Offline, so that the loader's pause applies to all its requests (one a minute) for as long as the answers stay bad. The first
+  // proper answer ends it, and the edges are loaded with no restart.
   const json doc = json::parse(r.body, nullptr, /*allow_exceptions=*/false);
-  if (doc.is_discarded() || !doc.is_object()) malformed("not JSON");
-  const auto instruments = doc.find("instruments"), missing = doc.find("missing");
-  if (instruments == doc.end() || !instruments->is_array() || missing == doc.end() || !missing->is_array()) malformed("no instruments and missing");
+  const auto instruments = doc.is_object() ? doc.find("instruments") : doc.end(), missing = doc.is_object() ? doc.find("missing") : doc.end();
+  if (!doc.is_object() || instruments == doc.end() || !instruments->is_array() || missing == doc.end() || !missing->is_array()) {
+    int bad = 0;
+    {
+      std::lock_guard lock(mutex_);
+      bad = ++badAnswers_;
+    }
+    notice("the answer is not a summary (" + std::string(doc.is_discarded() ? "not JSON" : "no \"instruments\" and \"missing\"") + "), asking again later");
+    return std::vector<Outcome>(edges.size(), bad <= kBadAnswers ? Outcome::Later : Outcome::Offline);
+  }
+  {
+    std::lock_guard lock(mutex_);
+    badAnswers_ = 0;
+    lastNotice_.clear();  // said again if it happens again
+  }
   std::set<std::string> gone;
   for (const json & id : *missing)
     if (id.is_string()) gone.insert(id.get<std::string>());
@@ -184,49 +216,93 @@ std::vector<HistoryProvider::Outcome> MarketServerHistory::loadBatch(Store & sto
     if (instrument.is_object() && id != instrument.end() && id->is_string()) present[id->get<std::string>()] = &instrument;
   }
 
+  // Each edge is read on its own: a part of the answer that cannot be read loses that edge, and the others are written as usual.
   struct Found {
     size_t edge;
     std::vector<Queue> queues;
   };
   std::vector<Outcome> outcomes(edges.size(), Outcome::Missing);
+  std::vector<bool> written(edges.size(), false);
+  std::vector<int> limits(edges.size(), kTries);  // how many times an edge may be answered Later
+  bool listOutOfDate = false;
   std::vector<Found> writes;
+  std::map<std::string, Timestamp> lastBars;
+  {
+    std::lock_guard lock(mutex_);
+    lastBars = lastBars_;
+  }
   for (size_t i = 0; i < edges.size(); i++) {
     if (gone.count(ids[i])) continue;  // Missing: the server has no such edge
     const auto at = present.find(ids[i]);
     if (at == present.end()) continue;  // in neither list: nothing is said of it, and it is not asked for again
-    const auto queues = at->second->find("queues");
     Found found{i, {}};
-    bool primary = false;
-    if (queues != at->second->end() && queues->is_object())
-      for (size_t k = 0; k < resolutions.size(); k++) {
-        const auto queue = queues->find(name(resolutions[k]));
-        if (queue == queues->end()) continue;
-        found.queues.push_back(queueOf(resolutions[k], *queue));
-        if (k == 0) primary = true;
-      }
-    if (!found.queues.empty()) writes.push_back(std::move(found));
-    if (primary) outcomes[i] = Outcome::Ok;
-    else {
-      // Listed, and without the queue asked for: on the server's disk and not in memory yet, so again later, a few times (it may be that it has
-      // none of this resolution, and never will).
-      outcomes[i] = Outcome::Offline;
+    try {
+      const auto queues = at->second->find("queues");
+      if (queues != at->second->end() && queues->is_object())
+        for (Resolution resolution : resolutions) {
+          const auto queue = queues->find(name(resolution));
+          if (queue != queues->end()) found.queues.push_back(queueOf(resolution, *queue));
+        }
+    } catch (const std::runtime_error & e) {
+      notice(ids[i] + ": " + e.what() + ", so it is left out");
+      continue;  // Missing
     }
+    written[i] = !found.queues.empty();
+    // Everything the request asks for that the server has is written when no queue is missing, or each one that is missing is one the server cannot
+    // have: /instruments says the latest bar the server holds of the edge in any queue, and a queue of a finer resolution than every one received
+    // has a last bar that starts later than the daily one's (or the same instant, for a bar at midnight UTC, which is then not asked for again
+    // either: the next look at the edge is in the request's lifetime). A queue that is missing and could be there is not loaded yet: Later.
+    Timestamp latest = 0;
+    Resolution finest = Resolution::Quarter;
+    for (const Queue & q : found.queues) {
+      if (!q.bars.empty()) latest = std::max(latest, startOf(q.resolution, q.bars.back().time));
+      finest = std::min(finest, q.resolution);
+    }
+    const auto known = lastBars.find(ids[i]);
+    // A bar received that starts later than the latest bar /instruments said of the edge proves that the list was read before an ingest: what it says is
+    // no proof that a queue does not exist. The edge is Later, as where nothing is known, and the list is asked to be read again (listIsOutOfDate()).
+    const bool outOfDate = known != lastBars.end() && latest > known->second;
+    if (outOfDate) {
+      listOutOfDate = true;
+      limits[i] = kListTries;
+    }
+    bool complete = true;
+    for (Resolution resolution : resolutions) {
+      const bool got = std::any_of(found.queues.begin(), found.queues.end(), [&](const Queue & q) { return q.resolution == resolution; });
+      if (got) continue;
+      const bool cannotBe = !found.queues.empty() && resolution < finest && known != lastBars.end() && !outOfDate && known->second <= latest;
+      if (!cannotBe) complete = false;
+    }
+    outcomes[i] = complete ? Outcome::Ok : Outcome::Later;
+    if (!found.queues.empty()) writes.push_back(std::move(found));
   }
   if (!writes.empty())
     store.batch([&](Batch & b) {
       for (const Found & f : writes)
         for (const Queue & q : f.queues) b.appendCandles(edges[f.edge], q.resolution, q.bars, q.kind);
     });
-  {
-    std::lock_guard lock(mutex_);
-    for (size_t i = 0; i < edges.size(); i++) {
-      const std::string counted = ids[i] + " " + std::to_string(request);
-      if (outcomes[i] == Outcome::Ok) later_.erase(counted);
-      else if (outcomes[i] == Outcome::Offline && ++later_[counted] >= kTries) {
-        later_.erase(counted);
-        outcomes[i] = Outcome::Missing;  // given up: it is not asked for again this session
-      }
+  if (listOutOfDate) listOutOfDate_ = true;
+  countTries(ids, request, outcomes, written, limits);
+  return outcomes;
+}
+
+void MarketServerHistory::notice(const std::string & text) {
+  std::lock_guard lock(mutex_);
+  if (text != lastNotice_) notices_.push_back("market-server: " + text);
+  lastNotice_ = text;
+}
+
+void MarketServerHistory::countTries(const std::vector<std::string> & ids, int request, std::vector<Outcome> & outcomes, const std::vector<bool> & written,
+                                     const std::vector<int> & limits) {
+  std::lock_guard lock(mutex_);
+  for (size_t i = 0; i < ids.size(); i++) {
+    const std::string counted = ids[i] + " " + std::to_string(request);
+    if (outcomes[i] == Outcome::Later && ++later_[counted] >= limits[i]) {
+      later_.erase(counted);
+      // Given up. An edge whose bars were written has what the server has of it, and is done; one with nothing is not asked for again.
+      outcomes[i] = written[i] ? Outcome::Ok : Outcome::Missing;
+    } else if (outcomes[i] != Outcome::Later) {
+      later_.erase(counted);
     }
   }
-  return outcomes;
 }

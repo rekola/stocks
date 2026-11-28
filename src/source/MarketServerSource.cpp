@@ -54,11 +54,12 @@ MarketServerSource::MarketServerSource(Options options) : options_(std::move(opt
 }
 
 void MarketServerSource::write(const std::string & body, Store & store, const std::function<void(const std::string &)> & said,
-                               std::vector<std::string> & datasets) {
+                               std::vector<std::string> & datasets, std::map<std::string, Timestamp> & lastBars) {
   const json doc = json::parse(body, nullptr, /*allow_exceptions=*/false);
   if (doc.is_discarded() || !doc.is_object() || !doc.contains("instruments") || !doc["instruments"].is_array())
     throw std::runtime_error("the answer is not a list of instruments");
   std::set<std::string> codes;
+  lastBars.clear();
   store.batch([&](Batch & b) {
     for (const json & row : doc["instruments"]) {
       const std::string id = stringOf(row, "id");
@@ -116,6 +117,7 @@ void MarketServerSource::write(const std::string & body, Store & store, const st
                     stringOf(listing, "name")});
       b.addRow(key);  // a row now, with no price or trace until its bars are loaded
       codes.insert(datasetText);
+      if (const auto last = row.find("last_bar_time"); last != row.end() && last->is_number_integer()) lastBars[id] = last->get<Timestamp>();
     }
   });
   datasets.assign(codes.begin(), codes.end());
@@ -127,7 +129,14 @@ void MarketServerSource::report(SourceListener & listener, const std::string & t
   listener.message("market-server: " + text);
 }
 
-void MarketServerSource::load(Store & store, Http & http, SourceListener & listener) {
+void MarketServerSource::load(Store & store, Http & http, SourceListener & listener) { read(store, http, listener); }
+
+bool MarketServerSource::loadDetails(Store & store, Http & http, SourceListener & listener) {
+  if (history_->takeListOutOfDate() && !listener.cancelled()) read(store, http, listener);
+  return true;
+}
+
+void MarketServerSource::read(Store & store, Http & http, SourceListener & listener) {
   if (listener.cancelled()) return;
   const HttpResult r = http.get(options_.url + "/instruments");
   if (listener.cancelled() || http.cancelled()) return;  // no answer because it was stopped: nothing to say
@@ -154,6 +163,7 @@ void MarketServerSource::load(Store & store, Http & http, SourceListener & liste
   }
   const uint64_t before = store.snapshot()->version();
   std::vector<std::string> datasets;
+  std::map<std::string, Timestamp> lastBars;
   try {
     write(
         r.body, store,
@@ -162,12 +172,12 @@ void MarketServerSource::load(Store & store, Http & http, SourceListener & liste
           const std::string id = text.substr(0, text.find(':'));
           if (skipped_.insert(id).second) listener.message("market-server: " + text);
         },
-        datasets);
+        datasets, lastBars);
   } catch (const std::exception & e) {
     report(listener, e.what());
     return;
   }
   lastReport_.clear();
-  history_->setDatasets(std::move(datasets));  // before the rows are told of: what is wanted of them is asked of the history
+  history_->setInstruments(std::move(datasets), std::move(lastBars));  // before the rows are told of: what is wanted of them is asked of the history
   if (store.snapshot()->version() != before) listener.changed();
 }
