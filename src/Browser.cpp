@@ -30,7 +30,7 @@ struct Preset {
   KindSet kinds;
   const char * list = nullptr;
   const char * also = nullptr;  // a second market, where the preset is of two (the commodities of no market and of the London Bullion Market)
-  // The columns beside the price that suit its instruments, where the display is wide enough for them: what was traded on the latest day (what
+  // The columns beside the price that suit its instruments, where the display is wide enough for them: what was traded on the latest day, in currency (what
   // anything with bars can say) and the market value (a stock says it). A preset of instruments that have neither (currency pairs, indices, funds)
   // leaves them out; one of a mix (All, the watchlist) has them, empty where a row has no number.
   bool volume = false;
@@ -250,8 +250,8 @@ void Browser::setColumns() {
       columns.push_back({.title = lowTitle(period_), .width = 9, .align = Align::RIGHT});
       columns.push_back({.title = highTitle(period_), .width = 9, .align = Align::RIGHT});
     }
-    // Where the preset has them and the display has room (arrangeColumns): the latest day's volume and the market value, before the trace.
-    if (quotes && quotes->has(Quotes::VOLUME)) columns.push_back({.title = "Volume", .width = 9, .align = Align::RIGHT});
+    // Where the preset has them and the display has room (arrangeColumns): the latest day's turnover (volume in currency) and the market value, before the trace.
+    if (quotes && quotes->has(Quotes::VOLUME)) columns.push_back({.title = "Turnover", .width = 9, .align = Align::RIGHT});
     if (quotes && quotes->has(Quotes::MARKET_CAP)) columns.push_back({.title = "Mkt cap", .width = 9, .align = Align::RIGHT});
     columns.push_back({.title = info(period_).trace, .width = fit_ == Fit::Narrow ? 10 : fit_ == Fit::Medium ? 12 : 16, .sortable = false, .trace = true});
     columns.push_back({.title = "", .buttons = {kMenuGlyph}});

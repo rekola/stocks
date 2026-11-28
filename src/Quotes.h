@@ -125,7 +125,7 @@ class Quotes : public cellui::TableModel {
   double change(int r) const;  // over the period, in percent (basis points for a rate); undefined for no number
   double high(int r) const;    // the highest and the lowest price of the period, in the row's price unit; undefined for no number
   double low(int r) const;
-  double volume(int r) const;     // what the used members traded on their latest day, together; undefined for no number
+  double volume(int r) const;     // what the used members traded on their latest day, in the row's currency; undefined for no number
   double marketCap(int r) const;  // the base instrument's market value, as it says; undefined for no number
   std::string priceText(int r, double) const;  // a price as the Price column shows it: a rate in per cent
   const std::string & marketLabel(MarketId) const;
