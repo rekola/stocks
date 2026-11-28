@@ -52,11 +52,12 @@ std::vector<EdgeKey> quoteEdges(const Snapshot &snapshot, MarketId market,
   return keys;
 }
 
-std::vector<EdgeKey> allQuoteEdges(const Snapshot & snapshot) {
+std::vector<EdgeKey> allQuoteEdges(const Snapshot & snapshot, std::optional<MarketId> without) {
   // A group is on every market that lists it, and a row once: the first edge found stands for it.
   std::vector<EdgeKey> keys;
   std::unordered_set<GroupKey> seen;
   for (MarketId m : snapshot.edgeMarkets()) {
+    if (without && m == *without) continue;  // a group is a row here only for what it has elsewhere
     std::vector<EdgeKey> of;
     appendEdges(snapshot, m, of);
     for (const EdgeKey & key : of)
@@ -221,7 +222,7 @@ const Mix & Quotes::mix(int r) const {
 std::vector<EdgeKey> Quotes::members(int r) const {
   std::vector<EdgeKey> out;
   for (const Member & m : mix(r).members)
-    if (m.state == MemberState::Used) out.push_back(m.edge);
+    if (m.state == MemberState::Used || m.state == MemberState::Behind || m.state == MemberState::Stale) out.push_back(m.edge);
   return out;
 }
 

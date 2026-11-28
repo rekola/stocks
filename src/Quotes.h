@@ -28,7 +28,8 @@ std::optional<cellui::Color> iconColorOf(const Snapshot & snapshot, InstrumentId
 std::vector<EdgeKey>
 quoteEdges(const Snapshot &snapshot, MarketId market,
            KindSet kinds = {});
-std::vector<EdgeKey> allQuoteEdges(const Snapshot & snapshot);
+// `without`: not the groups that are only on that market (the physical items are the Physical preset's, not the Commodities').
+std::vector<EdgeKey> allQuoteEdges(const Snapshot & snapshot, std::optional<MarketId> without = std::nullopt);
 
 // A number with `decimals` places and a decimal point whatever the locale, with a sign when `sign`.
 std::string fixed(double v, int decimals, bool sign = false);
@@ -73,10 +74,11 @@ class Quotes : public cellui::TableModel {
   struct Scope {
     bool all = false;
     std::optional<MarketId> market; // only this market's edges, where set
+    std::optional<MarketId> without; // not the groups that are only on this one, where set
     KindSet kinds; // only edges whose base is of one of these kinds, where set
     bool resolved() const { return all || market.has_value(); }
     bool has(const Snapshot &snapshot, const EdgeKey &key) const {
-      return (all || (market && key.market == *market)) &&
+      return (all || (market && key.market == *market)) && !(without && key.market == *without) &&
              kinds.admits(snapshot.kind(key.base));
     }
   };
