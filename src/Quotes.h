@@ -44,8 +44,10 @@ std::string lowTitle(Period);
 // Only a sort reads a whole column, once, and keeps it until the rows change.
 class Quotes : public cellui::TableModel {
  public:
-  // The model's own columns. VOLUME and MARKET_CAP come after the trace here but before it in the table, where a preset has them (see `setLayout`).
-  enum Column { ICON, BASE, QUOTE, NAME, MARKET, PRICE, CHANGE, LOW, HIGH, HISTORY, VOLUME, MARKET_CAP };
+  // The model's own columns. VOLUME and SIZE come after the trace here but before it in the table, where a preset has them (see `setLayout`).
+  enum Column { ICON, BASE, QUOTE, NAME, MARKET, PRICE, CHANGE, LOW, HIGH, HISTORY, VOLUME, SIZE };
+  // What the SIZE column says of a row: the number of shares of a company, or the net assets of a fund (a fund says no number of units).
+  enum class Size { None, Shares, NetAssets };
 
   // `icons` supplies the pictures of the icon column; without it the column is empty.
   Quotes(std::shared_ptr<const Snapshot> snapshot, std::vector<EdgeKey> keys, std::shared_ptr<IconLoader> icons = nullptr);
@@ -53,10 +55,11 @@ class Quotes : public cellui::TableModel {
   // the sort and the scroll position are the table's, which is told with modelChanged().
   void setPeriod(Period);
   Period period() const { return period_; }
-  // Which columns the table has. A narrow display hides the high and the low columns; `volume` and `marketCap` add the day's volume and the market
-  // value, where the preset and the room are for them. The table's column `c` is the model's column `ownColumn(c)`: every call of the table takes
+  // Which columns the table has. A narrow display hides the high and the low columns; `volume` and `size` add the period's turnover and the size of the issue
+  // (the shares of a company, the net assets of a fund), where the preset and the room are for them. The table's column `c` is the model's column `ownColumn(c)`: every call of the table takes
   // the columns it has, and the constants above are this model's own. Returns whether the table's columns changed.
-  bool setLayout(bool narrow, bool volume, bool marketCap);
+  bool setLayout(bool narrow, bool volume, Size size);
+  Size size() const { return size_; }
   // The model's column for the table's, or -1 for one the table does not have (the menu button's).
   int ownColumn(int tableColumn) const { return tableColumn >= 0 && tableColumn < static_cast<int>(columns_.size()) ? columns_[static_cast<size_t>(tableColumn)] : -1; }
   // The table's column for a model column, or -1 where it is hidden.
@@ -126,11 +129,12 @@ class Quotes : public cellui::TableModel {
   double high(int r) const;    // the highest and the lowest price of the period, in the row's price unit; undefined for no number
   double low(int r) const;
   double volume(int r) const;     // what the row traded over the period, in its currency; undefined for no number
-  double marketCap(int r) const;  // the base instrument's market value, as it says; undefined for no number
+  double sizeOf(int r) const;     // the base instrument's number of shares or net assets, as the layout says; undefined for no number
   std::string priceText(int r, double) const;  // a price as the Price column shows it: a rate in per cent
   const std::string & marketLabel(MarketId) const;
 
   int own(int c) const { return ownColumn(c); }  // -1 for a column the table does not have: it says nothing
+  Size size_ = Size::None;
   std::vector<int> columns_ = {ICON, BASE, QUOTE, NAME, MARKET, PRICE, CHANGE, LOW, HIGH, HISTORY};  // the model column of each of the table's, in order
   Period period_ = kDefaultPeriod;
   std::shared_ptr<IconLoader> icons_;
@@ -145,6 +149,6 @@ class Quotes : public cellui::TableModel {
   mutable std::unordered_map<int, PeriodView> traces_;  // the rows drawn lately, for the span trace() gives
   mutable std::vector<double> numbers_[6];                      // the sort keys of price, change, high, low, volume and market value
   mutable std::vector<std::string> texts_[HISTORY];             // and of the text columns, in lower case
-  mutable bool built_[MARKET_CAP + 1] = {};
+  mutable bool built_[SIZE + 1] = {};
   void build(int column) const;
 };

@@ -629,7 +629,7 @@ TEST(the_highs_and_lows_are_kept_in_the_summary_and_a_new_store_shows_them_befor
   Quotes quotes(s, {k, quiet});
   quotes.setPeriod(Period::Year);
   CHECK(quotes.text(0, Quotes::HIGH) == "300.00" && quotes.text(0, Quotes::LOW) == "10.00" && quotes.text(1, Quotes::HIGH).empty());
-  quotes.setLayout(false, true, false);
+  quotes.setLayout(false, true, Quotes::Size::None);
   quotes.setPeriod(Period::Quarter);
   CHECK(quotes.text(1, quotes.tableColumn(Quotes::VOLUME)) != "" && quotes.text(0, quotes.tableColumn(Quotes::VOLUME)).empty());
 }

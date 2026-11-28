@@ -56,11 +56,12 @@ the Watchlist. Each row is one instrument on one market in one unit (see the
 [data model](../plans/data-model.md)). The datasets that price it are its inputs and make one row: the price, the change and the trace
 are the median of their values (the mean where there are two), so a share from three sources is one row and one wrong source does not move it.
 A dataset that has said nothing for four days is left out.
-On a wide display (140 columns or more) four presets have more columns before the trace: **Turnover**, what the datasets that count traded over the chosen period, in the row's currency (volume times close, added up over the period's bars, as the
-high and the low are; empty for a row not priced in a currency or whose bars do not reach back over the period) (Commodities, Nasdaq Helsinki, All and the Watchlist), and **Mkt cap**, a company's market value in its own currency
-(Nasdaq Helsinki, All and the Watchlist), as short numbers (1.23M, 45.6k), empty where a row has none. The presets of currency pairs, indices,
-funds and physical metals have neither, and a narrower display hides them. A sort by one of them stays where the next preset has it and is
-dropped where it has not.
+On a wide display (140 columns or more) five presets have more columns before the trace: **Turnover**, what the datasets that count traded over the chosen period, in the row's currency (volume times close, added up over the period's bars, as the
+high and the low are; empty for a row not priced in a currency or whose bars do not reach back over the period) (Commodities, Nasdaq Helsinki, All and the Watchlist), and the size of the issue: **Shares**, a company's number of shares (Nasdaq Helsinki, All and the
+Watchlist), so that the market value can be seen to rise and fall with the price, and **Net assets**, a fund's total assets in its own currency (Funds; a fund
+says no number of units, and its price is the value of one). Both are short numbers (1.23M, 45.6k), empty where a row has none (the number of shares comes from
+the provider's page of the company, which is asked for 300 at a time). The presets of currency pairs, indices and physical metals have neither, and a
+narrower display hides them. A sort by one of them stays where the next preset has it and is dropped where it has not.
 The info dialog (**Show info**) has a Sources section with what each dataset
 says and whether it counts, and the chart over the table says how many datasets make the line and how much they disagree at the cursor.
 

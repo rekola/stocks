@@ -114,7 +114,8 @@ inline constexpr const char * iconSymbol = "icon-symbol";  // a Unicode symbol s
 inline constexpr const char * iconColor = "icon-color";  // the colour of that symbol, "#rrggbb"; unset is the text colour
 inline constexpr const char * webUrl = "web-url";  // the instrument's page on its provider's website
 inline constexpr const char * firstTradeDay = "first-trade-day";  // a day number: where an instrument's history begins
-inline constexpr const char * marketCap = "market-cap";  // a stock's market value in its own currency (a real number)
+inline constexpr const char * sharesOutstanding = "shares-outstanding";  // a company's number of shares (a whole number)
+inline constexpr const char * netAssets = "net-assets";  // a fund's total assets in its own currency (a real number); a fund has no number of units said
 inline constexpr const char *mic =
     "mic"; // a market's ISO 10383 code: its key, said as a fact too
 inline constexpr const char * currency = "currency";  // a portfolio's: a link to the currency node its value is shown in

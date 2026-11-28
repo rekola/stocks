@@ -245,7 +245,7 @@ void Quotes::setPeriod(Period period) {
 namespace {
 bool isNumeric(int column) {
   return column == Quotes::PRICE || column == Quotes::CHANGE || column == Quotes::HIGH || column == Quotes::LOW || column == Quotes::VOLUME ||
-         column == Quotes::MARKET_CAP;
+         column == Quotes::SIZE;
 }
 size_t numberSlot(int column) {
   switch (column) {
@@ -268,27 +268,30 @@ std::string compact(double v) {
 }
 }  // namespace
 
-bool Quotes::setLayout(bool narrow, bool volume, bool marketCap) {
+bool Quotes::setLayout(bool narrow, bool volume, Size size) {
   std::vector<int> columns = {ICON, BASE, QUOTE, NAME, MARKET, PRICE, CHANGE};
   if (!narrow) {
     columns.push_back(LOW);
     columns.push_back(HIGH);
   }
   if (volume) columns.push_back(VOLUME);
-  if (marketCap) columns.push_back(MARKET_CAP);
+  if (size != Size::None) columns.push_back(SIZE);
   columns.push_back(HISTORY);
-  if (columns == columns_) return false;
+  const bool same = columns == columns_ && size == size_;
   columns_ = std::move(columns);
-  return true;
+  if (size != size_) built_[SIZE] = false;
+  size_ = size;
+  return !same;
 }
 
 // What was traded over the period in the row's currency (Summary.h `Ranges::traded`), kept like the high and the low.
 double Quotes::volume(int r) const { return groupTraded(*snapshot_, mix(r), period_); }
 
-double Quotes::marketCap(int r) const {
-  const auto v = snapshot_->attribute(edge(r).base, predicate::marketCap);
-  const std::optional<double> cap = v ? asReal(*v) : std::nullopt;
-  return cap && *cap > 0 ? *cap : kUndefined;
+double Quotes::sizeOf(int r) const {
+  if (size_ == Size::None) return kUndefined;
+  const auto v = snapshot_->attribute(edge(r).base, size_ == Size::Shares ? predicate::sharesOutstanding : predicate::netAssets);
+  const std::optional<double> n = v ? asReal(*v) : std::nullopt;
+  return n && *n > 0 ? *n : kUndefined;
 }
 
 std::string changeTitle(Period period) { return std::string("Change ") + info(period).label; }
@@ -311,8 +314,8 @@ std::string Quotes::text(int r, int c) const {
       return isDefined(v) ? priceText(r, v) : "";  // not known: nothing, not a zero
     }
     case VOLUME:
-    case MARKET_CAP: {
-      const double v = c == VOLUME ? volume(r) : marketCap(r);
+    case SIZE: {
+      const double v = c == VOLUME ? volume(r) : sizeOf(r);
       return isDefined(v) ? compact(v) : "";
     }
     case CHANGE: {
@@ -351,8 +354,8 @@ std::optional<cellui::Color> Quotes::color(int r, int c) const {
 std::optional<double> Quotes::number(int r, int c) const {
   c = own(c);
   if (c == PRICE) return price(r);
-  if (c == CHANGE || c == HIGH || c == LOW || c == VOLUME || c == MARKET_CAP) {
-    const double v = c == CHANGE ? change(r) : c == HIGH ? high(r) : c == LOW ? low(r) : c == VOLUME ? volume(r) : marketCap(r);
+  if (c == CHANGE || c == HIGH || c == LOW || c == VOLUME || c == SIZE) {
+    const double v = c == CHANGE ? change(r) : c == HIGH ? high(r) : c == LOW ? low(r) : c == VOLUME ? volume(r) : sizeOf(r);
     return isDefined(v) ? std::optional<double>(v) : std::nullopt;
   }
   return std::nullopt;
@@ -370,7 +373,7 @@ void Quotes::build(int column) const {
                                   : column == HIGH   ? high(r)
                                   : column == LOW    ? low(r)
                                   : column == VOLUME ? volume(r)
-                                                     : marketCap(r);
+                                                     : sizeOf(r);
     }
   } else if (column < HISTORY) {
     std::vector<std::string> & v = texts_[column];
