@@ -111,8 +111,8 @@ bool NordnetDetails::parseStock(const std::string & body, std::vector<Attribute>
   text(p, {"classification", "economy", "economy"}, "economy", said);
   text(p, {"classification", "sector", "sector"}, "sector", said);
   text(p, {"classification", "industry", "industry"}, "industry", said);
-  if (member(p, "marketInfo") && member(p["marketInfo"], "publicShares")) integer(p, {"marketInfo", "publicShares"}, "shares-outstanding", said);
-  else integer(p, {"marketInfo", "commonSharesOutstandingBasic"}, "shares-outstanding", said);
+  if (member(p, "marketInfo") && member(p["marketInfo"], "publicShares")) integer(p, {"marketInfo", "publicShares"}, predicate::sharesOutstanding, said);
+  else integer(p, {"marketInfo", "commonSharesOutstandingBasic"}, predicate::sharesOutstanding, said);
   integer(p, {"marketInfo", "commonSharesOutstandingDiluted"}, "shares-diluted", said);
   if (auto v = keyFigure(j, "REVENUE")) said.push_back({"revenue", *v});
   if (auto v = keyFigure(j, "EBIT")) said.push_back({"ebit", *v});

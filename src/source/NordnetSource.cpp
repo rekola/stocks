@@ -10,6 +10,7 @@
 #include "source/NordnetHeaders.h"
 
 #include <algorithm>
+#include <cmath>
 #include <nlohmann/json.hpp>
 #include <iterator>
 #include <set>
@@ -89,7 +90,7 @@ const FactField kFactFields[] = {
     {"fund_info", "fund_total_fee", "total-fee", Kind::Real},
     {"fund_info", "fund_calculated_fee", "calculated-fee", Kind::Real},
     {"fund_info", "fund_yearly_fee", "yearly-fee", Kind::Real},
-    {"fund_info", "fund_total_market_value", "net-assets", Kind::Real},
+    {"fund_info", "fund_total_market_value", predicate::netAssets, Kind::Real},
     {"fund_info", "fund_min_investment", "min-investment", Kind::Real},
     // a certificate or other exchange-traded product
     {"certificate_info", "static_leverage", "leverage", Kind::Integer},
@@ -275,6 +276,15 @@ bool NordnetSource::parsePage(const std::string & body, Page & page, std::string
     if (row.is_object() && row.contains("exchange_info") && row["exchange_info"].is_object())
       l.country = text(row["exchange_info"], "exchange_country");
     if (row.is_object()) l.attributes = attributesOf(row);
+    // A fund says its net assets and not its number of units, but its row has its NAV too: the units are the net assets over that, kept, so that the net
+    // assets can follow the NAV between the times the list says them again.
+    if (l.hasQuote && l.quote.last > 0 && kindOfType(l.type) == InstrumentKind::Fund)
+      for (const Attribute & a : l.attributes)
+        if (a.predicate == predicate::netAssets)
+          if (const auto assets = asReal(a.value); assets && *assets > 0) {
+            l.attributes.push_back({predicate::sharesOutstanding, static_cast<int64_t>(std::llround(*assets / l.quote.last))});
+            break;
+          }
     if (l.instrumentId == 0 || l.symbol.empty() || l.isin.empty() || l.currency.empty() || l.marketId == 0) {
       page.skipped++;
       continue;

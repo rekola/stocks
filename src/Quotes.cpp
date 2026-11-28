@@ -246,13 +246,63 @@ double Quotes::low(int r) const { return groupRange(*snapshot_, mix(r), period_,
 void Quotes::setPeriod(Period period) {
   period_ = period;
   traces_.clear();
-  built_[CHANGE] = built_[HIGH] = built_[LOW] = false;  // other numbers; every other sort key stands
+  built_[CHANGE] = built_[HIGH] = built_[LOW] = built_[VOLUME] = false;  // other numbers; every other sort key stands
 }
 
 namespace {
-bool isNumeric(int column) { return column == Quotes::PRICE || column == Quotes::CHANGE || column == Quotes::HIGH || column == Quotes::LOW; }
-size_t numberSlot(int column) { return column == Quotes::PRICE ? 0 : column == Quotes::CHANGE ? 1 : column == Quotes::HIGH ? 2 : 3; }
+bool isNumeric(int column) {
+  return column == Quotes::PRICE || column == Quotes::CHANGE || column == Quotes::HIGH || column == Quotes::LOW || column == Quotes::VOLUME ||
+         column == Quotes::SIZE;
+}
+size_t numberSlot(int column) {
+  switch (column) {
+    case Quotes::PRICE: return 0;
+    case Quotes::CHANGE: return 1;
+    case Quotes::HIGH: return 2;
+    case Quotes::LOW: return 3;
+    case Quotes::VOLUME: return 4;
+    default: return 5;
+  }
+}
+
+// A volume or a market value as a short number: 1.23M, 45.6k, 789.
+std::string compact(double v) {
+  if (v >= 1e12) return fixed(v / 1e12, 2) + "T";
+  if (v >= 1e9) return fixed(v / 1e9, 2) + "G";
+  if (v >= 1e6) return fixed(v / 1e6, 2) + "M";
+  if (v >= 1e3) return fixed(v / 1e3, 1) + "k";
+  return fixed(v, 0);
+}
 }  // namespace
+
+bool Quotes::setLayout(bool narrow, bool volume, Size size) {
+  std::vector<int> columns = {ICON, BASE, QUOTE, NAME, PRICE, CHANGE};
+  if (!narrow) {
+    columns.push_back(LOW);
+    columns.push_back(HIGH);
+  }
+  if (volume) columns.push_back(VOLUME);
+  if (size != Size::None) columns.push_back(SIZE);
+  columns.push_back(HISTORY);
+  const bool same = columns == columns_ && size == size_;
+  columns_ = std::move(columns);
+  if (size != size_) built_[SIZE] = false;
+  size_ = size;
+  return !same;
+}
+
+// What was traded over the period in the row's currency (Summary.h `Ranges::traded`), kept like the high and the low.
+double Quotes::volume(int r) const { return groupTraded(*snapshot_, mix(r), period_); }
+
+// The number of shares (of units, for a fund) kept of the instrument, at the row's price now: the market value of a company, the net assets of a fund, so
+// that it moves with the price and not only when a provider says it again.
+double Quotes::sizeOf(int r) const {
+  if (size_ == Size::None) return kUndefined;
+  const auto v = snapshot_->attribute(edge(r).base, predicate::sharesOutstanding);
+  const std::optional<double> shares = v ? asReal(*v) : std::nullopt;
+  const double p = price(r);
+  return shares && *shares > 0 && isDefined(p) && p > 0 ? *shares * p : kUndefined;
+}
 
 std::string changeTitle(Period period) { return std::string("Change ") + info(period).label; }
 std::string highTitle(Period period) { return std::string(info(period).label) + " high"; }
@@ -274,6 +324,11 @@ std::string Quotes::text(int r, int c) const {
     case LOW: {
       const double v = c == HIGH ? high(r) : low(r);
       return isDefined(v) ? priceText(r, v) : "";  // not known: nothing, not a zero
+    }
+    case VOLUME:
+    case SIZE: {
+      const double v = c == VOLUME ? volume(r) : sizeOf(r);
+      return isDefined(v) ? compact(v) : "";
     }
     case CHANGE: {
       const double v = change(r);
@@ -310,8 +365,8 @@ std::optional<cellui::Color> Quotes::color(int r, int c) const {
 
 std::optional<double> Quotes::number(int r, int c) const {
   c = own(c);
-  if (c == PRICE || c == CHANGE || c == HIGH || c == LOW) {
-    const double v = c == PRICE ? price(r) : c == CHANGE ? change(r) : c == HIGH ? high(r) : low(r);
+  if (c == PRICE || c == CHANGE || c == HIGH || c == LOW || c == VOLUME || c == SIZE) {
+    const double v = c == PRICE ? price(r) : c == CHANGE ? change(r) : c == HIGH ? high(r) : c == LOW ? low(r) : c == VOLUME ? volume(r) : sizeOf(r);
     return isDefined(v) ? std::optional<double>(v) : std::nullopt;
   }
   return std::nullopt;
@@ -324,7 +379,12 @@ void Quotes::build(int column) const {
     std::vector<double> & v = numbers_[numberSlot(column)];
     v.resize(static_cast<size_t>(n));
     for (int r = 0; r < n; r++) {
-      v[static_cast<size_t>(r)] = column == PRICE ? price(r) : column == CHANGE ? change(r) : column == HIGH ? high(r) : low(r);
+      v[static_cast<size_t>(r)] = column == PRICE    ? price(r)
+                                  : column == CHANGE ? change(r)
+                                  : column == HIGH   ? high(r)
+                                  : column == LOW    ? low(r)
+                                  : column == VOLUME ? volume(r)
+                                                     : sizeOf(r);
     }
   } else if (column < HISTORY) {
     std::vector<std::string> & v = texts_[column];
@@ -340,7 +400,7 @@ void Quotes::build(int column) const {
 
 int Quotes::compare(int a, int b, int column) const {
   column = own(column);
-  if (column <= ICON || column >= HISTORY) return 0;  // the icon and the trace sort as equal
+  if (column <= ICON || column == HISTORY) return 0;  // the icon and the trace sort as equal (and a column the table does not have)
   if (!built_[column]) build(column);
   if (isNumeric(column)) {
     const std::vector<double> & v = numbers_[numberSlot(column)];

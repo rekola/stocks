@@ -44,7 +44,10 @@ std::string lowTitle(Period);
 // Only a sort reads a whole column, once, and keeps it until the rows change.
 class Quotes : public cellui::TableModel {
  public:
-  enum Column { ICON, BASE, QUOTE, NAME, PRICE, CHANGE, LOW, HIGH, HISTORY };
+  // The model's own columns. VOLUME and SIZE come after the trace here but before it in the table, where a preset has them (see `setLayout`).
+  enum Column { ICON, BASE, QUOTE, NAME, PRICE, CHANGE, LOW, HIGH, HISTORY, VOLUME, SIZE };
+  // What the SIZE column is called: both are the number of shares (or of units of a fund) at the row's price, a company's market value or a fund's net assets.
+  enum class Size { None, MarketCap, NetAssets };
 
   // `icons` supplies the pictures of the icon column; without it the column is empty.
   Quotes(std::shared_ptr<const Snapshot> snapshot, std::vector<EdgeKey> keys, std::shared_ptr<IconLoader> icons = nullptr);
@@ -52,12 +55,20 @@ class Quotes : public cellui::TableModel {
   // the sort and the scroll position are the table's, which is told with modelChanged().
   void setPeriod(Period);
   Period period() const { return period_; }
-  // A narrow display hides the high and the low columns: the table then has no such columns, and its column `c` from LOW on is this model's column
-  // `c + 2` (Browser sets the headings with it). Every call of the table takes the columns it has; the constants above are this model's own.
-  void setNarrow(bool narrow) { narrow_ = narrow; }
-  bool narrow() const { return narrow_; }
-  // The table's column for a model column, or -1 where it is hidden; and the model's column for the table's.
-  int tableColumn(int column) const { return !narrow_ || column < LOW ? column : column <= HIGH ? -1 : column - 2; }
+  // Which columns the table has. A narrow display hides the high and the low columns; `volume` and `size` add the period's turnover and the size of the issue
+  // (the market value of a company, the net assets of a fund), where the preset and the room are for them. The table's column `c` is the model's column `ownColumn(c)`: every call of the table takes
+  // the columns it has, and the constants above are this model's own. Returns whether the table's columns changed.
+  bool setLayout(bool narrow, bool volume, Size size);
+  Size size() const { return size_; }
+  // The model's column for the table's, or -1 for one the table does not have (the menu button's).
+  int ownColumn(int tableColumn) const { return tableColumn >= 0 && tableColumn < static_cast<int>(columns_.size()) ? columns_[static_cast<size_t>(tableColumn)] : -1; }
+  // The table's column for a model column, or -1 where it is hidden.
+  int tableColumn(int column) const {
+    for (size_t i = 0; i < columns_.size(); i++)
+      if (columns_[i] == column) return static_cast<int>(i);
+    return -1;
+  }
+  bool has(Column column) const { return tableColumn(column) >= 0; }
   // Which edges a table shows: every market's, or one market's (not found yet: none, and what came meanwhile is read once it is).
   struct Scope {
     bool all = false;
@@ -120,10 +131,13 @@ class Quotes : public cellui::TableModel {
   double change(int r) const;  // over the period, in percent (basis points for a rate); undefined for no number
   double high(int r) const;    // the highest and the lowest price of the period, in the row's price unit; undefined for no number
   double low(int r) const;
+  double volume(int r) const;     // what the row traded over the period, in its currency; undefined for no number
+  double sizeOf(int r) const;     // the base instrument's number of shares at the row's price; undefined for no number
   std::string priceText(int r, double) const;  // a price as the Price column shows it: a rate in per cent
 
-  int own(int c) const { return narrow_ && c >= LOW ? c + 2 : c; }
-  bool narrow_ = false;
+  int own(int c) const { return ownColumn(c); }  // -1 for a column the table does not have: it says nothing
+  Size size_ = Size::None;
+  std::vector<int> columns_ = {ICON, BASE, QUOTE, NAME, PRICE, CHANGE, LOW, HIGH, HISTORY};  // the model column of each of the table's, in order
   Period period_ = kDefaultPeriod;
   std::shared_ptr<IconLoader> icons_;
   std::shared_ptr<const Snapshot> snapshot_;
@@ -136,8 +150,8 @@ class Quotes : public cellui::TableModel {
   mutable std::unordered_map<int, Mix> mixes_;           // the rows drawn or sorted lately
   const PeriodView & traceOf(int r) const;  // the row's period view with its trace, kept while it is drawn
   mutable std::unordered_map<int, PeriodView> traces_;  // the rows drawn lately, for the span trace() gives
-  mutable std::vector<double> numbers_[4];                      // the sort keys of price, change, high and low
+  mutable std::vector<double> numbers_[6];                      // the sort keys of price, change, high, low, volume and market value
   mutable std::vector<std::string> texts_[HISTORY];             // and of the text columns, in lower case
-  mutable bool built_[HISTORY + 1] = {};
+  mutable bool built_[SIZE + 1] = {};
   void build(int column) const;
 };

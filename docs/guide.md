@@ -62,6 +62,13 @@ exact second). Realtime sources are read every 20 seconds, all at once, at the s
 has a Sources section with what each market and dataset says, when, and whether it counts, and the chart over the table says how many make the line and how
 much they disagree at the cursor. The presets of kinds (Commodities, Currencies, Indices, Funds) and All take every market; **Nasdaq Helsinki** and **Physical**
 are the exception, a preset of one market, and show what that market says: its own prices, and only its own.
+On a wide display (140 columns or more) five presets have more columns before the trace: **Turnover**, what the datasets that count traded over the chosen period, in the row's currency (volume times close, added up over the period's bars, as the
+high and the low are; empty for a row not priced in a currency or whose bars do not reach back over the period) (Commodities, Nasdaq Helsinki, All and the Watchlist), and the size of the issue: **Mkt cap**, a company's market value (Nasdaq Helsinki, All and the
+Watchlist), and **Net assets**, a fund's (Funds). Both are the number of shares (units, for a fund) kept for the instrument times the row's price now, so
+they rise and fall with the price between the times a provider says anything. The number of shares comes from the provider's page of the company (asked for
+300 at a time); a fund does not say its units, so they are its net assets over its NAV at the time its list says them. Short numbers (1.23M, 45.6k), empty
+where a row has no number of shares. The presets of currency pairs, indices and physical metals have neither, and a narrower display hides them. A sort by
+one of them stays where the next preset has it and is dropped where it has not. Funds of the providers' own lists (not Nordnet's) have no units yet.
 
 The sources fill the table on a thread of their own. The table follows as the data arrives, a few times a second at
 most, and reads only the rows it draws, so it stays quick with tens of thousands of rows.
