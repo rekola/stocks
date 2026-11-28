@@ -31,22 +31,22 @@ struct Preset {
   const char * list = nullptr;
   const char * also = nullptr;  // a second market, where the preset is of two (the commodities of no market and of the London Bullion Market)
   // The columns beside the price that suit its instruments, where the display is wide enough for them: what was traded over the period, in currency
-  // (what anything with bars can say) and the size of the issue: a company's number of shares (so that the market value can be seen to move with the
-  // price), or a fund's net assets (a fund says no number of units). A preset of instruments that have neither (currency pairs, indices) leaves them out;
+  // (what anything with bars can say) and the size of the issue: a company's market value, or a fund's net assets, each the number of shares (units) kept
+  // for the instrument at the price now, so that it moves with the price. A preset of instruments that have neither (currency pairs, indices) leaves them out;
   // one of a mix (All, the watchlist) has them, empty where a row has no number.
   bool volume = false;
   Quotes::Size size = Quotes::Size::None;
 };
 constexpr Preset kPresets[] = {
     {"Commodities", "show-commodities", kNoMarket, InstrumentKind::Commodity, nullptr, "XLBM", true},
-    {"Nasdaq Helsinki", "show-nasdaq-helsinki", "XHEL", {}, nullptr, nullptr, true, Quotes::Size::Shares},
+    {"Nasdaq Helsinki", "show-nasdaq-helsinki", "XHEL", {}, nullptr, nullptr, true, Quotes::Size::MarketCap},
     {"Currencies", "show-currencies", kNoMarket, {InstrumentKind::Currency, InstrumentKind::Crypto}},  // the coins are money too
     {"Indices", "show-indices", kNoMarket, InstrumentKind::Index},
     {"Funds", "show-funds", nullptr, InstrumentKind::Fund, nullptr, nullptr, false, Quotes::Size::NetAssets},  // of every market, whoever lists them
     // What is held in hand and traded off exchange: the estimated gold bar and coin now, platinum and scrap gold when they come. Commodities on XOFF.
     {"Physical", "show-physical", kOffExchange, InstrumentKind::Commodity},
-    {"All", "show-all", nullptr, {}, nullptr, nullptr, true, Quotes::Size::Shares},
-    {"Watchlist", "show-watchlist", nullptr, {}, "watchlist", nullptr, true, Quotes::Size::Shares}};
+    {"All", "show-all", nullptr, {}, nullptr, nullptr, true, Quotes::Size::MarketCap},
+    {"Watchlist", "show-watchlist", nullptr, {}, "watchlist", nullptr, true, Quotes::Size::MarketCap}};
 
 // The lists the user keeps, each a code (what the store keeps its edges under) and a name. A row is put on one from its menu, and the
 // list is shown by the preset that names it (kPresets): a new list is a line here and a line there, and the menu, the commands
@@ -253,7 +253,7 @@ void Browser::setColumns() {
     }
     // Where the preset has them and the display has room (arrangeColumns): the period's turnover (volume in currency) and the size of the issue, before the trace.
     if (quotes && quotes->has(Quotes::VOLUME)) columns.push_back({.title = "Turnover", .width = 9, .align = Align::RIGHT});
-    if (quotes && quotes->has(Quotes::SIZE)) columns.push_back({.title = quotes->size() == Quotes::Size::NetAssets ? "Net assets" : "Shares", .width = 10, .align = Align::RIGHT});
+    if (quotes && quotes->has(Quotes::SIZE)) columns.push_back({.title = quotes->size() == Quotes::Size::NetAssets ? "Net assets" : "Mkt cap", .width = 10, .align = Align::RIGHT});
     columns.push_back({.title = info(period_).trace, .width = fit_ == Fit::Narrow ? 10 : fit_ == Fit::Medium ? 12 : 16, .sortable = false, .trace = true});
     columns.push_back({.title = "", .buttons = {kMenuGlyph}});
     table_.setColumns(std::move(columns));

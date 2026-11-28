@@ -287,11 +287,14 @@ bool Quotes::setLayout(bool narrow, bool volume, Size size) {
 // What was traded over the period in the row's currency (Summary.h `Ranges::traded`), kept like the high and the low.
 double Quotes::volume(int r) const { return groupTraded(*snapshot_, mix(r), period_); }
 
+// The number of shares (of units, for a fund) kept of the instrument, at the row's price now: the market value of a company, the net assets of a fund, so
+// that it moves with the price and not only when a provider says it again.
 double Quotes::sizeOf(int r) const {
   if (size_ == Size::None) return kUndefined;
-  const auto v = snapshot_->attribute(edge(r).base, size_ == Size::Shares ? predicate::sharesOutstanding : predicate::netAssets);
-  const std::optional<double> n = v ? asReal(*v) : std::nullopt;
-  return n && *n > 0 ? *n : kUndefined;
+  const auto v = snapshot_->attribute(edge(r).base, predicate::sharesOutstanding);
+  const std::optional<double> shares = v ? asReal(*v) : std::nullopt;
+  const double p = price(r);
+  return shares && *shares > 0 && p > 0 ? *shares * p : kUndefined;
 }
 
 std::string changeTitle(Period period) { return std::string("Change ") + info(period).label; }

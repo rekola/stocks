@@ -57,11 +57,12 @@ the Watchlist. Each row is one instrument on one market in one unit (see the
 are the median of their values (the mean where there are two), so a share from three sources is one row and one wrong source does not move it.
 A dataset that has said nothing for four days is left out.
 On a wide display (140 columns or more) five presets have more columns before the trace: **Turnover**, what the datasets that count traded over the chosen period, in the row's currency (volume times close, added up over the period's bars, as the
-high and the low are; empty for a row not priced in a currency or whose bars do not reach back over the period) (Commodities, Nasdaq Helsinki, All and the Watchlist), and the size of the issue: **Shares**, a company's number of shares (Nasdaq Helsinki, All and the
-Watchlist), so that the market value can be seen to rise and fall with the price, and **Net assets**, a fund's total assets in its own currency (Funds; a fund
-says no number of units, and its price is the value of one). Both are short numbers (1.23M, 45.6k), empty where a row has none (the number of shares comes from
-the provider's page of the company, which is asked for 300 at a time). The presets of currency pairs, indices and physical metals have neither, and a
-narrower display hides them. A sort by one of them stays where the next preset has it and is dropped where it has not.
+high and the low are; empty for a row not priced in a currency or whose bars do not reach back over the period) (Commodities, Nasdaq Helsinki, All and the Watchlist), and the size of the issue: **Mkt cap**, a company's market value (Nasdaq Helsinki, All and the
+Watchlist), and **Net assets**, a fund's (Funds). Both are the number of shares (units, for a fund) kept for the instrument times the row's price now, so
+they rise and fall with the price between the times a provider says anything. The number of shares comes from the provider's page of the company (asked for
+300 at a time); a fund does not say its units, so they are its net assets over its NAV at the time its list says them. Short numbers (1.23M, 45.6k), empty
+where a row has no number of shares. The presets of currency pairs, indices and physical metals have neither, and a narrower display hides them. A sort by
+one of them stays where the next preset has it and is dropped where it has not. Funds of the providers' own lists (not Nordnet's) have no units yet.
 The info dialog (**Show info**) has a Sources section with what each dataset
 says and whether it counts, and the chart over the table says how many datasets make the line and how much they disagree at the cursor.
 
