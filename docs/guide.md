@@ -60,7 +60,7 @@ fastest kind that has a price makes the row: realtime prices, else delayed, else
 exact second). Realtime sources are read every 20 seconds, all at once, at the same multiples of the clock, so what they say is of one moment. Among realtime prices, one more than a minute behind the newest is left out while the newest is live; among delayed ones an hour. Where none is live
 (a weekend, a night), they all count, the median of the last prices, and only one that stopped days before the others is left out. A share in euro on one market and in kronor on another is two rows: prices are not converted. The price is the one of the fastest kind, but the change, the low and high and the trace of a period are made of the datasets that have that period: a realtime price with no history (gold-api) gives the price, and the longer the period, the fewer datasets reach it, so the ten years are the ones of the slower datasets that do. The table shows no market: **Show info**
 has a Sources section with what each market and dataset says, when, and whether it counts, and the chart over the table says how many make the line and how
-much they disagree at the cursor. The presets of kinds (Commodities, Currencies, Indices, Funds) and All take every market; **Nasdaq Helsinki** and **Physical**
+much they disagree at the cursor. The presets of kinds (Commodities, Currencies, Indices, Funds) and All take every market (Commodities not what is only held in hand, which is Physical's); **Nasdaq Helsinki** and **Physical**
 are the exception, a preset of one market, and show what that market says: its own prices, and only its own.
 
 The sources fill the table on a thread of their own. The table follows as the data arrives, a few times a second at
