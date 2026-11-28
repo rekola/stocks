@@ -149,7 +149,7 @@ An item is identified by its dataset and the dataset's own id: two datasets with
 ## Data sources
 
 Each source runs on a thread of its own. With no `--source`, these run: `auto`, `spfb`, `ecb`, `goldprice`,
-`gold-api`, `kar`, `physical`, `sifter` and a `funds:NAME` for every schema in `data/funds`. `--source` chooses instead: one
+`gold-api`, `physical`, `sifter`, a `funds:NAME` for every schema in `data/funds` and a `metals:NAME` for every schema in `data/metals`. `--source` chooses instead: one
 name, or several separated by commas.
 
 | source | what it gives |
@@ -159,10 +159,10 @@ name, or several separated by commas.
 | `ecb` | the euro short-term rate (€STR) from the ECB |
 | `goldprice` | [spot prices](#spot-prices-of-metals) of gold, silver and copper |
 | `gold-api` | [spot prices](#spot-prices-of-metals) of metals and two coins |
-| `kar` | daily prices of gold, silver, platinum and palladium in dollars, with the history from 2019, no key |
 | `physical` | estimated prices of [physical metals](#physical-metals) |
 | `sifter` | NAV history of the Sifter Fund's PA, PB and PI share classes, no key |
 | `funds:NAME` | a fund company described by `data/funds/NAME.json` (shown under All) |
+| `metals:NAME` | the daily prices of metals from a provider described by `data/metals/NAME.json` (the schemas that come with the program are `kar` and `tavex`) |
 | `synthetic` | made-up prices for the instruments in the lists, no network |
 
 ### Instrument lists
@@ -209,10 +209,18 @@ what reads a spot price picks one (see [Physical metals](#physical-metals)).
   bars, which the API has none of: they are made of the daily bars the store keeps, so the history grows with every load
   (load at least once a month, or a gap is left), and a longer history from another source or a paid plan joins it. Its prices
   are 15 minutes late.
-- **`kar`** (no key) asks for one request of the whole history of the daily prices of gold, silver, platinum, palladium and rhodium
-  in dollars per troy ounce, from November 2019 (rhodium from 2021, gold from December 2020), one price a day, and makes the weekly bars of the 3 and 10 years of them. The first four are
-  on the London Bullion Market, whose price the fix is, so a metal is one row with the spot prices of the others (on no market), and a daily fix is left out while a faster price is live; rhodium, which has no fix, is on no market. The page also gives euros, kroner and kronor, but those are
-  the dollar's price converted with an exchange rate, and are left out.
+- **`metals:NAME`** (no key) reads the daily prices of metals from the provider that `data/metals/NAME.json` describes: where to ask, what for, and how the days are
+  told apart. The first load asks for ten years, one price a day (or an open, high, low and close), and writes the daily bars, the weekly bars made of them (the 3 and 10 years read
+  weeks) and the last price; the loads after it ask only from before the last day the store has (two weeks, or what the schema's `overlapDays` says), so that the data used stays small. An answer whose bars are not daily
+  is not written, and the message says what they were. The schemas that come with the program:
+  - `kar`: gold, silver, platinum and palladium in dollars on the LBM, whose price the fix is (the metal is one row with the other prices of it, and a daily fix is left out while a faster price is live), and rhodium, which has no fix, on no market; one request has every metal, from
+    November 2019 (rhodium from 2021, gold in dollars from December 2020), one price a day. The same page gives euros, kroner and kronor, but those are the dollar's price converted
+    with an exchange rate, and are left out.
+  - `tavex`: gold, silver, platinum and palladium in dollars on no market, one request for each metal. The provider has hourly bars for the last month only and daily bars
+    for ten years, so the first load asks for the daily history and then for the last 28 days in hours, and a load after it asks for the hours alone (one request, from the day before the current week began: the days since the last load and the current week are all that has changed): the days and the weeks are made of the hours, and the hourly bars themselves are written (the store keeps a week of them). A provider's day runs from 15:00 to 15:00 UTC
+    (`dayBoundaryHour`), so a bar is of the day it ends on (the one that starts on a Sunday evening is Monday's), and the few hours of a Friday evening are Friday's. A day made of
+    hours is the provider's own daily bar, to the cent. Where the hours do not reach back to the store's last day (a long time since the last load), the daily history is asked for
+    from that day too.
 - **`gold-api`** ([gold-api.com](https://gold-api.com), no key) lists its symbols (gold, silver, platinum, palladium,
   copper, Bitcoin and Ethereum) and asks the price of each in euros and dollars. The metals are in the Commodities
   preset and the coins in Currencies, beside the currency pairs (on a terminal without pictures their icon is ₿ or ⟠); all are in All. Its prices
@@ -277,7 +285,7 @@ There are no migrations. A file of another schema is moved aside (`.old-<time>`)
 you typed in (as the gold bar and coin did when `src/source/KnownIsins.h` replaced their hashed ISINs),
 `tools/rekey_isin.py` moves them.
 
-The data the program ships with (`data/lists`, `data/funds`, `data/physical`) is looked for in the current
+The data the program ships with (`data/lists`, `data/funds`, `data/metals`, `data/physical`) is looked for in the current
 directory's `data`, beside the program (the build directory has a copy), in `share/stocks` beside the program's
 directory (`cmake --install build --prefix PREFIX` puts it there) and in the source tree.
 
