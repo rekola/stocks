@@ -48,6 +48,8 @@ class Browser {
   cellui::StatusLine & statusLine() { return status_; }
   // What today is, as a day number, for the date a trade starts with (the system's clock by default; a test sets its own).
   void setToday(std::function<int64_t()> today) { today_ = std::move(today); }
+  // The clock that says what is live in a row (Group.h); the machine's by default; a test sets its own. Set before a table is shown.
+  void setClock(TimeFn clock) { clock_ = std::move(clock); }
   // How many of the user's changes can be taken back, and made again.
   size_t undoDepth() const { return undo_.size(); }
   size_t redoDepth() const { return redo_.size(); }
@@ -92,8 +94,10 @@ class Browser {
   void requestHistory();
   // Shows what the store holds now, keeping the sort, the scroll position and the selected row.
   void refresh();
-  // Does so unless it did lately, in which case it does when it is time.
-  void requestRefresh();
+  // The view is changed by what arrives (the store's data, icons, a source's message) only once every min_refresh_, all at
+  // the same time: whatever is waiting is shown together when it is time, and at once when it has been a while. True while
+  // something still waits, so the next frame asks again.
+  bool flushUpdates();
   void layout(int rows, int cols);
   // The info line's help: the keys as this display's keymap binds them.
   void showHelp();
@@ -176,6 +180,7 @@ class Browser {
   View views_[kContextCount];
   std::vector<Change> undo_, redo_;
   std::function<int64_t()> today_;
+  TimeFn clock_;
   PortfolioId last_traded_;  // the portfolio the last trade went to: where the next is offered
   // What the history loader was last told is wanted: the edges, in the order sent, and the period. The edges themselves and
   // not where the view is, as a sort (a click on a heading, or a store change that sorts again) puts other edges at the
@@ -188,5 +193,7 @@ class Browser {
   std::chrono::steady_clock::time_point last_refresh_{};
   std::optional<int> action_row_;  // the row a button was clicked on, while its command runs: not the selected one
   bool pending_ = false;        // the store changed and the table does not show it yet
+  bool icons_pending_ = false;  // an icon arrived and the table does not show it yet
+  std::optional<std::string> message_pending_;  // what a source said, not yet on the status line
   cellui::Connection period_tag_, button_, chart_click_, chart_enter_, resized_, display_, tag_, message_, frame_, changed_, said_, loaded_;
 };

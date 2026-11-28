@@ -174,7 +174,7 @@ TEST(the_instruments_of_the_server_are_rows_with_the_servers_edges_and_no_bars) 
   // A row with no bars shows no price, change or trace: not a zero.
   Quotes q(s, {kEurusd});
   CHECK(q.text(0, Quotes::PRICE).empty() && q.text(0, Quotes::CHANGE).empty() && q.trace(0, Quotes::HISTORY).empty() && !q.number(0, Quotes::PRICE));
-  CHECK(q.text(0, Quotes::DATASET) == "HistData.com" && q.text(0, Quotes::NAME) == "EUR/USD");
+  CHECK(q.text(0, Quotes::NAME) == "EUR/USD");
 }
 
 TEST(the_same_symbol_in_two_datasets_is_two_edges_each_under_its_own_dataset) {

@@ -1158,13 +1158,11 @@ void requireLedger(const LedgerKey & k) {
     throw std::invalid_argument("a ledger needs a portfolio and a dataset");
 }
 
-// A transaction that can be kept: all of its parts, and a market that something is bought on.
+// A transaction that can be kept: all of its parts, of something that is bought somewhere (`portfolio::tradable`).
 void requireBuyable(const Snapshot & s, const LedgerKey & ledger, const portfolio::Transaction & t) {
-  if (t.id == 0 || !t.instrument.valid() || !t.market.valid() || !t.quote.valid())
-    throw std::invalid_argument("a transaction needs an id, an instrument, a market and a currency");
-  if (!portfolio::tradable(s, EdgeKey{t.instrument, t.quote, t.market, ledger.dataset}))
-    throw std::invalid_argument("a transaction on the market " + marketCode(t.market) +
-                                " is refused: what is priced there and not bought (an index, a spot price, a currency pair, a rate) cannot be held");
+  if (t.id == 0 || !t.instrument.valid() || !t.quote.valid()) throw std::invalid_argument("a transaction needs an id, an instrument and a currency");
+  if (!portfolio::tradable(s, GroupKey{t.instrument, t.quote}))
+    throw std::invalid_argument("what is priced and traded on no market (an index, a spot price, a currency pair, a rate) cannot be held");
 }
 
 // Where a transaction goes in a ledger kept by day and then id.
@@ -1312,24 +1310,24 @@ void Snapshot::removeTransactions(const LedgerKey & k, const std::vector<uint64_
 }
 
 namespace {
-bool whole(const EdgeKey & k) { return k.base.valid() && k.quote.valid() && k.market.valid() && k.dataset.valid(); }
-StoredMember storedMember(const std::string & list, const EdgeKey & k) { return {list, k.base.value, k.quote.value, k.market.value, k.dataset.value}; }
+bool whole(const GroupKey & k) { return k.base.valid() && k.quote.valid(); }
+StoredMember storedMember(const std::string & list, const GroupKey & k) { return {list, k.base.value, k.quote.value}; }
 }  // namespace
 
-std::vector<EdgeKey> Snapshot::listMembers(const std::string & list) const { return sorted(lists_.find(list)); }
-bool Snapshot::onList(const std::string & list, const EdgeKey & k) const {
+std::vector<GroupKey> Snapshot::listMembers(const std::string & list) const { return sorted(lists_.find(list)); }
+bool Snapshot::onList(const std::string & list, const GroupKey & k) const {
   const auto * members = lists_.find(list);
   return members && members->count(k) > 0;
 }
 
-void Snapshot::addToList(const std::string & list, const std::vector<EdgeKey> & edges) {
+void Snapshot::addToList(const std::string & list, const std::vector<GroupKey> & edges) {
   if (list.empty()) throw std::invalid_argument("a list needs a code");
-  for (const EdgeKey & k : edges)
-    if (!whole(k)) throw std::invalid_argument("an edge on a list needs an instrument, a currency, a market and a dataset");
+  for (const GroupKey & k : edges)
+    if (!whole(k)) throw std::invalid_argument("a group on a list needs an instrument and a currency");
   const auto * old = lists_.find(list);
-  immer::set<EdgeKey> members = old ? *old : immer::set<EdgeKey>{};
+  immer::set<GroupKey> members = old ? *old : immer::set<GroupKey>{};
   bool changed = false;
-  for (const EdgeKey & k : edges) {
+  for (const GroupKey & k : edges) {
     if (members.count(k)) continue;
     members = members.insert(k);
     changed = true;
@@ -1341,12 +1339,12 @@ void Snapshot::addToList(const std::string & list, const std::vector<EdgeKey> & 
   version_++;
 }
 
-void Snapshot::removeFromList(const std::string & list, const std::vector<EdgeKey> & edges) {
+void Snapshot::removeFromList(const std::string & list, const std::vector<GroupKey> & edges) {
   const auto * old = lists_.find(list);
   if (!old) return;
-  immer::set<EdgeKey> members = *old;
+  immer::set<GroupKey> members = *old;
   bool changed = false;
-  for (const EdgeKey & k : edges) {
+  for (const GroupKey & k : edges) {
     if (!members.count(k)) continue;
     members = members.erase(k);
     changed = true;
@@ -1360,10 +1358,10 @@ void Snapshot::removeFromList(const std::string & list, const std::vector<EdgeKe
 
 void Snapshot::loadMembers(const std::vector<StoredMember> & stored) {
   for (const StoredMember & m : stored) {
-    const EdgeKey k{InstrumentId{m.base}, InstrumentId{m.quote}, MarketId{m.market}, DatasetId{m.dataset}};
-    if (m.list.empty() || !whole(k) || NodeKey{m.market}.kind() != NodeKind::Market || NodeKey{m.dataset}.kind() != NodeKind::Dataset) continue;
+    const GroupKey k{InstrumentId{m.base}, InstrumentId{m.quote}};
+    if (m.list.empty() || !whole(k)) continue;
     const auto * old = lists_.find(m.list);
-    lists_ = lists_.set(m.list, (old ? *old : immer::set<EdgeKey>{}).insert(k));
+    lists_ = lists_.set(m.list, (old ? *old : immer::set<GroupKey>{}).insert(k));
   }
 }
 
@@ -1374,7 +1372,7 @@ void Snapshot::loadEvents(const std::vector<StoredEvent> & events) {
     if (portfolioKey.kind() != NodeKind::Portfolio || datasetKey.kind() != NodeKind::Dataset) continue;
     const LedgerKey key{PortfolioId{e.portfolio}, DatasetId{e.dataset}};
     auto t = portfolio::decodeTransaction(e.id, e.time, e.body);
-    if (!t || t->id == 0 || !t->instrument.valid() || !t->market.valid() || !t->quote.valid() || !portfolio::tradable(t->market)) continue;
+    if (!t || t->id == 0 || !t->instrument.valid() || !t->quote.valid()) continue;  // what the file has is kept, whatever market it names
     grouped[key].push_back(std::move(*t));
   }
   for (auto & [key, list] : grouped) {
@@ -1446,8 +1444,8 @@ class SnapshotBatch : public Batch {
   void removePortfolio(PortfolioId id) override { s_.removePortfolio(id); }
   void appendTransactions(const LedgerKey & k, const std::vector<portfolio::Transaction> & t) override { s_.appendTransactions(k, t); }
   void removeTransactions(const LedgerKey & k, const std::vector<uint64_t> & ids) override { s_.removeTransactions(k, ids); }
-  void addToList(const std::string & list, const std::vector<EdgeKey> & e) override { s_.addToList(list, e); }
-  void removeFromList(const std::string & list, const std::vector<EdgeKey> & e) override { s_.removeFromList(list, e); }
+  void addToList(const std::string & list, const std::vector<GroupKey> & e) override { s_.addToList(list, e); }
+  void removeFromList(const std::string & list, const std::vector<GroupKey> & e) override { s_.removeFromList(list, e); }
 
  private:
   Snapshot & s_;
@@ -1621,10 +1619,10 @@ class MemoryStore : public Store {
   void removeTransactions(const LedgerKey & k, const std::vector<uint64_t> & ids) override {
     write([&](Snapshot & s) { s.removeTransactions(k, ids); });
   }
-  void addToList(const std::string & list, const std::vector<EdgeKey> & e) override {
+  void addToList(const std::string & list, const std::vector<GroupKey> & e) override {
     write([&](Snapshot & s) { s.addToList(list, e); });
   }
-  void removeFromList(const std::string & list, const std::vector<EdgeKey> & e) override {
+  void removeFromList(const std::string & list, const std::vector<GroupKey> & e) override {
     write([&](Snapshot & s) { s.removeFromList(list, e); });
   }
 
@@ -1755,7 +1753,7 @@ class MemoryStore : public Store {
       for (const portfolio::Position & p : portfolio::holdings(snapshot, id).positions) {
         held.instruments.insert(p.instrument.value);
         held.currencies.insert(p.quote.value);
-        held.nodes.insert({p.instrument.value, p.quote.value, p.market.value});
+        held.nodes.insert({p.instrument.value, p.quote.value});
       }
     }
     return held;

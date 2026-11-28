@@ -78,7 +78,7 @@ plus what a dealer pays: collector value is not modelled.
    does the currency) divided by 31.1035 for the bar (grams), times a bid and an ask factor read from a data file, `data/gold.csv`
    (item, unit, bid factor, ask factor: for example a coin sells for a few per cent under spot plus and buys for a few above, the real figures to be
    found from dealers). It writes a daily bar (the close at the ask side) and the quote (bid and ask) each time the spot moves, on XOFF. The
-   estimate is labelled as one in the table's dataset column and in the info dialog, and its factors are the one place the guess lives.
+   estimate is labelled as one in the info dialog's Sources, and its factors are the one place the guess lives.
 2. **A dealer's price list**, scraped (a source of its own, its own dataset, one adapter, nothing else names it): the same two items, or a
    product, with the dealer's real bid and ask. Where an item has an edge from a dealer dataset it is the price (`latestPrice`: a
    dataset that gives quotes beats an estimating one; among dealers the best bid for a holding, the best ask for a purchase: open).
@@ -108,3 +108,4 @@ cost is what was paid, premium included.
 - Whether `bid_high` and `ask_low` are kept, and whether the sizes are.
 - Raw quotes kept for how long, and whether bars are made by the store or by the recorder.
 - Purity: 999.9 is taken as fine gold; whether a lower purity (22k) is a separate item or typed as the fine weight.
+- **Review the metal datasets for converted prices.** Check each of them (`goldprice`, `gold-api`, `kar`, and the ones to come) for whether the price in a currency other than the dollar is real market data or the dollar's price converted at an exchange rate. A converted price says nothing the dollar's does not and, if it carries a bid and an ask, shows the cost of converting a currency as if it were the metal's spread: `kar`'s euro, krone and krona rows were of this kind and are not carried. Some prices are expected to be dropped, the physical estimator (and the portfolio's own conversion) giving the other currencies from the dollar's. How to tell: the converted price equals the dollar's divided or multiplied by the exchange rate at the same instant, to the rounding.

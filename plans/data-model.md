@@ -93,8 +93,11 @@ the same keys.
 
 ## What the application shows
 
-**A preset is a selection of edges**, and the table shows **one row per edge** in it. If two datasets have data for the same
-instrument on a market, they are two rows. Merging such rows is later work.
+**A preset is a selection of rows**, a row being a group `(base, quote)` (`GroupKey`) and its *members* every edge of it, whatever market
+and dataset: the row's price, change, high and low and trace are made of them by `combine` (median of three or more, mean of two, the one), a member
+of the fastest kind that has a price (`Timeliness`: realtime, delayed, daily, a fact of the dataset; never mixed), and in the kind one that is behind the newest by more than its window (a minute realtime, an hour delayed) left out while the newest is live; where none is live (every market closed) they all count, within `kClosedWindow` (four days) of the newest. A preset of kinds (or none) takes the groups; a preset that
+names a market takes the groups with a member there and only that market's members count. The quote currency is in the key: prices are not
+converted, so a share in euro and in kronor is two rows. Built (plans/instrument-rows.md).
 
 Today a preset is one market by name (or All), the simplest selection, and it will not stay the only one. The ones to expect:
 
@@ -103,10 +106,10 @@ Today a preset is one market by name (or All), the simplest selection, and it wi
 - **A filter** on the edges of those markets: by the base instrument's kind or type (every commodity, wherever it trades), by the
   country of the market, by the dataset.
 - **The user's own preset: the edges she follows.** Built as **lists**: a list is a code (`watchlist`; the application's `kLists`
-  names them) and the edges she put on it, kept as `(list, base, quote, market, dataset)` rows in the user's own file
-  (`portfolios.sqlite`, table `list_members`), beside the portfolios and never in the cache. The membership is of the **edge**, the
-  row she sees, and not of the instrument: NOKIA from Nordnet on the watchlist does not put NOKIA from Yahoo, or on another market,
-  there; an edge can be on any number of lists; and no source, which says what a dataset says of a listing, can write over it. (An
+  names them) and the groups she put on it, kept as `(list, base, quote, market)` rows in the user's own file
+  (`portfolios.sqlite`, table `list_members`), beside the portfolios and never in the cache. The membership is of the **group** (`GroupKey`: market, base,
+  quote, whichever datasets say it), the row she sees, and not of the instrument: NOKIA on the watchlist puts every dataset's NOKIA
+  on that market there, and does not put NOKIA on another market; a group can be on any number of lists; and no source, which says what a dataset says of a listing, can write over it. (An
   `is-on-list` fact on the instrument would show every market and dataset of it, take a predicate per list because a node has one
   value per predicate, and live in the cache, which starts over with the schema; a list on the `Listing` would be a dataset's
   word for what is hers.) A row is put on a list, or taken off, from the menu button at the end of the row (`add-to-<code>`,
@@ -124,7 +127,8 @@ question in `server.md`.
 
 A row needs the instrument's symbol and name, the dataset, the latest price (the edge's quote) and
 the change over the period shown and the trace of recent closes (both from the edge's queue: see "The summary"). An edge is
-a row once it has a last price or a daily queue, and one restored from disk with none of its data in memory is a row. So the table gets a Dataset column. The row's identity is the edge key.
+a row once it has a last price or a daily queue, and one restored from disk with none of its data in memory is a row. A row is a **group**: the edges that differ only in their dataset (`GroupKey`, `model/Group.h`), with the price, the change and the
+trace made from the members that count (the median of three or more, the mean of two; a member that has said nothing for four days, or whose dataset is switched off, does not count). The store keeps the edges apart; only the readers combine. The row's identity is the group key.
 
 ## Store and snapshots
 
@@ -662,3 +666,17 @@ model's types become a schema.
 Chosen: C behind a `Snapshot`/`Store` split, because the prediction models are
 the readers that most need a stable view, and the UI gets lock-free reads. A is
 still the way to tell the UI that something changed.
+
+
+## Combined bars (not built; how they are made when they are)
+
+A row's trace is already made when it is read, from its members' bars (`groupPeriodView`); the continuous series across markets that machine
+learning wants is the same made over longer spans, and is **never stored** (no series is derived from another in the store). For a group `(base, quote)`
+and a resolution:
+
+- the slots are the union of the times of the members' bars at that resolution (a member at another resolution is not mixed in);
+- in a slot the **close** is `combine` of the members' closes (median of three or more, mean of two, the value of one). A member that has no bar in the
+  slot counts with its last close only while that is live (within an hour, or four of its own bars, four days at least for daily bars, apart) and not at all
+  before its first bar, so a market that has closed does not stay in the median while another trades on;
+- the **volume** is the sum of the volumes of the bars the members have *in* that slot, never combined (a median of volumes is no volume), and none where none says one;
+- open, high and low are left to that step (each combined as `groupRange` does, or the first and the extremes of the closes).
