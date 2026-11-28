@@ -13,6 +13,7 @@
  },
  "currencyLabel": "Currency",
  "dayKey": "start",
+ "timeliness": "daily",
  "items": [
   {"symbol": "XAU", "name": "Gold", "isin": "XC0009655157", "currencies": ["USD"], "labels": {"Code": "AU"}},
   {"symbol": "XAG", "name": "Silver", "isin": "XC0009653103", "currencies": ["USD"], "labels": {"Code": "AG"}},

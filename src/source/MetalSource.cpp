@@ -72,6 +72,7 @@ bool MetalSchema::parse(const std::string & text, MetalSchema & out, std::string
     return false;
   }
   s.title = textOf(d, "title");
+  s.timeliness = Timeliness::Daily;
   s.market = textOf(d, "market", s.market);
   s.currencyLabel = textOf(d, "currencyLabel", s.currencyLabel);
   if (!plain(s.market) || s.market.size() != 4) {
@@ -123,6 +124,17 @@ bool MetalSchema::parse(const std::string & text, MetalSchema & out, std::string
   if (s.overlapDays < 1 || s.overlapDays > 365) {
     error = "request.overlapDays is 1 to 365";
     return false;
+  }
+  if (!s.recent.interval.empty()) s.timeliness = Timeliness::Delayed;  // hours, loaded every few hours
+  if (const auto it = d.find("timeliness"); it != d.end()) {
+    const std::string kind = it->is_string() ? it->get<std::string>() : std::string();
+    if (kind == "daily") s.timeliness = Timeliness::Daily;
+    else if (kind == "delayed") s.timeliness = Timeliness::Delayed;
+    else if (kind == "realtime") s.timeliness = Timeliness::Realtime;
+    else {
+      error = "timeliness is \"daily\", \"delayed\" or \"realtime\"";
+      return false;
+    }
   }
   if (!s.recent.interval.empty() && s.url.find("{symbol}") == std::string::npos) {
     error = "request.recent is for an answer of one metal (request.url has {symbol})";

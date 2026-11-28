@@ -34,6 +34,8 @@
 //                      the recent only (one request), and only for the current week and the day before it begins (or the day before the last day the store has, if that is earlier):
 //                      the days since the last load and the current week are made of them, which is all that has changed. The daily history is asked for again, from the last
 //                      day the store has, only where the recent does not reach back to it.
+//   timeliness         how timely the prices are (Group.h), which a row follows the fastest of: "daily" (one price a day: a fix, which is left out of a row while a faster price is
+//                      live), "delayed" (loaded every few hours) or "realtime". Daily where there are no recent bars, delayed where there are.
 //   dayKey             which day a bar is of: "start" (the date it starts on, the default) or "end" (the date of its last second: a bar from 15:00 to 15:00 is of the day it ends,
 //                      so the one that starts on a Sunday evening is Monday's)
 //   dayBoundaryHour    the hour (UTC) at which a provider's day begins, where it is not midnight (0): the bars before it are of the day before. Bars of any length up to a day are made
@@ -55,6 +57,7 @@ struct MetalSchema {
     std::map<std::string, std::string> labels;
   };
   std::string name, dataset, title, market = "XXXX", currencyLabel = "Currency";
+  Timeliness timeliness = Timeliness::Daily;
   std::chrono::milliseconds pause{1000}, refresh{std::chrono::hours(3)};
   HttpHeaders headers;
   std::string url, interval = "P1D", time = "iso", dayKey = "start";
@@ -81,6 +84,7 @@ class MetalSource : public Source {
 
   std::string name() const override { return "metals:" + schema_.name; }
   std::vector<std::string> datasetCodes() const override { return {schema_.dataset}; }
+  Timeliness timeliness() const override { return schema_.timeliness; }
   std::string description() const override { return schema_.name + ": daily prices of metals (no key)"; }
   void load(Store &, Http &, SourceListener &) override;
   std::chrono::milliseconds refreshInterval() const override { return schema_.refresh; }

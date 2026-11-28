@@ -74,6 +74,7 @@ TEST(metal_schema_is_read_and_what_is_wrong_with_one_is_said) {
   const MetalSchema s = schema();
   CHECK(s.name == "dealer" && s.dataset == "DEALER" && s.title == "A dealer" && s.market == "XXXX" && s.pause == std::chrono::milliseconds(10));
   CHECK(s.items.size() == 2 && s.items[0].currencies == std::vector<std::string>{"USD"} && s.items[1].currencies == std::vector<std::string>{"USD"});  // dollars unless it says
+  CHECK(s.timeliness == Timeliness::Daily);  // one price a day, where there are no recent bars
   CHECK(s.items[0].type == "METAL" && s.items[0].unit == "troy oz" && s.dayKey == "end" && s.foldWeekends && s.years == 10 && s.interval == "P1D" && s.time == "iso");
   const auto bad = [&](const std::string & from, const std::string & to, const std::string & part) {
     std::string text = kSchema;
@@ -91,6 +92,7 @@ TEST(metal_schema_is_read_and_what_is_wrong_with_one_is_said) {
   bad("XC0009655157", "XC0009655158", "ISIN");
   bad("symbol={symbol}&", "", "no {symbol}");
   bad("\"years\": 10", "\"years\": 0", "years");
+  bad("\"dayKey\": \"end\"", "\"dayKey\": \"end\", \"timeliness\": \"fast\"", "timeliness");
   bad("\"currencies\": [\"USD\"]", "\"currencies\": []", "currencies");
   MetalSchema out;
   std::string error;
@@ -108,6 +110,11 @@ TEST(metal_schemas_that_come_with_the_program_are_all_valid_and_have_datasets_of
     if (!error.empty()) std::printf("  %s\n", error.c_str());
     CHECK(datasets.insert(s.dataset).second && s.name == name);
   }
+  // How timely each is: one price a day for `kar`, which a row leaves out while a faster price is live; hours, loaded every few hours, for `tavex`.
+  MetalSchema karSchema, tavexSchema;
+  std::string e2;
+  CHECK(MetalSchema::load("kar", karSchema, e2) && MetalSchema::load("tavex", tavexSchema, e2));
+  CHECK(MetalSource(karSchema).timeliness() == Timeliness::Daily && MetalSource(tavexSchema).timeliness() == Timeliness::Delayed);
   MetalSchema missing;
   std::string error;
   CHECK(!MetalSchema::load("nowhere", missing, error) && error.find("there is no schema") != std::string::npos);
