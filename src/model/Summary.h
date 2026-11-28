@@ -58,21 +58,24 @@ struct Changes {
 // change, the highest and lowest value for a Scalar queue, the period's last price with them, a bar with no high or low at its close), and that
 // overrides what a source said. The day is the exception that keeps a source's range: bars override it only when they are of the same session as the
 // price (`Period.h`: intraday bars older than the day of the quote are not the day's), so a newer said range survives bars of the session before.
+// `traded` is beside them, kept the same way: what was traded over the period in the edge's quote currency (each bar's volume at its close, added up), worked
+// out from the bars only (no source says it), and undefined where the bars do not cover the period, have no volume, or the quote is no currency.
 struct Ranges {
-  std::array<double, kChangeCount> high, low;
+  std::array<double, kChangeCount> high, low, traded;
   Ranges() {
     high.fill(kUndefined);
     low.fill(kUndefined);
+    traded.fill(kUndefined);
   }
   bool says() const {
     for (size_t i = 0; i < kChangeCount; i++)
-      if (isDefined(high[i]) || isDefined(low[i])) return true;
+      if (isDefined(high[i]) || isDefined(low[i]) || isDefined(traded[i])) return true;
     return false;
   }
   friend bool operator==(const Ranges & a, const Ranges & b) {
     const auto same = [](double x, double y) { return x == y || (!isDefined(x) && !isDefined(y)); };
     for (size_t i = 0; i < kChangeCount; i++)
-      if (!same(a.high[i], b.high[i]) || !same(a.low[i], b.low[i])) return false;
+      if (!same(a.high[i], b.high[i]) || !same(a.low[i], b.low[i]) || !same(a.traded[i], b.traded[i])) return false;
     return true;
   }
 };

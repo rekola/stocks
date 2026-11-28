@@ -160,6 +160,13 @@ double groupRange(const Snapshot & snapshot, const Mix & mix, Period period, boo
   return combine(values);
 }
 
+double groupTraded(const Snapshot & snapshot, const Mix & mix, Period period) {
+  std::vector<double> values;
+  for (const Member & m : mix.members)
+    if (m.state == MemberState::Used) values.push_back(snapshot.ranges(m.edge).traded[static_cast<size_t>(period)]);
+  return combine(values);
+}
+
 PeriodView groupPeriodView(const Snapshot & snapshot, const GroupKey & group, Period period, bool withTrace, const DatasetFilter & filter, const Mix * given) {
   const Mix own = given ? Mix{} : mixOf(snapshot, group, filter);
   const Mix & mix = given ? *given : own;

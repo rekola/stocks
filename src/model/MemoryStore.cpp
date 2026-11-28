@@ -609,6 +609,16 @@ void Snapshot::putListing(const Listing & l, bool fromDisk) {
   version_++;
 }
 
+void Snapshot::addRow(const EdgeKey & k) {
+  require(k);
+  if (rows_.count(k)) return;
+  addEdge(k);
+  rows_ = rows_.insert(k);
+  quoteRows_ = quoteRows_.push_back(k);
+  dirtyEdges_.insert(k);
+  version_++;
+}
+
 void Snapshot::appendCandles(const EdgeKey & k, Resolution r, const std::vector<Candle> & in, QueueKind kind) {
   require(k);
   if (in.empty())
@@ -781,6 +791,7 @@ void Snapshot::setRanges(const EdgeKey & k, const Ranges & in) {
   for (size_t i = 0; i < kChangeCount; i++) {
     if (isDefined(in.high[i])) now.high[i] = in.high[i];
     if (isDefined(in.low[i])) now.low[i] = in.low[i];
+    if (isDefined(in.traded[i])) now.traded[i] = in.traded[i];
   }
   if (const Ranges * old = ranges_.find(k); old ? *old != now : true) {
     ranges_ = ranges_.set(k, now);
@@ -808,6 +819,10 @@ void Snapshot::refreshChanges(const EdgeKey & k) {
     }
     if (isDefined(v.low) && !(range.low[p] == v.low)) {
       range.low[p] = v.low;
+      anyRange = true;
+    }
+    if (isDefined(v.traded) && !(range.traded[p] == v.traded)) {
+      range.traded[p] = v.traded;
       anyRange = true;
     }
   }
@@ -1420,6 +1435,7 @@ class SnapshotBatch : public Batch {
   void setAttribute(NodeRef n, const Attribute & a) override { s_.setAttribute(n, a); }
   void setAttributes(NodeRef n, const std::vector<Attribute> & a) override { s_.setAttributes(n, a); }
   void setListing(const Listing & l) override { s_.setListing(l); }
+  void addRow(const EdgeKey & k) override { s_.addRow(k); }
   DatasetId addDataset(const std::string & code, const std::string & name) override { return s_.addDataset(code, name); }
   void appendCandles(const EdgeKey & k, Resolution r, const std::vector<Candle> & c, QueueKind kind) override { s_.appendCandles(k, r, c, kind); }
   void setPreviousClose(const EdgeKey & k, int64_t day, double close) override { s_.setPreviousClose(k, day, close); }
@@ -1537,6 +1553,9 @@ class MemoryStore : public Store {
   }
   void setListing(const Listing & l) override {
     write([&](Snapshot & s) { s.setListing(l); });
+  }
+  void addRow(const EdgeKey & k) override {
+    write([&](Snapshot & s) { s.addRow(k); });
   }
   void setAttribute(NodeRef n, const Attribute & a) override {
     write([&](Snapshot & s) { s.setAttribute(n, a); });

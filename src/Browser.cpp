@@ -28,18 +28,24 @@ struct Preset {
   const char *mic = nullptr;
   KindSet kinds;
   const char * list = nullptr;
+  // The columns beside the price that suit its instruments, where the display is wide enough for them: what was traded over the period, in currency
+  // (what anything with bars can say) and the size of the issue: a company's market value, or a fund's net assets, each the number of shares (units) kept
+  // for the instrument at the price now, so that it moves with the price. A preset of instruments that have neither (currency pairs, indices) leaves them out;
+  // one of a mix (All, the watchlist) has them, empty where a row has no number.
+  bool volume = false;
+  Quotes::Size size = Quotes::Size::None;
   const char * without = nullptr;  // of every market but not the groups that are only on this one (Commodities: the physical items are on XOFF only)
 };
 constexpr Preset kPresets[] = {
-    {"Commodities", "show-commodities", nullptr, InstrumentKind::Commodity, nullptr, kOffExchange},
-    {"Nasdaq Helsinki", "show-nasdaq-helsinki", "XHEL"},
+    {"Commodities", "show-commodities", nullptr, InstrumentKind::Commodity, nullptr, true, Quotes::Size::None, kOffExchange},
+    {"Nasdaq Helsinki", "show-nasdaq-helsinki", "XHEL", {}, nullptr, true, Quotes::Size::MarketCap},
     {"Currencies", "show-currencies", nullptr, {InstrumentKind::Currency, InstrumentKind::Crypto}},  // the coins are money too
     {"Indices", "show-indices", nullptr, InstrumentKind::Index},
-    {"Funds", "show-funds", nullptr, InstrumentKind::Fund},  // of every market, whoever lists them
+    {"Funds", "show-funds", nullptr, InstrumentKind::Fund, nullptr, false, Quotes::Size::NetAssets},  // of every market, whoever lists them
     // What is held in hand and traded off exchange: the estimated gold bar and coin now, platinum and scrap gold when they come. Commodities on XOFF.
     {"Physical", "show-physical", kOffExchange, InstrumentKind::Commodity},
-    {"All", "show-all"},
-    {"Watchlist", "show-watchlist", nullptr, {}, "watchlist"}};
+    {"All", "show-all", nullptr, {}, nullptr, true, Quotes::Size::MarketCap},
+    {"Watchlist", "show-watchlist", nullptr, {}, "watchlist", true, Quotes::Size::MarketCap}};
 
 // The lists the user keeps, each a code (what the store keeps its edges under) and a name. A row is put on one from its menu, and the
 // list is shown by the preset that names it (kPresets): a new list is a line here and a line there, and the menu, the commands
@@ -221,6 +227,7 @@ void Browser::setColumns() {
     return;
   }
   if (context_ == Context::Markets) {
+    const auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
     // Three steps by the width of the display (Fit). There is no column for the market or the dataset: a row is what its markets and datasets say
     // together, and Show info says which.
     //   narrow (80)   no Low and High columns (the table has 8): icon 2, Base 7, Quote 5, Price 9, Change 10, trace 10, menu 1 and 7 gaps
@@ -237,6 +244,9 @@ void Browser::setColumns() {
       columns.push_back({.title = lowTitle(period_), .width = 9, .align = Align::RIGHT});
       columns.push_back({.title = highTitle(period_), .width = 9, .align = Align::RIGHT});
     }
+    // Where the preset has them and the display has room (arrangeColumns): the period's turnover (volume in currency) and the size of the issue, before the trace.
+    if (quotes && quotes->has(Quotes::VOLUME)) columns.push_back({.title = "Turnover", .width = 9, .align = Align::RIGHT});
+    if (quotes && quotes->has(Quotes::SIZE)) columns.push_back({.title = quotes->size() == Quotes::Size::NetAssets ? "Net assets" : "Mkt cap", .width = 10, .align = Align::RIGHT});
     columns.push_back({.title = info(period_).trace, .width = fit_ == Fit::Narrow ? 10 : fit_ == Fit::Medium ? 12 : 16, .sortable = false, .trace = true});
     columns.push_back({.title = "", .buttons = {kMenuGlyph}});
     table_.setColumns(std::move(columns));
@@ -270,14 +280,29 @@ void Browser::showPeriod(Period period) {
   app_.requestFrame();
 }
 
+bool Browser::arrangeColumns(Quotes & quotes, int preset) const {
+  const bool wide = fit_ == Fit::Wide;
+  return quotes.setLayout(fit_ == Fit::Narrow, wide && kPresets[preset].volume, wide ? kPresets[preset].size : Quotes::Size::None);
+}
+
 void Browser::showPreset(int i) {
   auto snapshot = store_->snapshot();
+  // The sort follows its column to the next preset's table, which may have others: by the model's own column.
+  const int column = table_.sortColumn();
+  const SortOrder order = table_.sortOrder();
+  const auto before = std::dynamic_pointer_cast<Quotes>(table_.model());
+  const int own = !before ? column : before->ownColumn(column);
   auto quotes = std::make_shared<Quotes>(snapshot, edgesOf(*snapshot, kPresets[i]), icons_);
   quotes->setClock(clock_);
   quotes->setPeriod(period_);
-  quotes->setNarrow(fit_ == Fit::Narrow);
+  arrangeColumns(*quotes, i);
   if (kPresets[i].mic && !kPresets[i].list) quotes->setMarket(snapshot->findMarket(kPresets[i].mic));
   table_.setModel(quotes);
+  setColumns();
+  if (column >= 0) {
+    const int now = own >= 0 ? quotes->tableColumn(own) : -1;
+    table_.sortBy(now, now >= 0 ? order : SortOrder::NONE);  // a column this preset does not have: no sort
+  }
   shown_version_ = snapshot->version();
   shown_preset_ = i;
   last_refresh_ = std::chrono::steady_clock::now();
@@ -390,10 +415,7 @@ void Browser::refresh() {
     if (same_rows && table_.sortColumn() < 0) table_.render();
     else table_.modelChanged();
   } else {
-    const int column = table_.sortColumn();
-    const SortOrder order = table_.sortOrder();
-    showPreset(preset);
-    if (column >= 0) table_.sortBy(column, order);
+    showPreset(preset);  // keeps the sort
     quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
   }
   // The row that was selected is selected still, wherever it is now.
@@ -478,16 +500,15 @@ void Browser::layout(int rows, int cols) {
   const Fit fit = cols < kMediumCols ? Fit::Narrow : cols < kWideCols ? Fit::Medium : Fit::Wide;
   if (fit != fit_) {
     auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
-    const bool hide = fit == Fit::Narrow, moves = quotes && quotes->narrow() != hide;
     int column = table_.sortColumn();
     const SortOrder order = table_.sortOrder();
+    const int own = quotes && column >= 0 ? quotes->ownColumn(column) : -1;
+    fit_ = fit;
+    const bool moves = quotes && shown_preset_ >= 0 && arrangeColumns(*quotes, shown_preset_);
     if (moves) {
       // The columns the table has change: the sort follows its column, and one by a column that is hidden now is dropped.
-      const int own = column < 0 ? -1 : quotes->narrow() && column >= Quotes::LOW ? column + 2 : column;
-      quotes->setNarrow(hide);
       column = own < 0 ? -1 : quotes->tableColumn(own);
     }
-    fit_ = fit;
     setColumns();  // the markets table has its columns for the width; the scroll position stays
     if (moves) table_.sortBy(column, column >= 0 ? order : SortOrder::NONE);
     table_.modelChanged();
