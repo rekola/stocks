@@ -61,6 +61,9 @@ double groupChange(const Snapshot &, const GroupKey &, Period, const DatasetFilt
 double groupChange(const Snapshot &, const Mix &, Period);
 // The highest (or the lowest) price of the period: `combine` of the used members' own (`Snapshot::ranges`); undefined where none says one.
 double groupRange(const Snapshot &, const Mix &, Period, bool high);
+// What was traded over the period in the quote currency (`Ranges::traded`): `combine` of the used members' own, so two datasets that say the same trading
+// are not added up; undefined where none says one.
+double groupTraded(const Snapshot &, const Mix &, Period);
 
 // What a row shows for a period, from the used members: the trace is their closes made one (`spread`: how much they disagree at each), at each time any of them has a bar (a member
 // that has none at that time counts with its last close before it, and not at all before its first), and the base and the last price are the

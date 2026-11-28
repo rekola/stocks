@@ -1427,7 +1427,11 @@ TEST(a_stock_preset_shows_the_latest_days_volume_and_the_market_value_on_a_wide_
   Fixture f(false, 150);
   const EdgeKey nokia = addNokia(*f.store);
   f.store->appendCandles(nokia, Resolution::Day, {{dayNumber(2026, 1, 6), 1, 1, 1, 4.4, 2500000}});
+  std::vector<Candle> before;  // and a hundred days of 1000 shares at 2 EUR before them
+  for (int d = 120; d >= 1; d--) before.push_back({dayNumber(2026, 1, 1) - d, 2, 2, 2, 2, 1000});
+  f.store->appendCandles(nokia, Resolution::Day, before);
   f.app->execute("show-nasdaq-helsinki");
+  f.app->execute("show-period-day");  // the volume is the period's, as the high and the low are: the day's own bar
   CHECK(f.text().find("Turnover") != std::string::npos && f.text().find("Mkt cap") != std::string::npos);
   Table & t = f.browser->table();
   auto & q = static_cast<Quotes &>(*t.model());
@@ -1436,6 +1440,11 @@ TEST(a_stock_preset_shows_the_latest_days_volume_and_the_market_value_on_a_wide_
   CHECK(q.text(0, q.tableColumn(Quotes::MARKET_CAP)) == "12.3k");
   CHECK(std::abs(*q.number(0, q.tableColumn(Quotes::VOLUME)) - 11000000) < 1 && q.ownColumn(q.tableColumn(Quotes::MARKET_CAP)) == Quotes::MARKET_CAP);
   CHECK(q.tableColumn(Quotes::VOLUME) < q.tableColumn(Quotes::HISTORY));  // before the trace
+  f.app->execute("show-period-quarter");  // the three months' bars: the 90 days before the last bar, 1000 shares at 2 each, and the last three
+  const double quarter = *q.number(0, q.tableColumn(Quotes::VOLUME));
+  CHECK(quarter > 11000000 && quarter < 11000000 + 90 * 2000 + 100);
+  CHECK(q.text(0, q.tableColumn(Quotes::VOLUME)) == "11.17M");
+  f.app->execute("show-period-day");
 
   // The sort follows its column to a preset that has it, and is dropped for one that has not.
   t.sortBy(q.tableColumn(Quotes::VOLUME), SortOrder::DESCENDING);

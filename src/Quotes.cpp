@@ -239,7 +239,7 @@ double Quotes::low(int r) const { return groupRange(*snapshot_, mix(r), period_,
 void Quotes::setPeriod(Period period) {
   period_ = period;
   traces_.clear();
-  built_[CHANGE] = built_[HIGH] = built_[LOW] = false;  // other numbers; every other sort key stands (the volume and the market value are the latest day's, not the period's)
+  built_[CHANGE] = built_[HIGH] = built_[LOW] = built_[VOLUME] = false;  // other numbers; every other sort key stands
 }
 
 namespace {
@@ -282,26 +282,8 @@ bool Quotes::setLayout(bool narrow, bool volume, bool marketCap) {
   return true;
 }
 
-// What the used members traded on their latest day, in the row's currency: each member's last daily bar's volume at its close, together. A member
-// whose last bar is older than the others' has stopped, and is not counted. A row not priced in a currency (an index in points, a rate) has none:
-// a volume of units at a price that is not money is no value.
-double Quotes::volume(int r) const {
-  if (snapshot_->kind(edge(r).quote) != InstrumentKind::Currency) return kUndefined;
-  const Mix & m = mix(r);
-  Timestamp newest = 0;
-  std::vector<Candle> last;
-  for (const Member & member : m.members) {
-    if (member.state != MemberState::Used) continue;
-    const Seq<Candle> days = snapshot_->queue(member.edge, Resolution::Day);
-    if (days.empty()) continue;
-    last.push_back(days.back());
-    newest = std::max(newest, days.back().time);
-  }
-  double sum = 0;
-  for (const Candle & c : last)
-    if (c.time == newest && isDefined(c.volume) && isDefined(c.close)) sum += c.volume * c.close;
-  return sum > 0 ? sum : kUndefined;
-}
+// What was traded over the period in the row's currency (Summary.h `Ranges::traded`), kept like the high and the low.
+double Quotes::volume(int r) const { return groupTraded(*snapshot_, mix(r), period_); }
 
 double Quotes::marketCap(int r) const {
   const auto v = snapshot_->attribute(edge(r).base, predicate::marketCap);

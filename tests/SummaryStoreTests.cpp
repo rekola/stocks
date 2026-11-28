@@ -624,10 +624,14 @@ TEST(the_highs_and_lows_are_kept_in_the_summary_and_a_new_store_shows_them_befor
   // What the bars gave before the restart is there too, with no queue read.
   const Ranges q = s->ranges(quiet);
   CHECK(q.high[at(Period::Quarter)] == 200 && q.low[at(Period::Quarter)] == 109 && !isDefined(q.high[at(Period::Year)]));
+  CHECK(q.traded[at(Period::Quarter)] > 0 && !isDefined(q.traded[at(Period::Year)]) && !isDefined(r.traded[at(Period::Quarter)]));  // what the bars traded, kept like them; none for the bars-less edge
   // The table shows them for the row, with the period picked.
   Quotes quotes(s, {k, quiet});
   quotes.setPeriod(Period::Year);
   CHECK(quotes.text(0, Quotes::HIGH) == "300.00" && quotes.text(0, Quotes::LOW) == "10.00" && quotes.text(1, Quotes::HIGH).empty());
+  quotes.setLayout(false, true, false);
+  quotes.setPeriod(Period::Quarter);
+  CHECK(quotes.text(1, quotes.tableColumn(Quotes::VOLUME)) != "" && quotes.text(0, quotes.tableColumn(Quotes::VOLUME)).empty());
 }
 
 TEST(after_a_restart_every_edge_shows_its_price_bid_and_ask_and_a_portfolio_is_valued_with_no_network_and_no_queue_in_memory) {
