@@ -23,7 +23,12 @@ class HistoryProvider {
     Ok,       // bars were written (or there are none to write): the request is done
     Missing,  // the provider has nothing for this edge: it is not asked again this session
     Refused,  // the provider has refused (403, 429): it is not asked again this session, for any edge
-    Offline,  // no answer: the edge is asked for again after a pause
+    Offline,  // no answer from the provider: the edge is asked for again after a pause. Where every edge of a batch is Offline the provider is not
+              // answering, and the loader pauses all its requests (offline_pause); an Offline edge among others that were answered is only
+              // asked for again, after the same pause, and nothing else waits for it
+    Later,    // the provider answered, and this edge's data is not ready (on the provider's disk, not in its memory yet): the edge goes to the back of
+              // the queue, after the edges wanted before it, and is not asked for again before `later_pause`. Nothing else is delayed. A
+              // provider that returns it gives the edge up itself after a few tries (it is asked for again for ever otherwise)
   };
   // What an edge needs for the period on the screen.
   struct Need {
@@ -71,6 +76,9 @@ class HistoryProvider {
     }
     return outcomes;
   }
+  // What went wrong with parts of the last answers, in words, taken (and forgotten) by the loader after each batch and said through its
+  // message: an edge whose part of an answer could not be read, which the provider counted as missing and went on. Empty by default.
+  virtual std::vector<std::string> takeNotices() { return {}; }
   // The wait after a request of its own, if longer than the loader's.
   virtual std::chrono::milliseconds pause() const { return std::chrono::milliseconds(0); }
 };

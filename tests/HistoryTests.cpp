@@ -616,3 +616,65 @@ TEST(a_provider_that_does_not_batch_is_given_one_edge_at_a_time_as_before) {
   CHECK((out == std::vector<HistoryProvider::Outcome>{HistoryProvider::Outcome::Ok, HistoryProvider::Outcome::Refused, HistoryProvider::Outcome::Refused}));
   CHECK(fake.loads == 2);
 }
+
+TEST(an_edge_answered_not_ready_goes_to_the_back_for_a_time_of_its_own_and_nothing_else_waits) {
+  World w;
+  const auto edges = edgesOf(w, 4);
+  FakeHttp http;
+  http.answer = [](const std::string &) { return ok(""); };
+  HistoryLoader::Options options = quickly();
+  options.offline_pause = std::chrono::minutes(10);  // were it used, this would not end
+  options.later_pause = std::chrono::milliseconds(150);
+  HistoryLoader loader(w.store, borrow(http), options, [] {});
+  auto p = std::make_shared<BatchProvider>();
+  p->size = 2;
+  std::chrono::steady_clock::time_point firstAsked, askedAgain;
+  p->answerOf = [&](const EdgeKey & e, int asked) {
+    if (e != edges[0]) return HistoryProvider::Outcome::Ok;
+    if (asked == 0) {
+      firstAsked = std::chrono::steady_clock::now();
+      return HistoryProvider::Outcome::Later;
+    }
+    askedAgain = std::chrono::steady_clock::now();
+    return HistoryProvider::Outcome::Ok;
+  };
+  auto other = std::make_shared<BatchProvider>();  // another provider: its edges are not delayed
+  other->code = "third";
+  loader.addProvider(p);
+  loader.addProvider(other);
+  EdgeKey third = w.edge(InstrumentKind::Fund, "", false);
+  third.dataset = w.store->addDataset("third");
+  w.store->setListing({third, "SYM", "", "", "ESH", "Instrument"});
+  loader.want({edges[0], edges[1], edges[2], edges[3], third});
+  loader.waitIdle();
+  CHECK(p->asked[edges[0]] == 2 && p->asked[edges[1]] == 1 && p->asked[edges[2]] == 1 && p->asked[edges[3]] == 1 && other->asked[third] == 1);
+  CHECK(askedAgain - firstAsked >= std::chrono::milliseconds(150));  // its own time
+  // After the edges wanted before it: the second batch is asked before the edge comes again.
+  CHECK(p->batches.size() == 3 && p->batches[1].edges == (std::vector<EdgeKey>{edges[2], edges[3]}) && p->batches[2].edges == std::vector<EdgeKey>{edges[0]});
+}
+
+TEST(a_batch_of_which_every_edge_has_no_answer_pauses_the_loader_as_before_and_one_without_an_answer_among_others_does_not) {
+  World w;
+  const auto edges = edgesOf(w, 4);
+  FakeHttp http;
+  http.answer = [](const std::string &) { return ok(""); };
+  HistoryLoader::Options options = quickly();
+  options.offline_pause = std::chrono::milliseconds(200);
+  HistoryLoader loader(w.store, borrow(http), options, [] {});
+  auto p = std::make_shared<BatchProvider>();
+  p->size = 2;
+  std::vector<std::chrono::steady_clock::time_point> at;
+  p->answerOf = [&](const EdgeKey & e, int asked) {
+    if (e == edges[0] || e == edges[1]) {
+      if (asked == 0) at.push_back(std::chrono::steady_clock::now());
+      return asked == 0 ? HistoryProvider::Outcome::Offline : HistoryProvider::Outcome::Ok;
+    }
+    return HistoryProvider::Outcome::Ok;
+  };
+  loader.addProvider(p);
+  loader.want({edges[0], edges[1], edges[2], edges[3]});
+  loader.waitIdle();
+  CHECK(p->batches.size() == 3);  // [0,1] no answer; then [0,1] again, after the pause, before [2,3]: the front of the queue, as before
+  CHECK(p->batches[0].edges == (std::vector<EdgeKey>{edges[0], edges[1]}));
+  CHECK(p->asked[edges[0]] == 2 && p->asked[edges[2]] == 1);
+}

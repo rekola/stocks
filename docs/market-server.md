@@ -63,7 +63,11 @@ so that a later mode in which the clients fetch for the server changes it and no
 The rows come from `/instruments` when the app starts and every ten minutes (every half minute while the server cannot be
 reached), and they show no price, change or trace until their bars are loaded: the rows on the screen first, then the ones
 next to them, up to 50 edges in a request (`/summary?edge=ID,…&resolution=R`) and a request about every half a second.
-Bars of a row that was loaded are asked for again after five minutes, when the row is on the screen. The prices are the
+Bars of a row that was loaded are asked for again after five minutes, when the row is on the screen. A row the server lists but has not
+read from its disk yet is asked for again after five seconds, three times at most, and holds up no other row; a row the server has only
+daily bars of is done after one request and shows its day from them; a part of an answer that cannot be read loses its row only,
+and is said once; and an answer that is no summary at all is asked for again later. Only when the server gives no answer does the app
+stop asking for a minute. The prices are the
 bars' closes and are as old as their last bar, which lags by weeks (see Bars above): the table has no column for the age of
 a price, so look at the chart of a row, whose axis has the dates of its bars. If the server is down, the app says so once and
 tries again; the rows already loaded stay.

@@ -53,6 +53,9 @@ class HistoryLoader {
   struct Options {
     std::chrono::milliseconds pause{500};            // between two requests
     std::chrono::milliseconds offline_pause{60000};  // after no answer
+    // Before an edge that was answered "not ready" (Outcome::Later) is asked for again. Per edge: only that edge waits, and the others go on.
+    // Long enough for a server to read a queue from its disk, short enough that the edge on the screen is not kept waiting.
+    std::chrono::milliseconds later_pause{5000};
     // The time a queue's `fetched` is measured against; the wall clock by default.
     std::function<TimestampMs()> clock;
   };
@@ -83,7 +86,8 @@ class HistoryLoader {
   // Loads one request of several edges of one provider (one edge for a provider that does not batch); returns whether bars were written.
   // `network` is set if a request was made (by the count of the requests that went through `counted_`, not by what the provider says);
   // `retries` are the asks that had no answer, in order.
-  bool loadBatch(const std::vector<Ask> & asks, bool & network, std::vector<Ask> & retries);
+  // `later` are the asks to be asked for again after `later_pause` (Outcome::Later, and an Offline edge among answered ones).
+  bool loadBatch(const std::vector<Ask> & asks, bool & network, std::vector<Ask> & retries, std::vector<Ask> & later);
   // Whether the ask was answered already (done and not expired, or failed): not asked again (under the lock).
   bool settled(const Ask &) const;
   // Whether a request loaded at `loaded` is too old to stand (under the lock).
@@ -105,6 +109,7 @@ class HistoryLoader {
   std::unordered_set<Ask> failed_;
   std::unordered_set<Ask> loading_;  // the asks being loaded now: not yet done or failed, so want() must not queue them again
   std::vector<std::shared_ptr<HistoryProvider>> providers_;
+  std::unordered_map<Ask, std::chrono::steady_clock::time_point> not_before_;  // the asks that wait for a time before they are asked again
   std::unordered_set<std::string> blocked_;  // the datasets whose provider has refused
   std::chrono::milliseconds extra_pause_{0};  // a provider's own, after its request (the loader's thread only)
   bool busy_ = false, stop_ = false;

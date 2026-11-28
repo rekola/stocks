@@ -133,8 +133,22 @@ void HistoryLoader::run() {
       wake_.wait_until(lock, offline_until_, [&] { return stop_; });
       continue;
     }
-    const Ask head = queue_.front();
-    queue_.pop_front();
+    // The first ask that is not waiting for its time (an edge answered "not ready" waits; the others do not).
+    const auto now = std::chrono::steady_clock::now();
+    const auto ready = [&](const Ask & a) {
+      const auto it = not_before_.find(a);
+      return it == not_before_.end() || it->second <= std::chrono::steady_clock::now();
+    };
+    const auto first = std::find_if(queue_.begin(), queue_.end(), ready);
+    if (first == queue_.end()) {
+      auto earliest = now + std::chrono::hours(1);
+      for (const Ask & a : queue_) earliest = std::min(earliest, not_before_.at(a));
+      // Woken by a want() that queues something that is ready, and by a stop.
+      wake_.wait_until(lock, earliest, [&] { return stop_ || std::any_of(queue_.begin(), queue_.end(), ready); });
+      continue;
+    }
+    const Ask head = *first;
+    queue_.erase(first);
     // Queued before its answer came: not asked again. A done one that has expired was queued by want() for that: it is loaded.
     if (settled(head)) {
       if (queue_.empty()) idle_.notify_all();
@@ -145,7 +159,7 @@ void HistoryLoader::run() {
     const auto provider = providerOf(datasetCode(head.edge.dataset));
     const size_t limit = provider ? std::max<size_t>(1, provider->batchSize()) : 1;
     for (auto it = queue_.begin(); it != queue_.end() && batch.size() < limit;) {
-      if (it->request == head.request && providerOf(datasetCode(it->edge.dataset)) == provider && !settled(*it)) {
+      if (it->request == head.request && ready(*it) && providerOf(datasetCode(it->edge.dataset)) == provider && !settled(*it)) {
         batch.push_back(*it);
         it = queue_.erase(it);
       } else {
@@ -157,10 +171,10 @@ void HistoryLoader::run() {
     lock.unlock();
     bool network = false;
     bool wrote = false;
-    std::vector<Ask> retries;
+    std::vector<Ask> retries, later;
     std::string thrown;
     try {
-      wrote = loadBatch(batch, network, retries);
+      wrote = loadBatch(batch, network, retries, later);
     } catch (const std::exception & e) {
       thrown = e.what();
     } catch (...) {
@@ -181,6 +195,11 @@ void HistoryLoader::run() {
       std::erase(queue_, *it);
       queue_.push_front(*it);
     }
+    // Not ready: the back of the queue, after the edges wanted before them, and not before their time.
+    for (const Ask & ask : later) {
+      std::erase(queue_, ask);
+      queue_.push_back(ask);
+    }
     busy_ = false;
     if (network) {
       const auto pause = std::max(options_.pause, extra_pause_);
@@ -190,7 +209,7 @@ void HistoryLoader::run() {
   }
 }
 
-bool HistoryLoader::loadBatch(const std::vector<Ask> & wanted, bool & network, std::vector<Ask> & retries) {
+bool HistoryLoader::loadBatch(const std::vector<Ask> & wanted, bool & network, std::vector<Ask> & retries, std::vector<Ask> & later) {
   extra_pause_ = std::chrono::milliseconds(0);  // a provider's own is set again by its asks
   auto snapshot = store_->snapshot();
   const EdgeKey & first = wanted.front().edge;
@@ -225,7 +244,12 @@ bool HistoryLoader::loadBatch(const std::vector<Ask> & wanted, bool & network, s
   network = counted_->requests() > before;
   if (network) extra_pause_ = provider->pause();
   bool wrote = false, refused = false;
+  // No answer at all (every edge Offline) is the provider not answering: the loader pauses. An edge Offline among others that were answered is
+  // only asked for again, after the same time, and nothing else waits for it.
+  const bool silent = std::all_of(outcomes.begin(), outcomes.end(), [](HistoryProvider::Outcome o) { return o == HistoryProvider::Outcome::Offline; });
+  std::vector<std::string> notices = provider->takeNotices();
   std::unique_lock lock(mutex_);
+  const auto now = std::chrono::steady_clock::now();
   for (size_t i = 0; i < wanted.size(); i++) {
     const Ask & ask = wanted[i];
     switch (outcomes[i]) {
@@ -233,14 +257,25 @@ bool HistoryLoader::loadBatch(const std::vector<Ask> & wanted, bool & network, s
         refused = true;
         break;
       case HistoryProvider::Outcome::Offline:
-        offline_until_ = std::chrono::steady_clock::now() + options_.offline_pause;
-        retries.push_back(ask);  // again afterwards
+        if (silent) {
+          offline_until_ = now + options_.offline_pause;
+          retries.push_back(ask);  // again afterwards
+        } else {
+          not_before_[ask] = now + options_.offline_pause;
+          later.push_back(ask);
+        }
+        break;
+      case HistoryProvider::Outcome::Later:
+        not_before_[ask] = now + options_.later_pause;
+        later.push_back(ask);
         break;
       case HistoryProvider::Outcome::Missing:
         failed_.insert(ask);
+        not_before_.erase(ask);
         break;
       case HistoryProvider::Outcome::Ok:
-        done_[ask] = std::chrono::steady_clock::now();
+        done_[ask] = now;
+        not_before_.erase(ask);
         wrote = true;
         break;
     }
@@ -254,8 +289,11 @@ bool HistoryLoader::loadBatch(const std::vector<Ask> & wanted, bool & network, s
     for (const std::string & code : stopped) blocked_.insert(code);
     std::erase_if(queue_, [&](const Ask & a) { return stopped.count(datasetCode(a.edge.dataset)) > 0; });
     idle_.notify_all();
-    lock.unlock();
-    if (message_) message_("history: " + snapshot->name(first.dataset) + " refused the request, stopping it");
+  }
+  lock.unlock();
+  if (message_) {
+    for (const std::string & notice : notices) message_("history: " + notice);
+    if (refused) message_("history: " + snapshot->name(first.dataset) + " refused the request, stopping it");
   }
   return wrote;
 }

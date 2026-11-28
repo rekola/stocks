@@ -5,6 +5,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -52,8 +54,9 @@ class MarketServerSource : public Source {
   std::shared_ptr<HistoryProvider> historyProvider() override { return history_; }
 
   // What a /instruments answer is made into: the rows. Throws std::runtime_error where the answer is no list of instruments. `said` is
-  // told once of each instrument that cannot be made (it is skipped), `datasets` gets the codes of the datasets of those that were.
-  static void write(const std::string & body, Store &, const std::function<void(const std::string &)> & said, std::vector<std::string> & datasets);
+  // told once of each instrument that cannot be made (it is skipped), `datasets` gets the codes of the datasets of those that were, and `lastBars` the latest bar time the server says of each (by id).
+  static void write(const std::string & body, Store &, const std::function<void(const std::string &)> & said, std::vector<std::string> & datasets,
+                    std::map<std::string, Timestamp> & lastBars);
 
  private:
   void report(SourceListener &, const std::string & text);

@@ -109,6 +109,12 @@ struct Server : FakeHttp {
   }
 };
 
+// A loader owns its Http; a test keeps its server to look at what it was asked.
+struct Borrowed : Http {
+  FakeHttp * inner = nullptr;
+  HttpResult get(const std::string & url, const HttpHeaders & h) override { return inner->get(url, h); }
+};
+
 std::unique_ptr<Store> plainStore() {
   StoreOptions options;
   options.invent_isins = false;  // as the programs have it
@@ -314,7 +320,7 @@ TEST(an_answer_with_a_queue_a_missing_id_and_an_edge_without_the_queue_gives_eac
       std::find_if(w.server.everything["instruments"].begin(), w.server.everything["instruments"].end(), [](const json & e) { return e["id"] == "US78378X1072/PTS/XXXX/HISTDATA"; }));
   w.server.unloaded.insert(marketServerEdgeId(kGold));
   const auto outcomes = loadBatch(w, {kEurusd, kSpx, kGold}, MarketServerHistory::Daily);
-  CHECK(outcomes == (std::vector<Outcome>{Outcome::Ok, Outcome::Missing, Outcome::Offline}));
+  CHECK(outcomes == (std::vector<Outcome>{Outcome::Ok, Outcome::Missing, Outcome::Later}));
   CHECK(w.store->snapshot()->coverage(kEurusd, Resolution::Day));
   CHECK(!w.store->snapshot()->coverage(kGold, Resolution::Day) && !w.store->snapshot()->coverage(kSpx, Resolution::Day));
   CHECK(w.server.summaryUrls.size() == 1);  // all three in one request
@@ -325,13 +331,13 @@ TEST(an_answer_with_a_queue_a_missing_id_and_an_edge_without_the_queue_gives_eac
 TEST(an_edge_listed_without_its_queue_is_asked_again_a_few_times_and_then_given_up) {
   Loaded w;
   w.server.unloaded.insert(marketServerEdgeId(kGold));
-  for (int tries = 1; tries < MarketServerHistory::kTries; tries++) CHECK(loadBatch(w, {kGold}, MarketServerHistory::Daily)[0] == Outcome::Offline);
+  for (int tries = 1; tries < MarketServerHistory::kTries; tries++) CHECK(loadBatch(w, {kGold}, MarketServerHistory::Daily)[0] == Outcome::Later);
   CHECK(loadBatch(w, {kGold}, MarketServerHistory::Daily)[0] == Outcome::Missing);  // not for ever
   // Loaded in the meantime, it is Ok and the count starts over.
   w.server.unloaded.clear();
   CHECK(loadBatch(w, {kGold}, MarketServerHistory::Daily)[0] == Outcome::Ok);
   w.server.unloaded.insert(marketServerEdgeId(kGold));
-  CHECK(loadBatch(w, {kGold}, MarketServerHistory::Daily)[0] == Outcome::Offline);
+  CHECK(loadBatch(w, {kGold}, MarketServerHistory::Daily)[0] == Outcome::Later);
 }
 
 TEST(the_loader_asks_again_for_an_edge_not_loaded_yet_after_its_pause_and_stops_after_the_tries) {
@@ -340,10 +346,7 @@ TEST(the_loader_asks_again_for_an_edge_not_loaded_yet_after_its_pause_and_stops_
   HistoryLoader::Options options;
   options.pause = std::chrono::milliseconds(0);
   options.offline_pause = std::chrono::milliseconds(10);
-  struct Borrowed : Http {
-    FakeHttp * inner = nullptr;
-    HttpResult get(const std::string & url, const HttpHeaders & h) override { return inner->get(url, h); }
-  };
+  options.later_pause = std::chrono::milliseconds(10);
   auto borrowed = std::make_unique<Borrowed>();
   borrowed->inner = &w.server;
   HistoryLoader loader(std::shared_ptr<Store>(w.store.get(), [](Store *) {}), std::move(borrowed), options, [] {});
@@ -370,7 +373,7 @@ TEST(a_period_asks_for_the_resolution_its_sparkline_and_change_are_drawn_from_an
   CHECK(R::requestOf(Period::Week) == R::Hourly && R::requestOf(Period::Day) == R::Intraday);
   CHECK(R::resolutionsOf(R::Daily) == std::vector<Resolution>{Resolution::Day});
   CHECK(R::resolutionsOf(R::Weekly) == std::vector<Resolution>{Resolution::Week});
-  CHECK(R::resolutionsOf(R::Hourly) == std::vector<Resolution>{Resolution::Hour1});
+  CHECK((R::resolutionsOf(R::Hourly) == std::vector<Resolution>{Resolution::Hour1, Resolution::Day}));
   CHECK((R::resolutionsOf(R::Intraday) == std::vector<Resolution>{Resolution::Min5, Resolution::Day}));  // the day's bars and the daily bar its change is measured from
   Loaded w;
   const auto provider = w.source.historyProvider();
@@ -403,10 +406,6 @@ TEST(the_loader_gives_the_edges_on_the_screen_first_in_batches_of_fifty_of_the_s
   });
   HistoryLoader::Options options;
   options.pause = std::chrono::milliseconds(0);
-  struct Borrowed : Http {
-    FakeHttp * inner = nullptr;
-    HttpResult get(const std::string & url, const HttpHeaders & h) override { return inner->get(url, h); }
-  };
   auto borrowed = std::make_unique<Borrowed>();
   borrowed->inner = &w.server;
   HistoryLoader loader(std::shared_ptr<Store>(w.store.get(), [](Store *) {}), std::move(borrowed), options, [] {});
@@ -520,14 +519,167 @@ TEST(a_refusal_is_refused_and_a_wrong_request_is_a_bug_that_is_said_with_the_ser
   CHECK(listener.messages.size() == 1 && listener.messages[0].find("a malformed id") != std::string::npos);
 }
 
-TEST(an_answer_that_is_not_a_summary_writes_nothing_and_is_said) {
+TEST(an_answer_that_is_not_a_summary_writes_nothing_is_said_and_is_asked_again_later_not_lost) {
   Loaded w;
-  w.server.answer = [](const std::string &) { return ok(R"({"instruments": [{"id": "x"}], "missing": 3})"); };
-  try {
-    loadBatch(w, {kEurusd}, MarketServerHistory::Daily);
-    CHECK(false);
-  } catch (const std::exception & e) {
-    CHECK(std::string(e.what()).find("market-server") != std::string::npos);
+  int request = 0;
+  for (const char * body : {"<html>Bad gateway</html>", R"({"instruments": [{"id": "x"}], "missing": 3})", "nonsense"}) {
+    w.server.answer = [body](const std::string &) { return ok(body); };
+    const auto outcomes = loadBatch(w, {kEurusd, kGold}, request++);
+    CHECK(outcomes == std::vector<Outcome>(2, Outcome::Later));  // answered, so no pause of the loader; and not Missing for the session
+    CHECK(w.store->snapshot()->queues(kEurusd).empty());
+    const auto notices = w.source.historyProvider()->takeNotices();
+    CHECK(notices.size() == 1 && notices[0].find("not a summary") != std::string::npos);
+    CHECK(w.source.historyProvider()->takeNotices().empty());
   }
-  CHECK(w.store->snapshot()->queues(kEurusd).empty());
+  // For ever it would be asked, so a few times and then given up.
+  w.server.answer = [](const std::string &) { return ok("nonsense"); };
+  CHECK(loadBatch(w, {kSpx}, MarketServerHistory::Weekly)[0] == Outcome::Later);
+  CHECK(loadBatch(w, {kSpx}, MarketServerHistory::Weekly)[0] == Outcome::Later);
+  CHECK(loadBatch(w, {kSpx}, MarketServerHistory::Weekly)[0] == Outcome::Missing);
+}
+
+TEST(a_queue_that_cannot_be_read_loses_only_its_edge_with_one_message_and_the_others_are_written) {
+  Loaded w;
+  json all = w.server.everything;
+  for (json & i : w.server.everything["instruments"]) {
+    if (i["id"] == marketServerEdgeId(kGold)) i["queues"]["1d"]["close"].erase(0);                // a column of the wrong length
+    if (i["id"] == marketServerEdgeId(kSpx)) i["queues"]["1d"]["kind"] = "histogram";           // a kind nobody knows
+  }
+  const auto outcomes = loadBatch(w, {kEurusd, kGold, kSpx, kEurusdOther}, MarketServerHistory::Daily);
+  CHECK((outcomes == std::vector<Outcome>{Outcome::Ok, Outcome::Missing, Outcome::Missing, Outcome::Ok}));
+  const auto s = w.store->snapshot();
+  CHECK(s->coverage(kEurusd, Resolution::Day) && s->coverage(kEurusdOther, Resolution::Day));
+  CHECK(!s->coverage(kGold, Resolution::Day) && !s->coverage(kSpx, Resolution::Day));
+  const auto notices = w.source.historyProvider()->takeNotices();
+  CHECK(notices.size() == 2);
+  CHECK(notices[0].find(marketServerEdgeId(kGold)) != std::string::npos && notices[0].find("close") != std::string::npos);
+  CHECK(notices[1].find(marketServerEdgeId(kSpx)) != std::string::npos && notices[1].find("histogram") != std::string::npos);
+}
+
+// ---- What the day needs, and "not loaded yet" against "never has it"
+
+namespace {
+// The server of the fixtures as one that holds only daily bars of the gold edge (and says so in /instruments: its latest bar is the day's).
+void goldHasDaysOnly(Server & server) {
+  for (json & i : server.everything["instruments"])
+    if (i["id"] == marketServerEdgeId(kGold)) {
+      for (const char * r : {"5m", "1h"}) i["queues"].erase(r);
+      i["last_bar_time"] = (i["queues"]["1d"]["last_key"].get<int64_t>() - kUnixEpochDayNumber) * 86400;
+    }
+  for (json & i : server.instruments["instruments"])
+    if (i["id"] == marketServerEdgeId(kGold)) i["last_bar_time"] = (739933 - kUnixEpochDayNumber) * 86400;
+}
+}  // namespace
+
+TEST(an_edge_with_only_daily_bars_is_done_by_the_day_request_with_its_change_and_range_from_them) {
+  Server server;
+  goldHasDaysOnly(server);
+  // Forty daily bars of the gold, as a server with only daily data holds.
+  const int64_t last = 739933;
+  for (json & i : server.everything["instruments"])
+    if (i["id"] == marketServerEdgeId(kGold)) {
+      json q = {{"kind", "candle"}, {"keys", json::array()}, {"open", json::array()}, {"high", json::array()}, {"low", json::array()}, {"close", json::array()}, {"volume", json::array()}};
+      for (int k = 0; k < 40; k++) {
+        q["keys"].push_back(last - 39 + k);
+        q["open"].push_back(1000.0 + k);
+        q["close"].push_back(1000.0 + k);
+        q["high"].push_back(1010.0 + k);
+        q["low"].push_back(990.0 + k);
+        q["volume"].push_back(nullptr);
+      }
+      q["count"] = 40;
+      q["first_key"] = last - 39;
+      q["last_key"] = last;
+      i["queues"]["1d"] = q;
+    }
+  auto store = plainStore();
+  Listener listener;
+  MarketServerSource::Options o;
+  o.url = kUrl;
+  MarketServerSource source(o);
+  source.load(*store, server, listener);
+  const size_t before = server.summaryUrls.size();
+  const auto outcomes = source.historyProvider()->loadBatch(*store, server, {kGold}, MarketServerHistory::Intraday, [] { return true; });
+  CHECK(outcomes == std::vector<Outcome>{Outcome::Ok});  // one request, and no 5m to wait for
+  CHECK(server.summaryUrls.size() == before + 1);
+  const auto s = store->snapshot();
+  CHECK(!s->coverage(kGold, Resolution::Min5) && s->coverage(kGold, Resolution::Day));
+  // The day's view from the daily bars, as Period.h does for an edge without intraday bars.
+  const size_t day = static_cast<size_t>(Period::Day);
+  CHECK(isDefined(s->changes(kGold).pct[day]) && s->changes(kGold).pct[day] > 0);
+  CHECK(s->ranges(kGold).high[day] == 1049.0 && s->ranges(kGold).low[day] == 1029.0);
+  // Done: a loader asks nothing more of it, and pauses nothing.
+  HistoryLoader::Options options;
+  options.pause = std::chrono::milliseconds(0);
+  options.offline_pause = std::chrono::minutes(10);
+  options.later_pause = std::chrono::minutes(10);
+  auto borrowed = std::make_unique<Borrowed>();
+  borrowed->inner = &server;
+  auto fresh = plainStore();
+  source.load(*fresh, server, listener);
+  HistoryLoader loader(std::shared_ptr<Store>(fresh.get(), [](Store *) {}), std::move(borrowed), options, [] {});
+  loader.addProvider(source.historyProvider());
+  const size_t asked = server.summaryUrls.size();
+  loader.want({kGold}, Period::Day);
+  loader.waitIdle();  // would not return if the edge were put back to wait
+  CHECK(server.summaryUrls.size() == asked + 1 && fresh->snapshot()->coverage(kGold, Resolution::Day));
+  loader.want({kGold}, Period::Day);
+  loader.waitIdle();
+  CHECK(server.summaryUrls.size() == asked + 1);
+}
+
+TEST(an_edge_listed_without_the_5m_queue_it_has_on_the_server_is_asked_again_later_and_is_ok_once_the_queue_comes) {
+  Loaded w;
+  // The server's latest bar of the edge is a 5-minute bar, later than the daily one that came, so a 5m queue exists and is not loaded yet.
+  for (json & i : w.server.everything["instruments"])
+    if (i["id"] == marketServerEdgeId(kEurusd)) i["queues"].erase("5m");
+  const auto first = loadBatch(w, {kEurusd, kSpx}, MarketServerHistory::Intraday);
+  CHECK((first == std::vector<Outcome>{Outcome::Later, Outcome::Ok}));
+  CHECK(w.store->snapshot()->coverage(kEurusd, Resolution::Day));  // what came is written meanwhile
+  CHECK(!w.store->snapshot()->coverage(kEurusd, Resolution::Min5));
+  // The queue is read from the disk: the next answer has it.
+  w.server.everything = Server().everything;
+  CHECK(loadBatch(w, {kEurusd}, MarketServerHistory::Intraday)[0] == Outcome::Ok);
+  CHECK(w.store->snapshot()->coverage(kEurusd, Resolution::Min5));
+}
+
+TEST(an_edge_whose_bars_came_is_never_missing_even_when_the_missing_queue_is_never_told_apart) {
+  Loaded w;
+  // No /instruments answer for the edge's latest bar (unknown): the 5m queue may be coming, so Later, and after the tries Ok: the bars were written.
+  for (json & i : w.server.everything["instruments"])
+    if (i["id"] == marketServerEdgeId(kEurusd)) i["queues"].erase("5m");
+  w.source.historyProvider()->takeNotices();
+  static_cast<MarketServerHistory &>(*w.source.historyProvider()).setInstruments({"HISTDATA", "OTHERDS"}, {});
+  for (int tries = 1; tries < MarketServerHistory::kTries; tries++) CHECK(loadBatch(w, {kEurusd}, MarketServerHistory::Intraday)[0] == Outcome::Later);
+  CHECK(loadBatch(w, {kEurusd}, MarketServerHistory::Intraday)[0] == Outcome::Ok);
+}
+
+// ---- The loader: one edge not ready does not stop the others
+
+TEST(one_edge_not_loaded_yet_pauses_nothing_the_others_load_and_it_is_given_up_after_the_tries) {
+  Loaded w;
+  w.server.unloaded.insert(marketServerEdgeId(kGold));
+  HistoryLoader::Options options;
+  options.pause = std::chrono::milliseconds(0);
+  options.offline_pause = std::chrono::minutes(10);  // were it used, the test would not end
+  options.later_pause = std::chrono::milliseconds(20);
+  auto borrowed = std::make_unique<Borrowed>();
+  borrowed->inner = &w.server;
+  HistoryLoader loader(std::shared_ptr<Store>(w.store.get(), [](Store *) {}), std::move(borrowed), options, [] {});
+  loader.addProvider(w.source.historyProvider());
+  const auto started = std::chrono::steady_clock::now();
+  loader.want({kGold, kEurusd, kSpx});  // the quarter: daily bars, one batch
+  loader.waitIdle();
+  CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(5));
+  const auto s = w.store->snapshot();
+  CHECK(s->coverage(kEurusd, Resolution::Day) && s->coverage(kSpx, Resolution::Day));  // not kept waiting for the gold
+  int goldRequests = 0;
+  for (const std::string & u : w.server.summaryUrls)
+    if (u.find("XC0009655157") != std::string::npos) goldRequests++;
+  CHECK(goldRequests == MarketServerHistory::kTries);
+  // The other edges were asked for in the first request only, and the gold alone after.
+  CHECK(w.server.summaryUrls[0].find("EUR%2FUSD") != std::string::npos && w.server.summaryUrls[1].find("EUR%2FUSD") == std::string::npos);
+  loader.want({kGold, kEurusd, kSpx});
+  loader.waitIdle();
+  CHECK(w.server.summaryUrls.size() == static_cast<size_t>(MarketServerHistory::kTries));  // given up
 }
