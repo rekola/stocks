@@ -70,6 +70,14 @@ void extent(const Seq<Candle> & bars, PeriodView & v) {
   if (isDefined(v.low) && isDefined(v.last)) v.low = std::min(v.low, v.last);
 }
 
+// What the bars traded, in the quote currency: each bar's volume at its close. Undefined where no bar has a volume.
+void addTraded(const Seq<Candle> & bars, PeriodView & v) {
+  double sum = 0;
+  for (const Candle & c : bars)
+    if (isDefined(c.volume) && c.volume > 0 && isDefined(c.close)) sum += c.volume * c.close;
+  if (sum > 0) v.traded = sum;
+}
+
 // Fills in the last price and the trace of a period from its bars (of resolution `r`). The last price is the quote's, the one the Price column shows (the store
 // sets it from any bar newer than it, so it is never older than the bars), and the trace ends with it as one more point when it differs from
 // the last bar's close, so the Price, the Change and the line agree. With no quote it is the last bar's close.
@@ -164,6 +172,7 @@ PeriodView periodView(const Snapshot & snapshot, const EdgeKey & edge, Period pe
   const PeriodInfo & in = info(period);
   PeriodView v;
   v.rate = isRate(snapshot, edge);
+  const bool money = snapshot.kind(edge.quote) == InstrumentKind::Currency;  // what is traded has a value only in a currency (not points, not per cent)
   const std::optional<Quote> quote = snapshot.quote(edge);
   if (period == Period::Day) {
     const Seq<Candle> days = snapshot.queue(edge, Resolution::Day);
@@ -179,6 +188,7 @@ PeriodView periodView(const Snapshot & snapshot, const EdgeKey & edge, Period pe
       v.primary = true;
       finish(r, bars, quote, v, withTrace);
       extent(bars, v);
+      if (money) addTraded(bars, v);
       if (auto previous = snapshot.previousClose(edge, session)) v.base = *previous;
       else
         for (size_t i = days.size(); i-- > 0;)
@@ -195,7 +205,10 @@ PeriodView periodView(const Snapshot & snapshot, const EdgeKey & edge, Period pe
         if (days[i].time < today) {
           v.base = days[i].close;
           v.last = quote && isDefined(quote->last) ? quote->last : days.back().close;
-          if (days.back().time == today) extent(days.drop(days.size() - 1), v);  // the day's own daily bar
+          if (days.back().time == today) {
+            extent(days.drop(days.size() - 1), v);  // the day's own daily bar
+            if (money) addTraded(days.drop(days.size() - 1), v);
+          }
           break;
         }
     }
@@ -212,6 +225,7 @@ PeriodView periodView(const Snapshot & snapshot, const EdgeKey & edge, Period pe
     v.base = bars[0].close;
     finish(r, bars, quote, v, withTrace);
     extent(bars, v);
+    if (money) addTraded(bars, v);
     return v;
   }
   // No feed reaches back far enough: the trace is what there is (a new instrument, a source with a short history), and there is no change, since it

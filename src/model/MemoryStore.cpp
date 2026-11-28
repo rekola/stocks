@@ -791,6 +791,7 @@ void Snapshot::setRanges(const EdgeKey & k, const Ranges & in) {
   for (size_t i = 0; i < kChangeCount; i++) {
     if (isDefined(in.high[i])) now.high[i] = in.high[i];
     if (isDefined(in.low[i])) now.low[i] = in.low[i];
+    if (isDefined(in.traded[i])) now.traded[i] = in.traded[i];
   }
   if (const Ranges * old = ranges_.find(k); old ? *old != now : true) {
     ranges_ = ranges_.set(k, now);
@@ -818,6 +819,10 @@ void Snapshot::refreshChanges(const EdgeKey & k) {
     }
     if (isDefined(v.low) && !(range.low[p] == v.low)) {
       range.low[p] = v.low;
+      anyRange = true;
+    }
+    if (isDefined(v.traded) && !(range.traded[p] == v.traded)) {
+      range.traded[p] = v.traded;
       anyRange = true;
     }
   }

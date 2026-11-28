@@ -30,6 +30,8 @@
 enum class Context { Markets, Portfolio, News };
 inline constexpr size_t kContextCount = 3;
 
+class Quotes;
+
 class Browser {
  public:
   // Shows what `store` holds: a preset is a market of that name, a row an edge in it.
@@ -90,6 +92,9 @@ class Browser {
   // Shows `period` in the change and the trace columns, their headings and the period tags.
   void showPeriod(Period);
   void setColumns();
+  // Gives the model the columns that preset `preset` and the display's width call for (the day's volume and the market value only on a wide
+  // display, and only where the preset is of instruments that have them); whether the table's columns changed.
+  bool arrangeColumns(Quotes &, int preset) const;
   // Tells the history loader which rows are on screen and near it, when that changed.
   void requestHistory();
   // Shows what the store holds now, keeping the sort, the scroll position and the selected row.

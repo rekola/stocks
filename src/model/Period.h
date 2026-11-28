@@ -93,6 +93,7 @@ struct PeriodView {
   size_t sources = 1;             // how many datasets the view is made from (a group of several: Group.h)
   std::vector<float> spread;      // how much those disagree at each close, as a fraction of it (0.01: typically one per cent off); empty for one source
   std::vector<double> volumes;    // the volume of each close's bar (undefined where there is none), one for each of `closes`; empty where no bar has one
+  double traded = kUndefined;     // what was traded over the bars the period's change is measured over, in the quote currency (volume at the close, added up); undefined for no volume or a quote that is no currency
   bool hasChange() const { return isDefined(base) && isDefined(last) && (rate || base != 0); }
   // For a rate in basis points, else in percent; undefined where there is no number.
   double change() const {

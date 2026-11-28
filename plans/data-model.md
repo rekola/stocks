@@ -247,6 +247,10 @@ An edge's summary is its **quote**, its **changes**, its **highs and lows** and,
   its change nor its trace, so a source's day range and `yield_1d` (a list says a newer price than the history has) stand until bars of the same session
   arrive; the change had the same fault (stale bars' previous close against a newer price) and has the same fix. They are recomputed whenever the bars, the quote or the queue change, as the changes are, and kept on
   the disk with the edge (`high_day … high_year10`, `low_day … low_year10`), so a table shows them before any history is loaded.
+  **What was traded** (`Ranges::traded`) is kept beside them (`traded_day … traded_year10`): the sum over the same bars of each bar's volume at its
+  close, in the quote currency, worked out from the bars only (no source says it), and undefined for a quote that is not a currency (points, per
+  cent), for bars with no volume, and where the bars do not cover the period. A group's is the `combine` of its used members', not their sum, so
+  two datasets that say the same trading are not counted twice.
 - A **queue** is the bars that the periods using a resolution show: time-ordered, a bar at a time already there replaces it, a new time is
   pushed, and bars older than the window are popped from the old end. There is no downsampling and no base bar. The window is measured back
   from the *last bar* of that resolution, not from the clock, so the day's sparkline on a Sunday is Friday's session. How long it is is the

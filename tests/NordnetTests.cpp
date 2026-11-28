@@ -896,6 +896,9 @@ TEST(what_a_row_says_of_the_instrument_becomes_triples_of_the_predicates_it_has)
   CHECK(asText(*said(fund, "category")) == "Greater China Equity" && asInteger(*said(fund, "risk-class")) == 5);
   CHECK(asInteger(*said(fund, "morningstar-rating")) == 2);
   CHECK(asReal(*said(fund, "yearly-fee")) == 1.93 && asReal(*said(fund, "net-assets")) == 255946937.0);
+  // Its units are not said: they are its net assets over its NAV, kept, and a stock's are not worked out from its market value.
+  CHECK(fund.hasQuote && asInteger(*said(fund, "shares-outstanding")) == static_cast<int64_t>(std::llround(255946937.0 / fund.quote.last)));
+  CHECK(!said(abbvie, "shares-outstanding"));
   CHECK(asBoolean(*said(fund, "low-carbon")) == true && asText(*said(fund, "universe-currency")) == "EUR");
   CHECK(asInteger(*said(fund, "start-day")) == dayNumberOfInstant(704376000) && !said(fund, "pe"));
   CHECK(asInteger(*said(fund, "owners")) == 95 && asInteger(*said(fund, "collateral-percent")) == 70);
