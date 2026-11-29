@@ -417,7 +417,7 @@ TEST(the_etfs_and_certificates_presets_show_their_kind_of_every_market_and_nothi
   Fixture f(false);
   InstrumentId eur = f.store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
   InstrumentId etf = f.store->addInstrument("", "Alpha ETF", InstrumentKind::Etf, "IE00B4L5Y983");
-  InstrumentId cert = f.store->addInstrument("", "Beta Certificate", InstrumentKind::Certificate, "SE0000000001");
+  InstrumentId cert = f.store->addInstrument("", "Beta Certificate", InstrumentKind::Certificate, "SE0000000002");
   InstrumentId fund = f.store->addInstrument("", "Gamma Fund", InstrumentKind::Fund, "FI0008810569");
   MarketId helsinki = f.store->addMarket("XHEL", "Nasdaq Helsinki");
   DatasetId a = f.store->addDataset("providera");
