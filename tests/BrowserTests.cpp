@@ -413,6 +413,22 @@ TEST(the_funds_preset_shows_the_funds_of_every_market_and_nothing_else_and_follo
   CHECK(t.model()->rowCount() == 3);  // Nokia in euro on two markets is one row
 }
 
+TEST(the_etfs_and_certificates_presets_show_their_kind_of_every_market_and_nothing_else) {
+  Fixture f(false);
+  InstrumentId eur = f.store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
+  InstrumentId etf = f.store->addInstrument("", "Alpha ETF", InstrumentKind::Etf, "IE00B4L5Y983");
+  InstrumentId cert = f.store->addInstrument("", "Beta Certificate", InstrumentKind::Certificate, "SE0000000002");
+  InstrumentId fund = f.store->addInstrument("", "Gamma Fund", InstrumentKind::Fund, "FI0008810569");
+  MarketId helsinki = f.store->addMarket("XHEL", "Nasdaq Helsinki");
+  DatasetId a = f.store->addDataset("providera");
+  for (InstrumentId id : {etf, cert, fund})
+    f.store->appendCandles({id, eur, helsinki, a}, Resolution::Day, {{0, 1, 1, 1, 1.0, 1}, {1000, 1, 1, 1, 1.1, 1}});
+  f.app->execute("show-etfs");
+  CHECK(f.browser->table().model()->rowCount() == 1);
+  f.app->execute("show-certificates");
+  CHECK(f.browser->table().model()->rowCount() == 1);
+}
+
 TEST(the_table_follows_the_store_when_told_it_changed_and_keeps_the_sort_and_the_selection) {
   Fixture f(false);
   InstrumentId eur = f.store->addInstrument("EUR", "Euro", InstrumentKind::Currency);

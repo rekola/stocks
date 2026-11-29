@@ -42,6 +42,8 @@ constexpr Preset kPresets[] = {
     {"Currencies", "show-currencies", nullptr, {InstrumentKind::Currency, InstrumentKind::Crypto}},  // the coins are money too
     {"Indices", "show-indices", nullptr, InstrumentKind::Index},
     {"Funds", "show-funds", nullptr, InstrumentKind::Fund, nullptr, false, Quotes::Size::NetAssets},  // of every market, whoever lists them
+    {"ETFs", "show-etfs", nullptr, InstrumentKind::Etf, nullptr, true},                // of every market
+    {"Certificates", "show-certificates", nullptr, InstrumentKind::Certificate, nullptr, true},
     // What is held in hand and traded off exchange: the estimated gold bar and coin now, platinum and scrap gold when they come. Commodities on XOFF.
     {"Physical", "show-physical", kOffExchange, InstrumentKind::Commodity},
     {"All", "show-all", nullptr, {}, nullptr, true, Quotes::Size::MarketCap},
