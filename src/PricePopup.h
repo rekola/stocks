@@ -3,6 +3,8 @@
 #include "model/Group.h"
 #include "model/Store.h"
 
+#include <cellui/Tooltip.h>
+
 #include <functional>
 #include <string>
 #include <vector>
@@ -20,5 +22,7 @@ struct PriceLine {
 // `text` writes a price as the row's Price column does. `now` is what the age of a time is from.
 std::vector<PriceLine> priceLines(const Snapshot &, const Mix &, const std::function<std::string(double)> & text, Timestamp now);
 
-// The lines of the popup as text: a heading and a line for each dataset, the columns as wide as their widest cell, the price against its right edge.
-std::vector<std::string> priceTable(const std::vector<PriceLine> &);
+// The popup's table: a heading and a row for each dataset. The price and the age are set against the right edge of their columns (`kPriceAlign`).
+cellui::Tooltip::Cells priceTable(const std::vector<PriceLine> &);
+inline const std::vector<cellui::TextAlign> kPriceAlign = {cellui::TextAlign::LEFT, cellui::TextAlign::LEFT, cellui::TextAlign::RIGHT, cellui::TextAlign::RIGHT,
+                                                           cellui::TextAlign::LEFT};

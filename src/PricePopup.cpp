@@ -55,21 +55,8 @@ std::vector<PriceLine> priceLines(const Snapshot & snapshot, const Mix & mix, co
   return lines;
 }
 
-std::vector<std::string> priceTable(const std::vector<PriceLine> & lines) {
-  std::vector<std::vector<std::string>> cells = {{"Dataset", "Kind", "Price", "Age", "Status"}};
+cellui::Tooltip::Cells priceTable(const std::vector<PriceLine> & lines) {
+  cellui::Tooltip::Cells cells = {{"Dataset", "Kind", "Price", "Age", "Status"}};
   for (const PriceLine & l : lines) cells.push_back({l.dataset, l.kind, l.price, l.time, l.status});
-  std::vector<int> widths(cells[0].size(), 0);
-  for (const auto & r : cells)
-    for (size_t c = 0; c < r.size(); c++) widths[c] = std::max(widths[c], cellui::utf8::displayWidth(r[c]));
-  std::vector<std::string> out;
-  for (const auto & r : cells) {
-    std::string line;
-    for (size_t c = 0; c < r.size(); c++) {
-      const size_t pad = static_cast<size_t>(widths[c] - cellui::utf8::displayWidth(r[c]));
-      if (c) line += "  ";
-      line += c == 2 || c == 3 ? std::string(pad, ' ') + r[c] : r[c] + std::string(pad, ' ');
-    }
-    out.push_back(std::move(line));
-  }
-  return out;
+  return cells;
 }
