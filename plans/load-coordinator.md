@@ -125,6 +125,37 @@ a grid, a retry after a failure) and the details of the instruments as **backfil
 timers and `loadDetails()` go too, and a source that has no list to read no longer uses `loadDetails()` as a timer. That is the second half of
 the work, and the history comes first.
 
+## Two modes: filling the presets, and keeping a record
+
+The same planner serves two programs, which differ in what they want, not in how they decide.
+
+- **The app without a server: fill.** What is wanted is what the period presets show (the windows the summary keeps). Once a window is
+  held and fresh nothing more is asked for, and a gap is closed by the smallest request that fills the window.
+- **The server: collect, then stay gapless.** On its first run for an edge it takes **as much history as the adapters can give**: the offer
+  with the longest `span` (or, where an adapter takes a range, a walk back through the ranges until it answers with nothing), at every resolution
+  the adapters give, down to what each keeps. After that the edge must stay **gapless**: for every session its market's calendar says there
+  should have been, between the edge's first bar and now, there is a bar. Each session that closes makes a need ("today's bar is
+  expected from ten minutes after the close"), and a need that an adapter does not meet is retried with a back-off until a cut-off, after which
+  the session is recorded as *empty* (the calendar said open and the provider has nothing: a holiday it did not know) and is not asked for again.
+
+What the two need from the coordinator is the same three things, so they are in the design and not in either program:
+
+1. **A goal per edge**, set by the program: `Window(periods)` for the app, `Everything` for the server. The needs are derived from it, and
+   the planner is the same function.
+2. **A way to see an interior gap, not only a stale end.** The coverage of a queue says its first and last bar and how many bars it has; with a
+   calendar, the number of sessions between the first and the last is known, so *count below the expected number* is a gap, with no list of
+   dates kept. Where the missing sessions themselves are wanted (the server asks for exactly those), they are the sessions of the calendar with
+   no bar, read from the bar store.
+3. **A record of what was asked and found empty**, kept where the data is (the server's database, the app's summary), so that a session the
+   provider will never fill is asked for a few times and then left alone, and a restart does not ask again.
+
+### What it needs from a calendar
+
+Only the **trading dates** to begin with: `sessions(calendar, day)` (are there any, and their UTC intervals), and the *newest session at or before
+an instant*. That replaces the rule of three calendar days: a queue is behind when a session has closed since its last bar, and the count
+rule above tells an interior gap. Hours, expected bars per resolution and the 24-hour markets (`plans/calendars.md`) come later and make the
+intraday checks exact; until a market has a calendar the planner uses a weekday rule with a tolerance, and says so.
+
 ## Where it lives and how it is tested
 
 A new directory, `src/load/`, with no provider named in it: `Offer.h`, `Need.h`, `Planner.{h,cpp}`, `Coordinator.{h,cpp}`. It depends on the model
@@ -154,11 +185,13 @@ Each step is a pull request that keeps the program working.
    that fixes the daily queue.
 2. **The executor.** The loader's queue, pacing, retries and memory move into the `Coordinator`, with the injected clock and the dummy-adapter
    tests; `HistoryLoader` stays as the object the Browser calls, a thin wrapper over it. `Store::want()` becomes the executor of the summary's offer.
-3. **The watched set and the tiers**, with their budgets.
-4. **Polls and backfills.** The source runner's timers, the realtime grid and `loadDetails()` move to the coordinator; an adapter says its interval and
+3. **The calendar's trading dates** (`plans/calendars.md`, steps 1 and 2, dates only) replace the three-day tolerance of step 1, and the
+   interior-gap check by count comes in with them. **The server's goal**: everything, then gapless, with the record of empty sessions.
+4. **The watched set and the tiers**, with their budgets.
+5. **Polls and backfills.** The source runner's timers, the realtime grid and `loadDetails()` move to the coordinator; an adapter says its interval and
    its batch and nothing else.
-5. **Outside this plan:** the market-data server keeping itself up to date uses the same coordinator (today its ingest is run by hand and not
-   scheduled).
+6. **Outside this plan:** the server's own ingest of external datasets, which is run by hand today and not scheduled, becomes a use of the same
+   coordinator.
 
 ## Decisions and open questions
 
@@ -167,8 +200,14 @@ Each step is a pull request that keeps the program working.
   for seconds between requests.)
 - **No adapter takes a date range today**: they answer a window of a fixed span. `byRange` is in the offer so that one that does is not forced into the
   whole window, and the planner is tested with it. Nothing in the first step needs it.
-- **The newest bar there should be**: calendar days until `plans/calendars.md` is built, then the market's last session. The planner takes it from a
-  function the test can replace.
+- **The newest bar there should be**: the newest session of the market's calendar that has closed (plus a delay after the close), once the calendar's
+  dates exist (step 3); until then the day of the edge's quote and a tolerance of three calendar days. The planner takes it from a function the test can
+  replace.
+- **How long a session is asked for before it is called empty**: a number of tries and a cut-off after the close (hours, for a provider that
+  publishes late), per adapter in its offer, and recorded where the data is kept.
+- **The server's first run**: how deep "as much as possible" goes is the adapters' (their longest span, or the range walk), and it is not the
+  calendar's: where the calendar is not trusted (before about 2006 for the hours; see `plans/calendars.md`) a bar the provider gives on a day the calendar
+  calls closed is kept, and a day the calendar calls open and the provider lacks is not counted as a gap before the date the calendar is trusted from.
 - **Priorities and budgets**: the tiers above, and a first budget per adapter per minute, are guesses to set once there are numbers; they are
   constants in one place.
 - **Does an adapter ever plan for itself?** An escape hatch, `Adapter::plan(...)` that may replace the planner's tasks for its own edges, is
