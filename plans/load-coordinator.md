@@ -129,13 +129,16 @@ the work, and the history comes first.
 
 ### Realtime, and streams
 
-The realtime sources are to be read **as often as they allow**, and a source that can push is not to be polled at all.
+The realtime sources are to be read **as often as they allow**, and a source that can push is not to be polled at all. Only one adapter will push
+(the one with a stream); every other realtime source is **polled**, so the poll path is the one that carries the program and the stream is an
+optimisation for that one adapter, and the coordinator must work without it.
 
 - **Polls.** An adapter that is read by asking declares a `Live` offer with the least interval it allows (and the edges one request takes). The
   coordinator reads it at that rate, the realtime sources together on the grid of the clock as the source runner does today (so that their
   prices are of one moment), and spends a request on the edges that matter first (visible, then watched, then the rest) where one request names
-  one edge. A rate budget per adapter is the limit, not a guess of the right interval.
-- **Streams.** An adapter that is pushed to (a socket that sends quotes and the day's bar as they change) declares a `Stream` offer instead: the edges
+  one edge. A rate budget per adapter is the limit, not a guess of the right interval: a source with a published limit (a price API with a quota per
+  minute, say) declares it, and the coordinator spends it, and no more, on the edges that matter first.
+- **Streams** (for the one adapter that has them). An adapter that is pushed to (a socket that sends quotes and the day's bar as they change) declares a `Stream` offer instead: the edges
   it can subscribe to, how many at once, and what a message says. The coordinator subscribes to the visible and the watched edges up to that
   number, and **stops polling those edges while the stream is healthy** (messages arrive, or a heartbeat does). When it breaks it polls them at once,
   tries to connect again with a back-off, and on a new connection **closes the gap from the last message to now** with the adapter's history offers: a
@@ -204,8 +207,8 @@ Each step is a pull request that keeps the program working.
 4. **The watched set and the tiers**, with their budgets.
 5. **Polls and backfills.** The source runner's timers, the realtime grid and `loadDetails()` move to the coordinator, with the least interval an adapter
    allows; an adapter says its interval and its batch and nothing else.
-6. **Streams.** The `Stream` offer, the subscription set, the fall back to polling and the gap closed on a reconnect; the first adapter that pushes
-   is the first user.
+6. **Streams.** The `Stream` offer, the subscription set, the fall back to polling and the gap closed on a reconnect. Only one adapter pushes, so this
+   step has one user, and the edges beyond its subscription limit, and every other adapter, stay on the poll path of step 5.
 7. **Outside this plan:** the server's own ingest of external datasets, which is run by hand today and not scheduled, becomes a use of the same
    coordinator; and a market calendar, which makes the gap rules exact.
 
