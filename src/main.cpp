@@ -1,10 +1,9 @@
 // The stock browser: cellui's Table, TagBar and trace chart over a store of
 // candles that data sources fill on a thread of their own.
-//   stocks                 on the display cellui picks, with Nordnet's data, or
-//   Yahoo's if Nordnet gives nothing, and the small loaders (spfb, ecb, every funds:SCHEMA of data/funds, every metals:SCHEMA of data/metals); --source replaces that set stocks --ui terminal   in the terminal;
+//   stocks                 on the display cellui picks, with Nordnet's and Yahoo's data, loaded
+//   in parallel and combined, and the small loaders (spfb, ecb, every funds:SCHEMA of data/funds, every metals:SCHEMA of data/metals); --source replaces that set stocks --ui terminal   in the terminal;
 //   --ui window  in a window stocks --source NAME   the data source (several,
-//   comma-separated, run at once): auto (the default: nordnet, and yahoo if
-//   nordnet gives nothing),
+//   comma-separated, run at once): auto (the default: nordnet and yahoo, at once),
 //                          nordnet, yahoo, spfb (the Bank of Finland: the Euribor rates), ecb (the €STR), goldprice (goldprice.dev: spot prices and
 //                          daily bars of gold, silver and copper, in euros and dollars), gold-api (gold-api.com: spot
 //                          prices of gold and other metals, in euros and dollars), physical (physical metals held in hand: a gold
@@ -37,7 +36,6 @@
 #include "icons/IconLoader.h"
 #include "model/SqliteFactStore.h"
 #include "model/SqliteSummaryStore.h"
-#include "source/AutoSource.h"
 #include "source/SourceRunner.h"
 #include "source/NordnetSource.h"
 #include "source/FundSource.h"
@@ -67,8 +65,8 @@
 
 namespace {
 
-// The adapters there are, by the name the user picks them with. One runs at a time: "auto" is Nordnet, and Yahoo if Nordnet
-// gives nothing.
+// The adapters there are, by the name the user picks them with. "auto" is not one: it is Nordnet and Yahoo, both, loaded in
+// parallel (see expandAuto()).
 // `funds:NAME` is the fund adapter with the schema NAME (data/funds/NAME.json) or the schema file NAME; `error` says what is wrong with a schema.
 std::unique_ptr<Source> makeSource(const std::string & name, const ListSpec & lists, const std::string & market_server_url, std::string & error) {
   if (name.rfind("funds:", 0) == 0) {
@@ -76,7 +74,6 @@ std::unique_ptr<Source> makeSource(const std::string & name, const ListSpec & li
     if (!FundSchema::load(name.substr(6), schema, error)) return nullptr;
     return std::make_unique<FundSource>(std::move(schema));
   }
-  if (name == "auto") return std::make_unique<AutoSource>(std::make_unique<NordnetSource>(), std::make_unique<YahooSource>(lists));
   if (name == "yahoo") return std::make_unique<YahooSource>(lists);
   if (name == "nordnet") return std::make_unique<NordnetSource>();
   if (name.rfind("metals:", 0) == 0) {
@@ -104,6 +101,17 @@ std::unique_ptr<Source> makeSource(const std::string & name, const ListSpec & li
   if (name == "spfb") return std::make_unique<SuomenPankkiSource>();
   if (name == "synthetic") return std::make_unique<SyntheticSource>(lists);
   return nullptr;
+}
+
+// "auto" stands for the market data of both providers, each on a thread of its own: the store combines what they give where
+// the same instrument is in both.
+std::string expandAuto(std::string names) {
+  for (size_t at = 0; (at = names.find("auto", at)) != std::string::npos;) {
+    const bool starts = at == 0 || names[at - 1] == ',', ends = at + 4 == names.size() || names[at + 4] == ',';
+    if (starts && ends) names.replace(at, 4, "nordnet,yahoo"), at += 13;
+    else at += 4;
+  }
+  return names;
 }
 
 // What runs when no --source is given: the market data ("auto") and the small loaders that have no options of their own (the rates, the
@@ -177,6 +185,7 @@ int main(int argc, char ** argv) {
   // One source, for now: the instrument lists are the yahoo source's own (and the synthetic one follows them); each reads
   // them when it loads.
   if (source_name.empty()) source_name = defaultSources();
+  source_name = expandAuto(source_name);
   if (market_server_url.empty())
     if (const char * env = std::getenv("STOCKS_MARKET_SERVER"); env && *env) market_server_url = env;
   if (market_server_url.empty()) market_server_url = MarketServerSource::kDefaultUrl;
@@ -274,7 +283,7 @@ int main(int argc, char ** argv) {
       store, makeHttp(), HistoryLoader::Options{}, [&inbox] { inbox.post(StoreChanged{}); },
       [&inbox](std::string text) { inbox.post(SourceMessage{std::move(text)}); });
   // A source that has the history of what it found, but not with the rest, hands the loader what loads it when it is wanted. This is
-  // before any source has run: "auto" hands over one that follows its choice, so it is asked for once, here.
+  // before any source has run: each source is asked for it once, here.
   for (const auto & s : sources) history->addProvider(s->historyProvider());
   Browser browser(*app, store, icons, history);
   SourceRunner runner(
