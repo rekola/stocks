@@ -994,6 +994,10 @@ void Browser::defineCommands() {
   commands.define("delete-portfolio", "Delete the portfolio shown, with everything said of it (undo brings it back)", [this] { deletePortfolio(); });
   commands.define("undo", "Take back the last change to the portfolios", [this] { undo(); });
   commands.define("redo", "Make the change that was taken back again", [this] { redo(); });
+  commands.define("toggle-fullscreen", "Fill the whole screen with the window, or give it back (a terminal's window is its own)", [this] {
+    cellui::Backend & backend = app_.backend();
+    if (!backend.setFullscreen(!backend.fullscreen())) status_.setMessage("Full screen is only for the window");
+  });
   commands.define("quit", "Leave stocks", [this] { app_.quit(); });
 }
 
@@ -1019,6 +1023,7 @@ void Browser::bindKeys() {
     keymap.bind(KeymapProfile::DESKTOP, "Alt+" + std::to_string(i + 1), command);
   }
   keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Q", "quit");
+  keymap.bind(KeymapProfile::DESKTOP, "F11", "toggle-fullscreen");
   // Undo and redo of the user's changes, as each keymap has them. In the terminal: C-x u and C-/ (a terminal sends C-/ as C-_, which
   // Emacs also binds, so that is bound too), and C-M-_ for redo; on the desktop Ctrl+Z and Ctrl+Y. buy and sell have no key: the
   // buttons at the end of a row and the palette reach them.
