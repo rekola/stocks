@@ -441,13 +441,17 @@ void FundSource::load(Store & store, Http & http, SourceListener & listener) {
   std::vector<Entry *> pending;  // the funds with no ISIN yet
   size_t sinceChange = 0;
   const auto show = [&](Entry & e) {
-    // Shown at once, from the list alone: the latest NAV is the bar, and the change tells the NAV before it. The history comes when it is wanted.
-    const Candle bar{*e.fund.day, kUndefined, kUndefined, kUndefined, *e.fund.price, kUndefined};
+    // Shown at once, from the list alone: the latest NAV is the quote, and the change tells the NAV before it. It is not a bar: the bars
+    // are the history's, and a one-bar queue the list made would be a dummy in the edge. The history comes when it is wanted.
+    Quote latest;
+    latest.last = *e.fund.price;
+    latest.time = (*e.fund.day - kUnixEpochDayNumber) * 86400;  // the list says the day only: its start, UTC
     bool written = false;
     store.batch([&](Batch & b) {
       if (!schema_.title.empty()) b.addDataset(schema_.dataset, schema_.title);
-      auto edge = writeFund(b, schema_.dataset, e.fund, {bar});
+      auto edge = writeFund(b, schema_.dataset, e.fund, {});
       if (!edge) return;
+      b.setQuote(*edge, latest);
       if (e.fund.change && *e.fund.change > -1) {
         b.setPreviousClose(*edge, *e.fund.day, *e.fund.price / (1 + *e.fund.change));
       }
