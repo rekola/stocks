@@ -800,6 +800,31 @@ TEST(an_indicator_list_gives_instruments_with_an_isin_and_a_bar_with_no_open_and
   CHECK(!NordnetSource::parseIndicators("{}", rows, error) && error == "not an indicator list");
 }
 
+TEST(nordnets_copper_is_the_copper_of_the_other_sources_and_a_commodity_label_says_its_unit) {
+  json commodities = json::parse(fixture("indicators-commodities.json"));
+  json copper = commodities[2];  // the lead row, made copper: Nordnet numbers it XC0009656965 and quotes it per tonne
+  copper["isin"] = "XC0009656965";
+  copper["name"] = "Kupari";
+  commodities.push_back(copper);
+  auto store = makeMemoryStore();
+  FakeHttp http;
+  http.answer = [&](const std::string & url) {
+    if (url.find("WORLDMAP") != std::string::npos) return ok(fixture("indicators-indices.json"));
+    if (url.find("CURRENCY_GLOBAL") != std::string::npos) return ok(fixture("indicators-currencies.json"));
+    return ok(commodities.dump());
+  };
+  auto lists = listsNamed({"indices", "currencies", "commodities"});
+  Listener listener;
+  NordnetSource(lists, std::chrono::milliseconds(0)).load(*store, http, listener);
+  auto s = store->snapshot();
+  CHECK(!s->findInstrumentByIsin("XC0009656965").has_value() && s->findInstrumentByIsin("XC0005705501").has_value());
+  const InstrumentId cu = *s->findInstrumentByIsin("XC0005705501");
+  const EdgeKey edge{cu, *s->findInstrument("USD"), *s->findMarket("XXXX"), *s->findDataset(kMorningstarDataset)};
+  CHECK(s->listing(edge)->name == "Copper, per tonne");
+  const InstrumentId gold = *s->findInstrumentByIsin("XC0009655157");
+  CHECK(s->listing({gold, *s->findInstrument("USD"), *s->findMarket("XXXX"), *s->findDataset(kMorningstarDataset)})->name == "Gold, per troy oz");
+}
+
 TEST(the_indicator_lists_make_indices_in_points_currency_pairs_and_commodities_in_dollars) {
   auto store = makeMemoryStore();
   FakeHttp http;
@@ -841,7 +866,7 @@ TEST(the_indicator_lists_make_indices_in_points_currency_pairs_and_commodities_i
   CHECK(leadQuote && leadQuote->last == 1808.7);
   CHECK(s->listing(
              {lead, *s->findInstrument("USD"), *s->findMarket("XXXX"), nordnet})
-            ->name == "Lyijy");
+            ->name == "Lead, per tonne");  // in English, with the unit of its price
 
   // A pair is an edge between two currency nodes, named for the two.
   CHECK(s->listing({*s->findInstrument("EUR"), *s->findInstrument("USD"),
