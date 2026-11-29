@@ -371,6 +371,7 @@ size_t NordnetSource::loadIndicators(const List & list, Store & store, Http & ht
       NordnetIndicator & row = rows[i];
       row.list = list.name;
       InstrumentId base, quote;
+      std::string label = row.name;  // what the listing shows: a commodity's has the unit of its price
       if (row.type == "CURRENCY") {
         // A pair is an edge between two currencies: the name is "EUR/USD".
         const size_t slash = row.name.find('/');
@@ -380,12 +381,13 @@ size_t NordnetSource::loadIndicators(const List & list, Store & store, Http & ht
       } else {
         // An index or a commodity is its ISIN; where Nordnet has none, one of the adapter's (Zinc, Lead, ...: source/KnownIsins.h), and a row
         // that has none there is left out and said.
-        const std::string isin = row.isin.empty() ? missingIsin(row.symbol) : row.isin;
+        const std::string isin = row.isin.empty() ? missingIsin(row.symbol) : known_isin::canonical(row.isin.c_str());
         if (isin.empty()) {
           leftOut.add(row.symbol);
           refused.push_back(i);
           continue;
         }
+        if (const std::string unit = known_isin::unitOf(isin.c_str()); !unit.empty() && row.type == "COMMODITY") label += ", per " + unit;
         std::vector<Attribute> identifying = {{predicate::isin, isin}};
         const InstrumentKind kind = row.type == "INDEX" ? InstrumentKind::Index
                                     : row.type == "COMMODITY" ? InstrumentKind::Commodity
@@ -410,7 +412,7 @@ size_t NordnetSource::loadIndicators(const List & list, Store & store, Http & ht
         // The quote, which makes the edge: the realtime price is no bar (a bar is history, and written at random days it misleads).
         if (row.hasQuote) b.setQuote(edge, row.quote);
         b.setRanges(edge, row.ranges);
-        b.setListing({edge, row.symbol, "", row.orderBookId, row.type, row.name});
+        b.setListing({edge, row.symbol, "", row.orderBookId, row.type, label});
       }
       written++;
     }

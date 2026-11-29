@@ -47,6 +47,19 @@ inline constexpr const char * kRhodium = "ZZ0000000040";       //  4: rhodium, p
 
 inline constexpr const char * kPrivate[] = {kGoldBar, kGoldCoin, kPlatinumBar, kRhodium};
 
+// ---- What a commodity's price is for. The unit goes with the ISIN, and every source quotes in it (a source that quotes otherwise converts), so the
+// label of a row can say it whichever source the row is from.
+
+struct Unit {
+  const char * isin;
+  const char * unit;
+};
+inline constexpr Unit kUnits[] = {{kGold, "troy oz"},   {kSilver, "troy oz"}, {kPlatinum, "troy oz"}, {kPalladium, "troy oz"}, {kCopper, "tonne"},
+                                  {kZinc, "tonne"},     {kLead, "tonne"},     {kBrent, "barrel"},     {kWti, "barrel"},        {kRhodium, "troy oz"}};
+
+// Nordnet numbers its copper XC0009656965, another number for the metal per tonne that is kCopper here: one instrument, so the row is read as that.
+inline constexpr const char * kNordnetCopper = "XC0009656965";
+
 // ---- What the compiler checks.
 
 constexpr size_t length(const char * s) {
@@ -60,6 +73,16 @@ constexpr bool same(const char * a, const char * b) {
   for (; a[i] && b[i]; i++)
     if (a[i] != b[i]) return false;
   return a[i] == b[i];
+}
+
+// The ISIN the program knows a thing by: the same one, or kCopper for Nordnet's number of it.
+constexpr const char * canonical(const char * isin) { return same(isin, kNordnetCopper) ? kCopper : isin; }
+
+// What the price of the instrument is for ("troy oz", "tonne", "barrel"), or "" where the program does not say.
+constexpr const char * unitOf(const char * isin) {
+  for (const Unit & u : kUnits)
+    if (same(u.isin, isin)) return u.unit;
+  return "";
 }
 
 // Twelve characters, two letters first, the last a digit, and the check digit right (ISO 6166: Luhn over the letters as numbers, A = 10).
@@ -129,6 +152,7 @@ constexpr bool numbered(const char * const (&list)[N]) {
 static_assert(allValid(kReal), "an ISIN in kReal is not valid: the check digit, the length or the letters");
 static_assert(allValid(kPrivate), "an ISIN in kPrivate is not valid: the check digit, the length or the letters");
 static_assert(allDifferent(kReal, kPrivate), "an ISIN is in the list twice");
+static_assert(valid(kNordnetCopper) && !same(kNordnetCopper, kCopper), "Nordnet's copper is a valid ISIN of its own");
 static_assert(numbered(kPrivate), "the private ISINs are ZZ and the numbers 1, 2, 3 ... in order, with none left out");
 
 }  // namespace known_isin
