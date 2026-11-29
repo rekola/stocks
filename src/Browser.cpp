@@ -206,42 +206,21 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     app_.requestFrame();
     return Handled::no;
   });
-  // The pointer resting on a price opens the table of the datasets it is made from (updatePricePopup). The handlers run before the
-  // table's own and let the event through, so the pointer is still the table's: a press, the wheel or a key closes the popup.
-  hover_ = table_.on<MouseMove>(
-      [this](const MouseMove & e, EventContext &) {
-        if (e.buttons) pointer_.reset();
-        else pointer_ = {e.row, e.col};
-        updatePricePopup();
-        return Handled::no;
-      },
-      Phase::capture);
-  left_ = table_.on<Leave>([this](const Leave &, EventContext &) {
-    pointer_.reset();
-    updatePricePopup();
-    return Handled::no;
+  // The pointer resting on a price opens the table of the datasets it is made from; a press, the wheel or a key closes it, and the frame brings it
+  // up to date (the prices, the sort or the scroll position may have changed under it).
+  hovered_ = table_.cell_hovered.connect([this](int row, int column) {
+    hover_row_ = row;
+    hover_column_ = column;
+    updatePricePopup(row, column);
   });
-  pressed_ = table_.on<MouseDown>(
-      [this](const MouseDown &, EventContext &) {
-        pointer_.reset();
-        updatePricePopup();
-        return Handled::no;
-      },
-      Phase::capture);
-  wheeled_ = table_.on<Wheel>(
-      [this](const Wheel &, EventContext &) {
-        pointer_.reset();
-        updatePricePopup();
-        return Handled::no;
-      },
-      Phase::capture);
-  key_ = table_.on<KeyDown>(
-      [this](const KeyDown &, EventContext &) {
-        pointer_.reset();
-        updatePricePopup();
-        return Handled::no;
-      },
-      Phase::capture);
+  auto close = [this](auto &&...) {
+    hover_row_ = hover_column_ = -1;
+    price_popup_.hide();
+    return Handled::no;
+  };
+  pressed_ = table_.on<MouseDown>(close, Phase::capture);
+  wheeled_ = table_.on<Wheel>(close, Phase::capture);
+  key_ = table_.on<KeyDown>(close, Phase::capture);
   message_ = app.message.connect([this](const std::string & text) { status_.setMessage(text); });
   tags_.select(0);
   app.input().setFocus(&table_);
@@ -250,7 +229,7 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     requestIcons();
     requestHistory();
     const bool waiting = flushUpdates();
-    if (price_popup_.visible()) updatePricePopup();  // the prices, the sort or the scroll position may have changed under it
+    if (price_popup_.visible()) updatePricePopup(hover_row_, hover_column_);
     if (table_.tick(seconds) || waiting) app_.requestFrame();
   });
 }
@@ -421,39 +400,18 @@ void Browser::requestHistory() {
 }
 
 // The popup is open while the pointer rests on a price of the Markets table whose row has datasets behind it: under that row, at the Price column.
-// Everything is worked out from the pointer's last cell, so a refresh, a sort or a scroll moves it on to what is under the pointer now.
-void Browser::updatePricePopup() {
+void Browser::updatePricePopup(int row, int column) {
   const auto quotes = context_ == Context::Markets ? std::dynamic_pointer_cast<Quotes>(table_.model()) : nullptr;
-  const int price = quotes ? quotes->tableColumn(Quotes::PRICE) : -1;
-  if (!pointer_ || price < 0 || table_.columns().size() <= static_cast<size_t>(price)) return price_popup_.hide();
-  const auto [top, left] = table_.getPosition();
-  const auto [rows, cols] = table_.getDim();
-  const int y = pointer_->first - top, x = pointer_->second - left;
-  const int line = (y - 1) / table_.rowHeight();  // the rows' lines start under the heading
-  if (y < 1 || x < 0 || x >= cols || y >= rows || line >= table_.visibleRows()) return price_popup_.hide();
-  const int row = table_.rowAt(table_.firstVisiblePosition() + line);
-  if (row < 0) return price_popup_.hide();
-  // Where the Price column is: the table's layout again (cellui's Table: columns of their own width, the flexible ones sharing what is
-  // left, a cell between columns, the last cell of the table the scrollbar's where the rows do not all fit).
-  const auto & columns = table_.columns();
-  auto widthOf = [](const cellui::TableColumn & c) {
-    if (c.buttons.empty()) return c.width;
-    int w = static_cast<int>(c.buttons.size()) - 1;
-    for (const auto & b : c.buttons) w += b.width();
-    return w;
-  };
-  int fixed = 0, flexible = 0;
-  for (const auto & c : columns) (widthOf(c) > 0 ? fixed += widthOf(c) : flexible++);
-  const int usable = table_.scrollable() ? std::max(0, cols - 1) : cols;
-  const int share = flexible ? std::max(4, std::max(0, usable - fixed - static_cast<int>(columns.size() - 1)) / flexible) : 0;
-  int start = 0;
-  for (int i = 0; i < price; i++) start += (widthOf(columns[static_cast<size_t>(i)]) > 0 ? widthOf(columns[static_cast<size_t>(i)]) : share) + 1;
-  const int width = widthOf(columns[static_cast<size_t>(price)]);
-  if (x < start || x >= start + width) return price_popup_.hide();
+  if (!quotes || row < 0 || column < 0 || column != quotes->tableColumn(Quotes::PRICE)) return price_popup_.hide();
+  if (row >= quotes->rowCount()) return price_popup_.hide();
   const Mix & mix = quotes->mix(row);
   if (mix.members.empty()) return price_popup_.hide();
+  int position = 0;
+  while (position < quotes->rowCount() && table_.rowAt(position) != row) position++;
+  const int line = (position - table_.firstVisiblePosition()) * table_.rowHeight();
   const auto snapshot = store_->snapshot();
-  price_popup_.show(top + y, left + start, priceLines(*snapshot, mix, [&](double v) { return quotes->priceText(row, v); }, clock_ ? clock_() : systemNow()));
+  const auto lines = priceLines(*snapshot, mix, [&](double v) { return quotes->priceText(row, v); }, clock_ ? clock_() : systemNow());
+  price_popup_.show(table_.getPosition().first + 1 + line, table_.columnSpan(column).first, priceTable(lines), 1);
 }
 
 void Browser::refresh() {

@@ -373,8 +373,8 @@ TEST(the_pointer_on_a_price_opens_a_table_of_the_datasets_it_is_made_from_and_le
   f.hover(name_row, name_col);
   CHECK(!f.browser->pricePopup().visible());
   f.hover(name_row, price_col + 3);
-  const PricePopup & popup = f.browser->pricePopup();
-  CHECK(popup.visible() && popup.rows().size() == 3);  // the heading and two datasets
+  const cellui::Tooltip & popup = f.browser->pricePopup();
+  CHECK(popup.visible() && popup.lines().size() == 3);  // the heading and two datasets
   const std::string shown = f.text();
   CHECK(shown.find("PROVIDERA") != std::string::npos && shown.find("PROVIDERB") != std::string::npos);
   CHECK(shown.find("1.10") != std::string::npos && shown.find("used") != std::string::npos && shown.find("Status") != std::string::npos);
@@ -401,9 +401,9 @@ TEST(a_dataset_that_is_left_out_of_a_price_says_why_in_the_popup) {
   static_cast<Quotes &>(*f.browser->table().model()).setFilter([b](DatasetId d) { return d != b; });
   const auto [heading_row, price_col] = cellOf(f.text(), "Price");
   f.hover(heading_row + 1, price_col);
-  const PricePopup & popup = f.browser->pricePopup();
-  CHECK(popup.visible() && popup.rows().size() == 3);
-  CHECK(popup.rows()[1].find("used") != std::string::npos && popup.rows()[2].find("off") != std::string::npos);
+  const cellui::Tooltip & popup = f.browser->pricePopup();
+  CHECK(popup.visible() && popup.lines().size() == 3);
+  CHECK(popup.lines()[1].find("used") != std::string::npos && popup.lines()[2].find("off") != std::string::npos);
 }
 
 TEST(the_commodities_preset_has_the_metals_of_the_london_bullion_market_beside_those_of_no_market) {

@@ -3,10 +3,7 @@
 #include "model/Group.h"
 #include "model/Store.h"
 
-#include <cellui/Plane.h>
-
 #include <functional>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -23,25 +20,5 @@ struct PriceLine {
 // `text` writes a price as the row's Price column does. `now` is the time that decides whether a time is today's.
 std::vector<PriceLine> priceLines(const Snapshot &, const Mix &, const std::function<std::string(double)> & text, Timestamp now);
 
-// A small table on a raised panel, over the screen, where the pointer is: it takes no input, so the pointer is still the table's.
-class PricePopup {
- public:
-  explicit PricePopup(cellui::Plane & screen) : screen_(screen) {}
-  // Shows `lines` under the cell (row, col) of the screen, or over it where there is no room under; again where it is shown already.
-  void show(int row, int col, const std::vector<PriceLine> & lines);
-  void hide();
-  bool visible() const { return plane_ != nullptr; }
-  // The popup as text, the rows of the table with its heading, for a test to read.
-  const std::vector<std::string> & rows() const { return rows_; }
-  // Where it is on the screen (row, column, height, width); zeros where it is hidden.
-  struct Place {
-    int row = 0, col = 0, height = 0, width = 0;
-  };
-  Place place() const { return place_; }
-
- private:
-  cellui::Plane & screen_;
-  std::unique_ptr<cellui::Plane> plane_;
-  std::vector<std::string> rows_;
-  Place place_;
-};
+// The lines of the popup as text: a heading and a line for each dataset, the columns as wide as their widest cell, the price against its right edge.
+std::vector<std::string> priceTable(const std::vector<PriceLine> &);
