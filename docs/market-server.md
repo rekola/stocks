@@ -25,7 +25,7 @@ with no data this year is left out. `--refresh` asks again for the months of the
 pairs.
 
 **Bars.** These are the bars the application's periods are drawn from, each ending at the instrument's last bar (this
-data lags by weeks), keyed by slot number in UTC (`src/market/Bars.h`):
+data lags by weeks), keyed by slot number in UTC (`server/market/Bars.h`):
 
 | period | bars |
 |---|---|
@@ -92,7 +92,7 @@ and the password to yours. Commands with `sudo` are run by an administrator; the
     sudo apt install build-essential cmake ninja-build pkg-config git libcurl4-openssl-dev libunistring-dev libcairo2-dev libfontconfig1-dev \
                      mariadb-server libmariadb-dev
     git clone https://github.com/rekola/stocks && cd stocks
-    cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTOCKS_BUILD_SERVER=ON
     cmake --build build --target market-ingest market-server
     sudo install build/market-ingest build/market-server /usr/local/bin/
 
@@ -118,7 +118,7 @@ database. Check the login: `mariadb -umarket -p market -e 'select 1'`.
     sudo install -d -o market -g market /var/lib/market /var/lib/market/histdata
     sudo install -d -o root -g market -m 750 /etc/market
 
-**4. Write the settings.** `/etc/market/market.json` (the format is in `src/market/Config.h`):
+**4. Write the settings.** `/etc/market/market.json` (the format is in `server/market/Config.h`):
 
     {
       "database": { "type": "mariadb", "host": "localhost", "user": "market", "name": "market" },

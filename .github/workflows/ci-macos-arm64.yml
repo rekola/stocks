@@ -23,7 +23,7 @@ jobs:
         run: brew install cmake ninja pkg-config libunistring
 
       - name: Configure
-        run: cmake -G Ninja -B build
+        run: cmake -G Ninja -B build -DSTOCKS_BUILD_SERVER=ON
 
       # -k 0: report every compile error in one run, not just the first.
       - name: Build

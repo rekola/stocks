@@ -27,6 +27,9 @@ You need CMake, a C++ compiler, libunistring (`libunistring-dev`) and, except on
 The other dependencies are fetched by CMake. To build against a local checkout of cellui, add
 `-DFETCHCONTENT_SOURCE_DIR_CELLUI=/path/to/cellui`.
 
+The market-data server (`server/`, [docs](docs/market-server.md)) is not part of this build and none of its libraries are fetched.
+To build it too, add `-DSTOCKS_BUILD_SERVER=ON` (not on Windows).
+
 ## Run
 
     build/stocks                      # default UI and data sources
@@ -65,5 +68,5 @@ the end of a row for its menu (info, buy, sell, watchlist).
     cmake --build build -j
     ctest --test-dir build --output-on-failure
 
-`stocks_tests` drives the browser on a test display (keys in, what it shows out); `market_tests` tests the
+`stocks_tests` drives the browser on a test display (keys in, what it shows out); `market_tests` (with `-DSTOCKS_BUILD_SERVER=ON`) tests the
 market-data server's stores. See the [user guide](docs/guide.md#tests) for running them against MariaDB.

@@ -25,7 +25,7 @@ jobs:
           sudo mariadb -e "CREATE USER 'market_test'@'localhost' IDENTIFIED BY 'market_test'; GRANT ALL ON \`market\\_test\\_%\`.* TO 'market_test'@'localhost'; GRANT ALL ON \`stocks\\_test\\_%\`.* TO 'market_test'@'localhost';"
 
       - name: Configure
-        run: cmake -B build
+        run: cmake -B build -DSTOCKS_BUILD_SERVER=ON
 
       - name: Build
         run: cmake --build build -j"$(nproc)"

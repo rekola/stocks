@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-// The client of the market-data server (src/market, docs/market-server.md): reads its read-only HTTP API and writes what it gets into the store,
+// The client of the market-data server (server/market, docs/market-server.md): reads its read-only HTTP API and writes what it gets into the store,
 // so that the server's instruments are rows like any source's. This and MarketServerHistory are the only code that knows the server's paths,
 // parameters and JSON (Api.h).
 //
@@ -45,7 +45,7 @@ class MarketServerSource : public Source {
   explicit MarketServerSource(Options);
 
   std::string name() const override { return "market-server"; }
-  std::string description() const override { return "the market-data server (src/market): every dataset and bar it has, and nothing from the providers; runs alone"; }
+  std::string description() const override { return "the market-data server (server/market): every dataset and bar it has, and nothing from the providers; runs alone"; }
   // Its datasets are the server's, known only once /instruments is read, and none of them is the source's own: it reports none, so the check
   // for two sources that write one dataset has nothing to compare, and what keeps others from writing beside it is suppliesAllData().
   std::vector<std::string> datasetCodes() const override { return {}; }
