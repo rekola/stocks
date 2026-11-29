@@ -801,6 +801,7 @@ TEST(an_indicator_list_gives_instruments_with_an_isin_and_a_bar_with_no_open_and
 }
 
 TEST(nordnets_copper_is_the_copper_of_the_other_sources_and_a_commodity_label_says_its_unit) {
+  using nlohmann::json;
   json commodities = json::parse(fixture("indicators-commodities.json"));
   json copper = commodities[2];  // the lead row, made copper: Nordnet numbers it XC0009656965 and quotes it per tonne
   copper["isin"] = "XC0009656965";
