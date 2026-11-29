@@ -807,6 +807,12 @@ TEST(nordnets_copper_is_the_copper_of_the_other_sources_and_a_commodity_label_sa
   copper["isin"] = "XC0009656965";
   copper["name"] = "Kupari";
   commodities.push_back(copper);
+  for (auto [isin, name] : {std::pair{"XC0009677839", "Alumiini"}, {"XC0005705543", "Nikkeli"}}) {  // Nordnet's own ISINs and Finnish names
+    json row = commodities[2];
+    row["isin"] = isin;
+    row["name"] = name;
+    commodities.push_back(row);
+  }
   auto store = makeMemoryStore();
   FakeHttp http;
   http.answer = [&](const std::string & url) {
@@ -822,6 +828,8 @@ TEST(nordnets_copper_is_the_copper_of_the_other_sources_and_a_commodity_label_sa
   const InstrumentId cu = *s->findInstrumentByIsin("XC0005705501");
   const EdgeKey edge{cu, *s->findInstrument("USD"), *s->findMarket("XXXX"), *s->findDataset(kMorningstarDataset)};
   CHECK(s->listing(edge)->name == "Copper, per tonne");
+  for (auto [isin, label] : {std::pair{"XC0009677839", "Aluminium, per tonne"}, {"XC0005705543", "Nickel, per tonne"}})
+    CHECK(s->listing({*s->findInstrumentByIsin(isin), *s->findInstrument("USD"), *s->findMarket("XXXX"), *s->findDataset(kMorningstarDataset)})->name == label);
   const InstrumentId gold = *s->findInstrumentByIsin("XC0009655157");
   CHECK(s->listing({gold, *s->findInstrument("USD"), *s->findMarket("XXXX"), *s->findDataset(kMorningstarDataset)})->name == "Gold, per troy oz");
 }

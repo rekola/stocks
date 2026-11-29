@@ -21,6 +21,8 @@ inline constexpr const char * kPalladium = "XC0009665529";  // palladium
 inline constexpr const char * kCopper = "XC0005705501";     // copper
 inline constexpr const char * kZinc = "XC0005705584";       // zinc
 inline constexpr const char * kLead = "XC0005705527";       // lead
+inline constexpr const char * kAluminium = "XC0009677839";  // aluminium
+inline constexpr const char * kNickel = "XC0005705543";     // nickel
 inline constexpr const char * kBricIndia = "US26075E1047";  // Dow Jones BRIC 50 India Subindex (BRIC50D)
 inline constexpr const char * kBitcoin = "XTV15WLZJMF0";    // Bitcoin
 inline constexpr const char * kEthereum = "XTD5RG2FHH04";   // Ethereum
@@ -37,7 +39,7 @@ inline constexpr const char * kNikkei225 = "JP9010C00002";   // Nikkei 225
 inline constexpr const char * kHangSeng = "HK0000004322";    // Hang Seng
 inline constexpr const char * kAsx200 = "XC0006013624";      // S&P/ASX 200
 
-inline constexpr const char * kReal[] = {kGold, kSilver, kPlatinum, kPalladium, kCopper, kZinc, kLead, kBricIndia, kBitcoin, kEthereum, kWti, kBrent, kSp500, kNasdaq100,
+inline constexpr const char * kReal[] = {kGold, kSilver, kPlatinum, kPalladium, kCopper, kZinc, kLead, kAluminium, kNickel, kBricIndia, kBitcoin, kEthereum, kWti, kBrent, kSp500, kNasdaq100,
                                           kUsDollarIndex, kDax, kCac40, kEuroStoxx50, kFtse100, kNikkei225, kHangSeng, kAsx200};
 
 // ---- Ours: private, ZZ and a number counted on from 1, with no gaps.
@@ -58,7 +60,8 @@ struct Commodity {
 };
 inline constexpr Commodity kCommodities[] = {
     {kGold, "Gold", "troy oz"},    {kSilver, "Silver", "troy oz"},        {kPlatinum, "Platinum", "troy oz"}, {kPalladium, "Palladium", "troy oz"},
-    {kCopper, "Copper", "tonne"},  {kZinc, "Zinc", "tonne"},              {kLead, "Lead", "tonne"},           {kBrent, "Brent crude oil", "barrel"},
+    {kCopper, "Copper", "tonne"},  {kZinc, "Zinc", "tonne"},              {kLead, "Lead", "tonne"},
+    {kAluminium, "Aluminium", "tonne"},    {kNickel, "Nickel", "tonne"},           {kBrent, "Brent crude oil", "barrel"},
     {kWti, "WTI crude oil", "barrel"}, {kRhodium, "Rhodium", "troy oz"}};
 
 // Nordnet numbers its copper XC0009656965, another number for the metal per tonne that is kCopper here: one instrument, so the row is read as that.
