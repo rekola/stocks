@@ -90,7 +90,9 @@ For each need it finds what is missing, in this order:
 2. **Recency (the gap)**: the queue's last bar is older than the newest bar there should be. Until a market calendar exists (`plans/calendars.md`) the
    newest bar *there should be* is the day of the edge's quote, or today, and a queue is behind it when more than three calendar days are
    missing: a weekend or one holiday is not a gap, and a longer one costs one harmless request, after which `fetched` moves and it is not asked again.
-3. **Staleness**: `fetched` is older than the offer's freshness (the day's intraday window after a quarter of an hour, a settled history never).
+3. **A hole inside**: two neighbouring bars of a daily or weekly queue lie further apart than the tolerance (see "Two programs, one rule"); read
+   from the keys of the bars, so nothing is kept for it.
+4. **Staleness**: `fetched` is older than the offer's freshness (the day's intraday window after a quarter of an hour, a settled history never).
 
 Then it picks the **cheapest offer** whose `gives` includes the resolution, whose `span` covers the gap plus a margin (a gap of ten days takes the
 smallest offer that reaches back far enough, not the longest), and, where `byRange`, only the missing range. Needs for different edges that choose
@@ -125,36 +127,49 @@ a grid, a retry after a failure) and the details of the instruments as **backfil
 timers and `loadDetails()` go too, and a source that has no list to read no longer uses `loadDetails()` as a timer. That is the second half of
 the work, and the history comes first.
 
-## Two modes: filling the presets, and keeping a record
+### Realtime, and streams
 
-The same planner serves two programs, which differ in what they want, not in how they decide.
+The realtime sources are to be read **as often as they allow**, and a source that can push is not to be polled at all.
 
-- **The app without a server: fill.** What is wanted is what the period presets show (the windows the summary keeps). Once a window is
-  held and fresh nothing more is asked for, and a gap is closed by the smallest request that fills the window.
-- **The server: collect, then stay gapless.** On its first run for an edge it takes **as much history as the adapters can give**: the offer
-  with the longest `span` (or, where an adapter takes a range, a walk back through the ranges until it answers with nothing), at every resolution
-  the adapters give, down to what each keeps. After that the edge must stay **gapless**: for every session its market's calendar says there
-  should have been, between the edge's first bar and now, there is a bar. Each session that closes makes a need ("today's bar is
-  expected from ten minutes after the close"), and a need that an adapter does not meet is retried with a back-off until a cut-off, after which
-  the session is recorded as *empty* (the calendar said open and the provider has nothing: a holiday it did not know) and is not asked for again.
+- **Polls.** An adapter that is read by asking declares a `Live` offer with the least interval it allows (and the edges one request takes). The
+  coordinator reads it at that rate, the realtime sources together on the grid of the clock as the source runner does today (so that their
+  prices are of one moment), and spends a request on the edges that matter first (visible, then watched, then the rest) where one request names
+  one edge. A rate budget per adapter is the limit, not a guess of the right interval.
+- **Streams.** An adapter that is pushed to (a socket that sends quotes and the day's bar as they change) declares a `Stream` offer instead: the edges
+  it can subscribe to, how many at once, and what a message says. The coordinator subscribes to the visible and the watched edges up to that
+  number, and **stops polling those edges while the stream is healthy** (messages arrive, or a heartbeat does). When it breaks it polls them at once,
+  tries to connect again with a back-off, and on a new connection **closes the gap from the last message to now** with the adapter's history offers: a
+  stream is never trusted to have lost nothing. What a message writes is the same as what a poll writes (`setQuote`, the day's bar), so nothing
+  that reads the store knows which was used.
+- A stream adapter implements `connect`, `subscribe(edges)`, `unsubscribe(edges)` and a callback for messages; the coordinator owns the
+  reconnection, the back-off, the subscription set (it follows the rows in view and the watched set) and the fall back to polling. The test
+  adapter scripts connects, messages, silences and drops.
 
-What the two need from the coordinator is the same three things, so they are in the design and not in either program:
+## Two programs, one rule: gapless
 
-1. **A goal per edge**, set by the program: `Window(periods)` for the app, `Everything` for the server. The needs are derived from it, and
-   the planner is the same function.
-2. **A way to see an interior gap, not only a stale end.** The coverage of a queue says its first and last bar and how many bars it has; with a
-   calendar, the number of sessions between the first and the last is known, so *count below the expected number* is a gap, with no list of
-   dates kept. Where the missing sessions themselves are wanted (the server asks for exactly those), they are the sessions of the calendar with
-   no bar, read from the bar store.
-3. **A record of what was asked and found empty**, kept where the data is (the server's database, the app's summary), so that a session the
-   provider will never fill is asked for a few times and then left alone, and a restart does not ask again.
+The same planner serves the app and the server. They differ in how *deep* they go and where the record is kept, not in what they promise:
+**both stay gapless**.
 
-### What it needs from a calendar
-
-Only the **trading dates** to begin with: `sessions(calendar, day)` (are there any, and their UTC intervals), and the *newest session at or before
-an instant*. That replaces the rule of three calendar days: a queue is behind when a session has closed since its last bar, and the count
-rule above tells an interior gap. Hours, expected bars per resolution and the 24-hour markets (`plans/calendars.md`) come later and make the
-intraday checks exact; until a market has a calendar the planner uses a weekday rule with a tolerance, and says so.
+- **Depth.** The app without a server wants the windows the period presets show, and its first run fills those. The server, on its first run for an
+  edge, takes **as much history as the adapters can give**: the offer with the longest `span` (or, where an adapter takes a range, a walk
+  back through the ranges until it answers with nothing), at every resolution the adapters give. The depth is a **goal** the program sets per
+  edge, `Window(periods)` for the app and `Everything` for the server; needs are derived from it, and the planner is the same function.
+- **Gapless, in both.** After the first fill no bar may be missing between the first bar and now, within the windows the program keeps. Two
+  gaps are checked, and neither needs a calendar:
+  1. *The end*: the newest bar is older than the tolerance for its resolution (a daily queue: more than three calendar days behind the day of
+     the edge's quote, or of today, which lets a weekend and one holiday through).
+  2. *The inside*: two neighbouring bars of a daily or weekly queue lie further apart than the same tolerance (four days for the daily, ten
+     for the weekly). It is read from the keys of the bars the program holds (the summary's queue in the app, the bar store on the server),
+     so nothing is kept for it. An intraday window is not checked inside: it is replaced whole when it goes stale.
+  A gap is closed by the smallest offer that reaches back past it. A tolerance that is too tight costs one harmless request on a day a
+  market was shut, after which `fetched` moves and it is not asked again.
+- **A record of what was found empty**, kept where the data is (the server's database, the app's summary): an edge and a span a provider was
+  asked for a few times and had nothing for (a holiday no one told us of, a delisting) is recorded and not asked for again, and a restart does
+  not ask again either. Without it a gap that cannot be filled would be asked for for ever.
+- **A calendar makes it exact, later.** With a market calendar (`plans/calendars.md`) the tolerance is replaced by the session that should
+  have a bar: "the newest session that has closed" for the end, and "the sessions between the first and the last bar" against the bars' count for the
+  inside. Nothing in the planner changes but the function that says the newest bar there should be, which is a parameter from the start. Until a
+  market has a calendar the tolerance stands, and the plan does not wait for it.
 
 ## Where it lives and how it is tested
 
@@ -180,18 +195,19 @@ Tests are the point of the design:
 
 Each step is a pull request that keeps the program working.
 
-1. **Offers as data, and the planner, with the gap rule.** `Offer`, `Need`, `Planner`, tested alone. Every history adapter declares its offers;
-   `HistoryLoader` asks the planner what to queue, in place of `need()` and `lifetime()`. The gap rule is the one change of behaviour, and the one
-   that fixes the daily queue.
+1. **Offers as data, and the planner, with the gap rules** (the end, and the inside, by the tolerance). `Offer`, `Need`, `Planner`, tested alone.
+   Every history adapter declares its offers; `HistoryLoader` asks the planner what to queue, in place of `need()` and `lifetime()`. The
+   gap rules are the one change of behaviour, and the one that fixes the daily queue.
 2. **The executor.** The loader's queue, pacing, retries and memory move into the `Coordinator`, with the injected clock and the dummy-adapter
    tests; `HistoryLoader` stays as the object the Browser calls, a thin wrapper over it. `Store::want()` becomes the executor of the summary's offer.
-3. **The calendar's trading dates** (`plans/calendars.md`, steps 1 and 2, dates only) replace the three-day tolerance of step 1, and the
-   interior-gap check by count comes in with them. **The server's goal**: everything, then gapless, with the record of empty sessions.
+3. **The goals and the record of empty spans.** `Window` and `Everything`, the server's first-run depth, and the record kept where the data is.
 4. **The watched set and the tiers**, with their budgets.
-5. **Polls and backfills.** The source runner's timers, the realtime grid and `loadDetails()` move to the coordinator; an adapter says its interval and
-   its batch and nothing else.
-6. **Outside this plan:** the server's own ingest of external datasets, which is run by hand today and not scheduled, becomes a use of the same
-   coordinator.
+5. **Polls and backfills.** The source runner's timers, the realtime grid and `loadDetails()` move to the coordinator, with the least interval an adapter
+   allows; an adapter says its interval and its batch and nothing else.
+6. **Streams.** The `Stream` offer, the subscription set, the fall back to polling and the gap closed on a reconnect; the first adapter that pushes
+   is the first user.
+7. **Outside this plan:** the server's own ingest of external datasets, which is run by hand today and not scheduled, becomes a use of the same
+   coordinator; and a market calendar, which makes the gap rules exact.
 
 ## Decisions and open questions
 
@@ -200,17 +216,17 @@ Each step is a pull request that keeps the program working.
   for seconds between requests.)
 - **No adapter takes a date range today**: they answer a window of a fixed span. `byRange` is in the offer so that one that does is not forced into the
   whole window, and the planner is tested with it. Nothing in the first step needs it.
-- **The newest bar there should be**: the newest session of the market's calendar that has closed (plus a delay after the close), once the calendar's
-  dates exist (step 3); until then the day of the edge's quote and a tolerance of three calendar days. The planner takes it from a function the test can
-  replace.
+- **The newest bar there should be**: the tolerance rule (three calendar days behind the quote's day, or today) now, and the newest session that has
+  closed once a calendar exists. It is a function the planner is given, so a test replaces it and the calendar later replaces it for good.
 - **How long a session is asked for before it is called empty**: a number of tries and a cut-off after the close (hours, for a provider that
   publishes late), per adapter in its offer, and recorded where the data is kept.
-- **The server's first run**: how deep "as much as possible" goes is the adapters' (their longest span, or the range walk), and it is not the
-  calendar's: where the calendar is not trusted (before about 2006 for the hours; see `plans/calendars.md`) a bar the provider gives on a day the calendar
-  calls closed is kept, and a day the calendar calls open and the provider lacks is not counted as a gap before the date the calendar is trusted from.
+- **The server's first run**: how deep "as much as possible" goes is the adapters' (their longest span, or the range walk). A gap inside an old
+  history that a provider simply does not have is found empty, recorded and left alone; it does not stop the walk.
+- **A stream's trust**: how long silence may last before a stream counts as broken (a number per adapter, with the heartbeat), and how many edges the
+  coordinator may hold subscribed at once; both are the adapter's to declare.
 - **Priorities and budgets**: the tiers above, and a first budget per adapter per minute, are guesses to set once there are numbers; they are
   constants in one place.
 - **Does an adapter ever plan for itself?** An escape hatch, `Adapter::plan(...)` that may replace the planner's tasks for its own edges, is
   provided for a provider whose requests do not fit offers, and its use is to be justified in the adapter. None of today's needs it.
-- **Not in this plan**: what is stored (the summary and the bars stay as they are), a market calendar, push feeds (a streaming adapter would be a source
-  that says its quotes as they come and has no offers), and what is shown.
+- **Not in this plan**: what is stored (the summary and the bars stay as they are), a market calendar (it makes the gap rules exact when it comes, and
+  nothing waits for it), the protocol of any particular stream (an adapter's), and what is shown.
