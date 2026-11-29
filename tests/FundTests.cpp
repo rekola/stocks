@@ -166,10 +166,9 @@ TEST(the_funds_are_shown_at_once_from_the_list_alone) {
   auto edge = edgeOf(*s, "FI0008810569", "XOFF", "alpha");
   CHECK(edge.has_value());
   if (!edge) return;
-  auto bars = s->candles(*edge, Resolution::Day).candles;
-  CHECK(bars.size() == 1);  // the latest NAV: a close and nothing else
-  CHECK(bars[0].time == dayNumber(2026, 11, 19) && bars[0].close == 3.3099 && !isDefined(bars[0].open) && !isDefined(bars[0].volume));
-  CHECK(s->coverage(*edge, Resolution::Day)->kind == QueueKind::Scalar);
+  CHECK(s->candles(*edge, Resolution::Day).candles.empty());  // the list's NAV is a quote: the bars are the history's
+  auto quote = s->quote(*edge);
+  CHECK(quote && quote->last == 3.3099 && !isDefined(quote->bid) && quote->time == (dayNumber(2026, 11, 19) - kUnixEpochDayNumber) * 86400);
   auto previous = s->previousClose(*edge, dayNumber(2026, 11, 19));
   CHECK(previous && std::fabs(*previous - 3.3099 / (1 - 0.005887)) < 1e-9);
   CHECK(s->listing(*edge)->identifier == "ALPHANORDIC");
@@ -210,8 +209,8 @@ TEST(the_history_of_a_fund_is_loaded_when_it_is_wanted_and_once) {
   loader.waitIdle();
   auto s = store->snapshot();
   auto bars = s->candles(*edge, Resolution::Day).candles;
-  CHECK(bars.size() == 5);  // the history's four (the later of two on one day stands) and the list's NAV of the day
-  CHECK(bars[2].close == 10.25 && bars[0].time == dayNumber(2025, 12, 30) && bars[4].time == dayNumber(2026, 11, 19));
+  CHECK(bars.size() == 4);  // the history's four (the later of two on one day stands)
+  CHECK(bars[2].close == 10.25 && bars[0].time == dayNumber(2025, 12, 30) && bars[3].time == dayNumber(2026, 1, 2));
   CHECK(s->coverage(*edge, Resolution::Day)->kind == QueueKind::Scalar && s->coverage(*edge, Resolution::Week)->kind == QueueKind::Scalar);  // a NAV: one value a day
   CHECK(changes >= 1);
   // The details came with it: the fees, beside what the list said.
@@ -293,10 +292,10 @@ TEST(a_funds_details_and_its_history_are_a_pause_apart_and_a_stop_in_the_pause_e
     const auto outcome = f.provider->load(*f.store, http, *f.edge, 0, [&] { waits++; return false; });
     CHECK(outcome == HistoryProvider::Outcome::Offline && waits == 1);
     CHECK(http.asked.size() == 1 && http.asked[0].first.find("details/ALPHANORDIC") != std::string::npos);
-    CHECK(f.bars() == 1 && f.hasFees());
+    CHECK(f.bars() == 0 && f.hasFees());
     TimedHttp again;
     CHECK(f.provider->load(*f.store, again, *f.edge, 0, [] { return true; }) == HistoryProvider::Outcome::Ok);
-    CHECK(again.asked.size() == 1 && again.asked[0].first.find("rates/ALPHANORDIC") != std::string::npos && f.bars() == 5);
+    CHECK(again.asked.size() == 1 && again.asked[0].first.find("rates/ALPHANORDIC") != std::string::npos && f.bars() == 4);
   }
   // Not stopped: the two requests are the wait apart, and the fees and the bars are written together.
   {
@@ -312,7 +311,7 @@ TEST(a_funds_details_and_its_history_are_a_pause_apart_and_a_stop_in_the_pause_e
     CHECK(http.asked[0].first.find("details/") != std::string::npos && http.asked[1].first.find("rates/") != std::string::npos);
     CHECK(http.asked[1].second - http.asked[0].second >= pause);
     CHECK(f.store->snapshot()->version() == before + 1);  // one publication
-    CHECK(f.bars() == 5 && f.hasFees());
+    CHECK(f.bars() == 4 && f.hasFees());
     // The details are done: a later load asks for the history alone, and does not wait.
     TimedHttp again;
     int waits = 0;
@@ -333,11 +332,11 @@ TEST(details_answered_before_a_history_with_no_answer_or_a_refusal_are_kept_and_
     };
     const auto outcome = f.provider->load(*f.store, http, *f.edge, 0, [] { return true; });
     CHECK(outcome == (status == 429 ? HistoryProvider::Outcome::Refused : HistoryProvider::Outcome::Offline));
-    CHECK(f.hasFees() && f.bars() == 1);
+    CHECK(f.hasFees() && f.bars() == 0);
     // Asked again (after the pause, or in another session for a refusal): the history alone.
     TimedHttp again;
     CHECK(f.provider->load(*f.store, again, *f.edge, 0, [] { return true; }) == HistoryProvider::Outcome::Ok);
-    CHECK(again.asked.size() == 1 && again.asked[0].first.find("rates/ALPHANORDIC") != std::string::npos && f.bars() == 5);
+    CHECK(again.asked.size() == 1 && again.asked[0].first.find("rates/ALPHANORDIC") != std::string::npos && f.bars() == 4);
   }
 }
 
@@ -365,7 +364,7 @@ TEST(a_refusal_stops_the_provider_and_not_the_other_funds_of_the_screen_loader) 
   CHECK(history.urls.size() == 1);  // the second fund is not asked for
   std::lock_guard l(m);
   CHECK(messages.size() == 1 && messages[0].find("ALPHA refused") != std::string::npos);
-  CHECK(store->snapshot()->candles(*a, Resolution::Day).candles.size() == 1);  // what the list gave stays
+  CHECK(store->snapshot()->candles(*a, Resolution::Day).candles.empty());  // the list gave no bars
 }
 TEST(an_op_page_gives_its_token_without_a_leading_ampersand) {
   FundSchema f = schema("beta");
@@ -417,8 +416,8 @@ TEST(a_source_with_a_token_asks_for_its_history_with_it) {
   CHECK(!edgeOf(*s, "FI4000439971", "XOFF", "beta")); // known, not wanted
   CHECK(said(listener, "no ISIN for 444 (No ISIN)"));
   if (!edge || !other) return;
-  CHECK(s->candles(*edge, Resolution::Day).candles.size() == 1);
-  CHECK(s->candles(*edge, Resolution::Day).candles[0].close == 20.25);
+  CHECK(s->candles(*edge, Resolution::Day).candles.empty());
+  CHECK(s->quote(*edge) && s->quote(*edge)->last == 20.25);
   CHECK(!s->previousClose(*edge, dayNumber(2026, 11, 19)));  // the list has no change
   auto base = *s->findInstrumentByIsin("FI0008800511");
   auto url = s->attribute(base, predicate::webUrl);
@@ -442,8 +441,8 @@ TEST(a_source_with_a_token_asks_for_its_history_with_it) {
   loader.want({*edge, *other});  // in this order
   loader.waitIdle();
   CHECK(history.urls.size() == 2 && history.urls[0] == "https://beta.example/chart?id=111&type=line&a=1&b=xyz");
-  CHECK(store->snapshot()->candles(*edge, Resolution::Day).candles.size() == 4);  // the history's three and the list's
-  CHECK(store->snapshot()->candles(*other, Resolution::Day).candles.size() == 3);  // the wrapped series
+  CHECK(store->snapshot()->candles(*edge, Resolution::Day).candles.size() == 3);  // the history's three
+  CHECK(store->snapshot()->candles(*other, Resolution::Day).candles.size() == 2);  // the wrapped series: the list gave none
 }
 TEST(every_schema_that_comes_with_the_program_has_a_name_for_its_dataset) {
   for (const char * name : {"aktia", "op", "saastopankki"}) {
@@ -610,15 +609,16 @@ TEST(a_real_discovery_answer_shows_the_funds_with_an_isin_and_a_new_nav_and_says
     auto snapshot = store->snapshot();
 
     CHECK(json::parse(list)[json::json_pointer(schema.list.rows)].size() == expected["rows"].get<size_t>());
-    // Every edge is a fund with a valid ISIN, one bar with a close and a change to say the NAV before it; nothing is asked for but the list and the details of
+    // Every edge is a fund with a valid ISIN, a quote with a close and a change to say the NAV before it; nothing is asked for but the list and the details of
     // the funds with no ISIN.
     size_t edges = 0;
     for (MarketId market : snapshot->edgeMarkets())
       for (const EdgeKey & edge : snapshot->edges(market)) {
         edges++;
         CHECK(snapshot->kind(edge.base) == InstrumentKind::Fund && isValidIsin(snapshot->isin(edge.base)));
-        auto bars = snapshot->candles(edge, Resolution::Day).candles;
-        CHECK(bars.size() == 1 && bars[0].close > 0 && bars[0].time <= today);
+        auto quote = snapshot->quote(edge);
+        CHECK(snapshot->candles(edge, Resolution::Day).candles.empty());  // the list's NAV is a quote, not a bar
+        CHECK(quote && quote->last > 0 && quote->time <= (today - kUnixEpochDayNumber) * 86400);
       }
     CHECK(edges == expected["shown"].get<size_t>());
     for (const std::string & url : http.urls) CHECK(url == listUrl || url == pageUrl || url.find("details") != std::string::npos);
@@ -630,7 +630,7 @@ TEST(a_real_discovery_answer_shows_the_funds_with_an_isin_and_a_new_nav_and_says
       std::optional<double> previous;
       for (MarketId market : snapshot->edgeMarkets())
         for (const EdgeKey & edge : snapshot->edges(market))
-          if (snapshot->listing(edge)->identifier == id) previous = snapshot->previousClose(edge, snapshot->candles(edge, Resolution::Day).candles.back().time);
+          if (snapshot->listing(edge)->identifier == id) previous = snapshot->previousClose(edge, dayNumberOfInstant(snapshot->quote(edge)->time));
       CHECK(previous && std::fabs(*previous - close.get<double>()) < 0.005);
     }
     // The returns the list gives over longer periods are the edge's changes at once (a per annum return as the change over the years).
