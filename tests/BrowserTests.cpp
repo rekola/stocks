@@ -389,6 +389,30 @@ TEST(the_pointer_on_a_price_opens_a_table_of_the_datasets_it_is_made_from_and_le
   CHECK(f.text().find("PROVIDERA") == std::string::npos);
 }
 
+TEST(the_popups_age_is_the_time_since_the_price_was_said_in_one_short_unit_and_its_dataset_is_named_by_the_markets_mic) {
+  Fixture f(false);
+  InstrumentId eur = f.store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
+  InstrumentId usd = f.store->addInstrument("USD", "US dollar", InstrumentKind::Currency);
+  MarketId currencies = f.store->addMarket("XXXX", "Currencies");
+  DatasetId a = f.store->addDataset("providera");
+  const Timestamp now = 1'800'000'000;
+  Mix mix;
+  for (int64_t seconds : {0, 2, 25, 60, 300, 9 * 3600, 86400, 15 * 30 * 86400, 5 * 365 * 86400, -3}) {
+    Member m;
+    m.edge = {eur, usd, currencies, a};
+    m.price = 1.5;
+    m.time = now - seconds;
+    mix.members.push_back(m);
+  }
+  mix.members.push_back({});  // no time known
+  mix.members.back().edge = {eur, usd, currencies, a};
+  const auto lines = priceLines(*f.store->snapshot(), mix, [](double v) { return fixed(v, 2); }, now);
+  std::vector<std::string> ages;
+  for (const PriceLine & l : lines) ages.push_back(l.time);
+  CHECK(ages == (std::vector<std::string>{"now", "now", "25s", "1m", "5m", "9h", "1d", "15mo", "5y", "now", ""}));
+  CHECK(lines[0].dataset.rfind("XXXX · ", 0) == 0);  // the MIC, not the market's name
+}
+
 TEST(a_dataset_that_is_left_out_of_a_price_says_why_in_the_popup) {
   Fixture f(false);
   InstrumentId eur = f.store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
