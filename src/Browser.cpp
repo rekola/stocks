@@ -566,53 +566,83 @@ std::string volumeText(double v) {
 }  // namespace
 
 void Browser::showChart() {
-  const int row = action_row_.value_or(table_.selectedRow());
+  const int first = action_row_.value_or(table_.selectedRow());
   auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
   auto positions = std::dynamic_pointer_cast<Positions>(table_.model());
-  if ((!quotes && !positions) || row < 0) {
+  if ((!quotes && !positions) || first < 0) {
     status_.setMessage("No row selected");
     return;
   }
-  const std::optional<EdgeKey> found = quotes ? std::optional<EdgeKey>(quotes->edge(row)) : positions->priceEdge(row);
-  if (!found) {
-    status_.setMessage("No price for this position, so nothing to chart");
+  // The chart of a row, or why there is none.
+  auto build = [&](int row, std::string & why) -> std::optional<cellui::ChartData> {
+    const std::optional<EdgeKey> found = quotes ? std::optional<EdgeKey>(quotes->edge(row)) : positions->priceEdge(row);
+    if (!found) {
+      why = "No price for this position, so nothing to chart";
+      return std::nullopt;
+    }
+    auto snapshot = store_->snapshot();
+    const PeriodView view = quotes ? groupPeriodView(*snapshot, quotes->group(row), period_, true, quotes->filter(), &quotes->mix(row))
+                                   : periodView(*snapshot, *found, period_, true);
+    if (view.closes.size() < 2) {
+      why = "No history over this period to chart";
+      return std::nullopt;
+    }
+    std::string label = snapshot->symbol(*found);
+    if (label.empty()) label = snapshot->name(found->base);
+    const bool rate = view.rate;
+    cellui::ChartData data;
+    data.title = label + "  " + info(period_).trace;
+    if (view.sources > 1) data.title += "  " + std::to_string(view.sources) + " datasets";
+    data.values = view.closes;
+    data.light = view.light;  // the volume traded at each point, as how bright the line is there, as in the table
+    // The volume is each point's note: read after the value at the cursor.
+    for (size_t i = 0; i < view.times.size(); i++) {
+      data.labels.push_back(timeLabel(view.times[i], view.dated));
+      const bool traded = i < view.volumes.size() && isDefined(view.volumes[i]) && view.volumes[i] > 0;
+      std::string note = traded ? "vol " + volumeText(view.volumes[i]) : std::string();
+      // How much the datasets disagree at this point: the typical distance of one from the combined value.
+      if (i < view.spread.size() && view.sources > 1) note += std::string(note.empty() ? "" : "  ") + "spread " + fixed(view.spread[i] * 100, 2) + "%";
+      data.notes.push_back(std::move(note));
+    }
+    // Decimals enough that the labels at the bottom, middle and top of the axis differ: a narrow range (a currency pair) needs more
+    // than the usual two (three for a rate).
+    int decimals = rate ? 3 : 2;
+    if (const auto [low, high] = std::minmax_element(view.closes.begin(), view.closes.end()); low != view.closes.end() && *high > *low) {
+      const double step = (static_cast<double>(*high) - static_cast<double>(*low)) / 4;
+      decimals = std::clamp(std::max(decimals, static_cast<int>(std::ceil(-std::log10(step)))), 0, 8);
+    }
+    data.format = [rate, decimals](float v) { return rate ? fixed(v, decimals) + "%" : fixed(v, decimals); };
+    // The line is the colour of the period's change, as the table's trace is.
+    if (const std::optional<bool> up = trendUp(view.change())) data.color = *up ? cellui::Color(0x3f, 0xb9, 0x50) : cellui::Color(0xf8, 0x51, 0x49);
+    return data;
+  };
+  std::string why;
+  std::optional<cellui::ChartData> data = build(first, why);
+  if (!data) {
+    status_.setMessage(why);
     return;
   }
-  auto snapshot = store_->snapshot();
-  const PeriodView view = quotes ? groupPeriodView(*snapshot, quotes->group(row), period_, true, quotes->filter(), &quotes->mix(row))
-                                 : periodView(*snapshot, *found, period_, true);
-  if (view.closes.size() < 2) {
-    status_.setMessage("No history over this period to chart");
-    return;
+  cellui::ChartModal chart(app_.widgets(), app_.root(), app_.backend().eventLoop(), app_.charts(), std::move(*data));
+  // Up and Down go on to the next row above or below, in the order the table shows them, that has a chart, and stop at the ends.
+  // The table's selection goes with it, so it is where the chart left it when it is closed.
+  int position = 0;
+  for (int i = 0; i < table_.model()->rowCount(); i++) {
+    if (table_.rowAt(i) == first) position = i;
   }
-  std::string label = snapshot->symbol(*found);
-  if (label.empty()) label = snapshot->name(found->base);
-  const bool rate = view.rate;
-  cellui::ChartData data;
-  data.title = label + "  " + info(period_).trace;
-  if (view.sources > 1) data.title += "  " + std::to_string(view.sources) + " datasets";
-  data.values = view.closes;
-  data.light = view.light;  // the volume traded at each point, as how bright the line is there, as in the table
-  // The volume is each point's note: read after the value at the cursor.
-  for (size_t i = 0; i < view.times.size(); i++) {
-    data.labels.push_back(timeLabel(view.times[i], view.dated));
-    const bool traded = i < view.volumes.size() && isDefined(view.volumes[i]) && view.volumes[i] > 0;
-    std::string note = traded ? "vol " + volumeText(view.volumes[i]) : std::string();
-    // How much the datasets disagree at this point: the typical distance of one from the combined value.
-    if (i < view.spread.size() && view.sources > 1) note += std::string(note.empty() ? "" : "  ") + "spread " + fixed(view.spread[i] * 100, 2) + "%";
-    data.notes.push_back(std::move(note));
-  }
-  // Decimals enough that the labels at the bottom, middle and top of the axis differ: a narrow range (a currency pair) needs more
-  // than the usual two (three for a rate).
-  int decimals = rate ? 3 : 2;
-  if (const auto [low, high] = std::minmax_element(view.closes.begin(), view.closes.end()); low != view.closes.end() && *high > *low) {
-    const double step = (static_cast<double>(*high) - static_cast<double>(*low)) / 4;
-    decimals = std::clamp(std::max(decimals, static_cast<int>(std::ceil(-std::log10(step)))), 0, 8);
-  }
-  data.format = [rate, decimals](float v) { return rate ? fixed(v, decimals) + "%" : fixed(v, decimals); };
-  // The line is the colour of the period's change, as the table's trace is.
-  if (const std::optional<bool> up = trendUp(view.change())) data.color = *up ? cellui::Color(0x3f, 0xb9, 0x50) : cellui::Color(0xf8, 0x51, 0x49);
-  cellui::ChartModal chart(app_.widgets(), app_.root(), app_.backend().eventLoop(), app_.charts(), std::move(data));
+  chart.onStep = [&](int delta) {
+    for (int p = position + delta; p >= 0 && p < table_.model()->rowCount(); p += delta) {
+      const int row = table_.rowAt(p);
+      std::string unused;
+      if (row < 0) continue;
+      if (std::optional<cellui::ChartData> next = build(row, unused)) {
+        position = p;
+        table_.select(row);
+        chart.setData(std::move(*next));
+        app_.requestFrame();
+        return;
+      }
+    }
+  };
   // The input that got us here does not return until the chart is closed, so no frame follows it: ask for the one that shows the
   // new selection and the chart.
   app_.requestFrame();
