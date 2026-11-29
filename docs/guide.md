@@ -309,7 +309,7 @@ See [plans/data-model.md](../plans/data-model.md) ("The summary") for the design
 - `stocks_tests` drives the browser on a test display (no terminal or window): keys in, what it shows out. A test
   fails for a command without a description: define every command with one
   (`app.commands().define(name, description, fn)`).
-- `market_tests` tests the market-data server on SQLite files, and on MariaDB where `MARKET_TEST_DB_USER` (and
+- `market_tests` (only when configured with `-DSTOCKS_BUILD_SERVER=ON`; the server is not part of the application's build) tests the market-data server on SQLite files, and on MariaDB where `MARKET_TEST_DB_USER` (and
   `MARKET_TEST_DB_PASSWORD`, `MARKET_TEST_DB_HOST`, `_PORT`, `_SOCKET`) name a user that may make and drop schemas
   `market_test_*` and `stocks_test_*`. They say SKIPPED where it is not set.
 

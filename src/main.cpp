@@ -12,7 +12,7 @@
 //                          source gives; it runs beside the default), sifter (the Sifter Fund's share classes), funds:SCHEMA (a fund company: a
 //                          schema in data/funds, or a schema file), metals:SCHEMA (the daily prices of metals from a provider: a schema in
 //                          data/metals, or a schema file) or synthetic
-//   stocks --source market-server   the market-data server (src/market) is the whole supply of data: every instrument and bar it has,
+//   stocks --source market-server   the market-data server (server/market) is the whole supply of data: every instrument and bar it has,
 //                          under the datasets that wrote them, and nothing from the providers; it runs alone (--source market-server
 //                          with another source is refused, and it replaces the default set)
 //   stocks --market-server URL  where that server is (default http://127.0.0.1:8080; else the environment variable STOCKS_MARKET_SERVER)

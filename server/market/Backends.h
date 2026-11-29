@@ -8,7 +8,7 @@
 
 // Where the market-data programs keep what the Store writes: the node attributes (facts), the summaries of the edges (the quote and the queues
 // the sparklines draw) and every bar. Each is the model's own store, and the two ways to keep them are the same stores the application has:
-// SQLite files (a directory: facts.sqlite, bars.sqlite and summaries/<dataset>.sqlite) or one MariaDB schema (src/model/MariaDbStores.h). The
+// SQLite files (a directory: facts.sqlite, bars.sqlite and summaries/<dataset>.sqlite) or one MariaDB schema (server/market/MariaDbStores.h). The
 // store does not tell the difference.
 namespace market {
 

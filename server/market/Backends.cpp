@@ -4,7 +4,7 @@
 #include "model/SqliteSummaryStore.h"
 
 #ifdef MARKET_WITH_MARIADB
-#include "model/MariaDbStores.h"
+#include "market/MariaDbStores.h"
 #endif
 
 #include <filesystem>

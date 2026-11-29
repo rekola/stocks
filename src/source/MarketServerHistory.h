@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-// The bars of the market-data server (src/market, docs/market-server.md): the one place of the application that knows its /summary, its
+// The bars of the market-data server (server/market, docs/market-server.md): the one place of the application that knows its /summary, its
 // parameters and its JSON. The server is read-only and has the bars of every dataset it ingested, under the dataset that wrote them, so this
 // provider serves every dataset the server has (datasets(): what /instruments said, set by the source that read it), and answers for up to
 // kBatch edges in one request: GET /summary?edge=ID,ID,...&resolution=R (Api.h: at most 100 edges a request).
