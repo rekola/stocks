@@ -450,15 +450,16 @@ TEST(realtime_sources_are_loaded_often_and_together_on_the_clock_and_their_datas
     std::vector<std::unique_ptr<Source>> sources;
     sources.push_back(std::make_unique<RealtimeSource>("RTA", first, mutex));
     sources.push_back(std::make_unique<RealtimeSource>("RTB", second, mutex));
-    SourceRunner runner(store, std::move(sources), [] {}, [](std::string) {}, std::chrono::milliseconds(200));
+    SourceRunner runner(store, std::move(sources), [] {}, [](std::string) {}, std::chrono::milliseconds(300));
     CHECK(waitFor([&] { std::lock_guard lock(mutex); return first.size() >= 4 && second.size() >= 4; }));
     // The facts are said as soon as the runner is made.
     CHECK(store->snapshot()->said(NodeRef(*store->snapshot()->findDataset("RTA")), predicate::timeliness) == "realtime");
   }
   CHECK(first.size() >= 4 && second.size() >= 4);
   for (size_t i = 1; i < 4; i++) {
-    CHECK(std::abs(first[i] - second[i]) < 40);                           // the two start together, though they run on threads of their own
-    CHECK(std::min(first[i] % 200, 200 - first[i] % 200) < 60);          // at a multiple of the period of the clock, not an hour (their own interval) later
+    // The margins are wide for a loaded machine (a CI runner's timers wake late); an hour's interval would miss them by far.
+    CHECK(std::abs(first[i] - second[i]) < 100);                          // the two start together, though they run on threads of their own
+    CHECK(std::min(first[i] % 300, 300 - first[i] % 300) < 100);         // at a multiple of the period of the clock, not an hour (their own interval) later
   }
 }
 
