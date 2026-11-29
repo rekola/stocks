@@ -892,6 +892,15 @@ TEST(a_periods_trace_has_a_time_for_each_value_in_order_and_none_when_it_is_not_
   }
 }
 
+TEST(toggle_fullscreen_switches_the_window_and_back) {
+  Fixture f(false);
+  CHECK(!f.backend->fullscreen());
+  f.app->execute("toggle-fullscreen");
+  CHECK(f.backend->fullscreen());
+  f.app->execute("toggle-fullscreen");
+  CHECK(!f.backend->fullscreen());
+}
+
 TEST(the_command_without_a_selected_row_says_so) {
   Fixture f(false);
   f.app->execute("show-info");

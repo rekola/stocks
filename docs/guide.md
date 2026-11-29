@@ -47,6 +47,7 @@ key. There are two keymaps: the terminal one (Emacs-like) and the desktop one.
 | `add-to-watchlist`, `remove-from-watchlist` | put the row on the Watchlist, or take it off | | |
 | `undo` | take back your last change: a trade, a new, renamed or deleted portfolio | `C-x u`, `C-/` | `Ctrl+Z` |
 | `redo` | make it again | `C-M-_` | `Ctrl+Y` |
+| `toggle-fullscreen` | the window fills the screen, or goes back (not in a terminal) | | `F11` |
 | `quit` | leave | `q`, `C-x C-c` | `q`, `Ctrl+Q` |
 
 ## Markets
