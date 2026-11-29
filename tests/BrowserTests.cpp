@@ -1452,7 +1452,7 @@ TEST(a_stock_preset_shows_the_latest_days_volume_and_the_market_value_on_a_wide_
   auto & q = static_cast<Quotes &>(*t.model());
   CHECK(q.rowCount() == 1);
   CHECK(q.text(0, q.tableColumn(Quotes::VOLUME)) == "11.00M"  /* 2.5M shares at 4.4 EUR */);  // the table's columns, not the model's
-  CHECK(q.text(0, q.tableColumn(Quotes::SIZE)) == "24.64G"  /* 5.6G shares at the price now, 4.4 */);
+  CHECK(q.text(0, q.tableColumn(Quotes::SIZE)) == "24.64B"  /* 5.6B shares at the price now, 4.4 */);
   CHECK(std::abs(*q.number(0, q.tableColumn(Quotes::VOLUME)) - 11000000) < 1 && q.ownColumn(q.tableColumn(Quotes::SIZE)) == Quotes::SIZE);
   CHECK(q.tableColumn(Quotes::VOLUME) < q.tableColumn(Quotes::HISTORY));  // before the trace
   f.app->execute("show-period-quarter");  // the three months' bars: the 90 days before the last bar, 1000 shares at 2 each, and the last three

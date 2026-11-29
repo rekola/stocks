@@ -268,7 +268,7 @@ size_t numberSlot(int column) {
 // A volume or a market value as a short number: 1.23M, 45.6k, 789.
 std::string compact(double v) {
   if (v >= 1e12) return fixed(v / 1e12, 2) + "T";
-  if (v >= 1e9) return fixed(v / 1e9, 2) + "G";
+  if (v >= 1e9) return fixed(v / 1e9, 2) + "B";
   if (v >= 1e6) return fixed(v / 1e6, 2) + "M";
   if (v >= 1e3) return fixed(v / 1e3, 1) + "k";
   return fixed(v, 0);
