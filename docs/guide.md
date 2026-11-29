@@ -52,7 +52,7 @@ key. There are two keymaps: the terminal one (Emacs-like) and the desktop one.
 
 ## Markets
 
-The tags of Markets are presets: Commodities, Nasdaq Helsinki, Currencies (including the crypto coins), Indices, Funds, Physical, All and
+The tags of Markets are presets: Commodities, Nasdaq Helsinki, Currencies (including the crypto coins), Indices, Funds, ETFs, Certificates, Physical, All and
 the Watchlist. Each row is one instrument in one unit (a share in euro, gold in dollars), whatever markets and datasets price it (see the
 [data model](../plans/data-model.md)): the price, the change, the low and high and the trace are the median of their values (the mean where
 there are two), so a share listed on two markets and given by three sources is one row, and one wrong source does not move it. Datasets differ in how timely they are (the `timeliness` fact of a dataset, which its source states when the program starts: `realtime`, `delayed`, `daily`; none said is unknown, which is never left out for being slower than another kind nor makes another be;
@@ -61,7 +61,7 @@ fastest kind that has a price makes the row: realtime prices, else delayed, else
 exact second). Realtime sources are read every 20 seconds, all at once, at the same multiples of the clock, so what they say is of one moment. Among realtime prices, one more than a minute behind the newest is left out while the newest is live; among delayed ones an hour. Where none is live
 (a weekend, a night), they all count, the median of the last prices, and only one that stopped days before the others is left out. A share in euro on one market and in kronor on another is two rows: prices are not converted. The price is the one of the fastest kind, but the change, the low and high and the trace of a period are made of the datasets that have that period: a realtime price with no history (gold-api) gives the price, and the longer the period, the fewer datasets reach it, so the ten years are the ones of the slower datasets that do. The table shows no market: **Show info**
 has a Sources section with what each market and dataset says, when, and whether it counts, and the chart over the table says how many make the line and how
-much they disagree at the cursor. The presets of kinds (Commodities, Currencies, Indices, Funds) and All take every market (Commodities not what is only held in hand, which is Physical's); **Nasdaq Helsinki** and **Physical**
+much they disagree at the cursor. The presets of kinds (Commodities, Currencies, Indices, Funds, ETFs, Certificates) and All take every market (Commodities not what is only held in hand, which is Physical's); **Nasdaq Helsinki** and **Physical**
 are the exception, a preset of one market, and show what that market says: its own prices, and only its own.
 On a wide display (140 columns or more) five presets have more columns before the trace: **Turnover**, what the datasets that count traded over the chosen period, in the row's currency (volume times close, added up over the period's bars, as the
 high and the low are; empty for a row not priced in a currency or whose bars do not reach back over the period) (Commodities, Nasdaq Helsinki, All and the Watchlist), and the size of the issue: **Mkt cap**, a company's market value (Nasdaq Helsinki, All and the
