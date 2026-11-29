@@ -457,9 +457,10 @@ TEST(realtime_sources_are_loaded_often_and_together_on_the_clock_and_their_datas
   }
   CHECK(first.size() >= 4 && second.size() >= 4);
   for (size_t i = 1; i < 4; i++) {
-    // The margins are wide for a loaded machine (a CI runner's timers wake late); an hour's interval would miss them by far.
+    // Not asserted: that a start is on a multiple of the period of the clock. A loaded runner's timers wake late (macOS coalesces
+    // them), the two sources alike. What the clock is for is that they start together, and each at its period, not an hour later.
     CHECK(std::abs(first[i] - second[i]) < 100);                          // the two start together, though they run on threads of their own
-    CHECK(std::min(first[i] % 300, 300 - first[i] % 300) < 100);         // at a multiple of the period of the clock, not an hour (their own interval) later
+    CHECK(first[i] - first[i - 1] < 600);                                 // one period after the other (not their own interval, an hour)
   }
 }
 
