@@ -3,6 +3,7 @@
 #include "history/HistoryLoader.h"
 #include "model/Period.h"
 #include "Positions.h"
+#include "PricePopup.h"
 #include "icons/IconLoader.h"
 #include "model/Store.h"
 
@@ -55,6 +56,8 @@ class Browser {
   // How many of the user's changes can be taken back, and made again.
   size_t undoDepth() const { return undo_.size(); }
   size_t redoDepth() const { return redo_.size(); }
+  // The table of datasets that opens over a price the pointer rests on (Markets only).
+  const PricePopup & pricePopup() const { return price_popup_; }
   // How soon the table follows the store again: a source that writes a page a second, or a store of tens of thousands of
   // rows that changes all the time, is shown at most this often (default a quarter of a second).
   void setMinRefreshInterval(double seconds) { min_refresh_ = seconds; }
@@ -97,6 +100,8 @@ class Browser {
   bool arrangeColumns(Quotes &, int preset) const;
   // Tells the history loader which rows are on screen and near it, when that changed.
   void requestHistory();
+  // Opens, moves or closes the popup of the datasets behind a price, by the cell under the pointer's last place.
+  void updatePricePopup();
   // Shows what the store holds now, keeping the sort, the scroll position and the selected row.
   void refresh();
   // The view is changed by what arrives (the store's data, icons, a source's message) only once every min_refresh_, all at
@@ -165,6 +170,8 @@ class Browser {
   cellui::Label hint_;  // over the table's first rows where the Portfolio context has nothing to show
   cellui::Label link_;  // the display's link, at the right end of the info line
   cellui::StatusLine status_;
+  PricePopup price_popup_;
+  std::optional<std::pair<int, int>> pointer_;  // the screen cell the pointer is over the table at, while it is
   uint64_t shown_version_ = 0;  // of the snapshot the table shows
   int shown_preset_ = -1;       // the preset the table shows
   int shown_news_ = -1;         // the news preset the table shows
@@ -200,5 +207,5 @@ class Browser {
   bool pending_ = false;        // the store changed and the table does not show it yet
   bool icons_pending_ = false;  // an icon arrived and the table does not show it yet
   std::optional<std::string> message_pending_;  // what a source said, not yet on the status line
-  cellui::Connection period_tag_, button_, chart_click_, chart_enter_, resized_, display_, tag_, message_, frame_, changed_, said_, loaded_;
+  cellui::Connection period_tag_, button_, chart_click_, chart_enter_, resized_, display_, tag_, message_, frame_, changed_, said_, loaded_, hover_, left_, pressed_, wheeled_, key_;
 };
