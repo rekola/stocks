@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 
 // The ISINs the adapters supply themselves, where their source gives none or the thing has none: each is a name here, and an adapter names
 // the one it needs, so a missing one does not compile, and two that are the same, or one that is not valid, do not compile either (the
@@ -50,12 +51,15 @@ inline constexpr const char * kPrivate[] = {kGoldBar, kGoldCoin, kPlatinumBar, k
 // ---- What a commodity's price is for. The unit goes with the ISIN, and every source quotes in it (a source that quotes otherwise converts), so the
 // label of a row can say it whichever source the row is from.
 
-struct Unit {
+struct Commodity {
   const char * isin;
+  const char * name;  // in English: a source's own name for it may be in another language (Nordnet's "Lyijy")
   const char * unit;
 };
-inline constexpr Unit kUnits[] = {{kGold, "troy oz"},   {kSilver, "troy oz"}, {kPlatinum, "troy oz"}, {kPalladium, "troy oz"}, {kCopper, "tonne"},
-                                  {kZinc, "tonne"},     {kLead, "tonne"},     {kBrent, "barrel"},     {kWti, "barrel"},        {kRhodium, "troy oz"}};
+inline constexpr Commodity kCommodities[] = {
+    {kGold, "Gold", "troy oz"},    {kSilver, "Silver", "troy oz"},        {kPlatinum, "Platinum", "troy oz"}, {kPalladium, "Palladium", "troy oz"},
+    {kCopper, "Copper", "tonne"},  {kZinc, "Zinc", "tonne"},              {kLead, "Lead", "tonne"},           {kBrent, "Brent crude oil", "barrel"},
+    {kWti, "WTI crude oil", "barrel"}, {kRhodium, "Rhodium", "troy oz"}};
 
 // Nordnet numbers its copper XC0009656965, another number for the metal per tonne that is kCopper here: one instrument, so the row is read as that.
 inline constexpr const char * kNordnetCopper = "XC0009656965";
@@ -80,9 +84,22 @@ constexpr const char * canonical(const char * isin) { return same(isin, kNordnet
 
 // What the price of the instrument is for ("troy oz", "tonne", "barrel"), or "" where the program does not say.
 constexpr const char * unitOf(const char * isin) {
-  for (const Unit & u : kUnits)
-    if (same(u.isin, isin)) return u.unit;
+  for (const Commodity & c : kCommodities)
+    if (same(c.isin, isin)) return c.unit;
   return "";
+}
+
+// The English name of the commodity, or "" where the program does not say.
+constexpr const char * englishName(const char * isin) {
+  for (const Commodity & c : kCommodities)
+    if (same(c.isin, isin)) return c.name;
+  return "";
+}
+
+// The label of a row: the English name where there is one, else the source's, and the unit of the price ("Lead, per tonne").
+inline std::string label(const char * isin, const std::string & sourceName) {
+  const std::string name = *englishName(isin) ? englishName(isin) : sourceName;
+  return *unitOf(isin) ? name + ", per " + unitOf(isin) : name;
 }
 
 // Twelve characters, two letters first, the last a digit, and the check digit right (ISO 6166: Luhn over the letters as numbers, A = 10).

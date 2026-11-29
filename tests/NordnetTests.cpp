@@ -820,9 +820,9 @@ TEST(nordnets_copper_is_the_copper_of_the_other_sources_and_a_commodity_label_sa
   CHECK(!s->findInstrumentByIsin("XC0009656965").has_value() && s->findInstrumentByIsin("XC0005705501").has_value());
   const InstrumentId cu = *s->findInstrumentByIsin("XC0005705501");
   const EdgeKey edge{cu, *s->findInstrument("USD"), *s->findMarket("XXXX"), *s->findDataset(kMorningstarDataset)};
-  CHECK(s->listing(edge)->name == "Kupari, per tonne");
+  CHECK(s->listing(edge)->name == "Copper, per tonne");
   const InstrumentId gold = *s->findInstrumentByIsin("XC0009655157");
-  CHECK(s->listing({gold, *s->findInstrument("USD"), *s->findMarket("XXXX"), *s->findDataset(kMorningstarDataset)})->name == "Kulta, per troy oz");
+  CHECK(s->listing({gold, *s->findInstrument("USD"), *s->findMarket("XXXX"), *s->findDataset(kMorningstarDataset)})->name == "Gold, per troy oz");
 }
 
 TEST(the_indicator_lists_make_indices_in_points_currency_pairs_and_commodities_in_dollars) {
@@ -866,7 +866,7 @@ TEST(the_indicator_lists_make_indices_in_points_currency_pairs_and_commodities_i
   CHECK(leadQuote && leadQuote->last == 1808.7);
   CHECK(s->listing(
              {lead, *s->findInstrument("USD"), *s->findMarket("XXXX"), nordnet})
-            ->name == "Lyijy, per tonne");  // the unit of its price is in the label
+            ->name == "Lead, per tonne");  // in English, with the unit of its price
 
   // A pair is an edge between two currency nodes, named for the two.
   CHECK(s->listing({*s->findInstrument("EUR"), *s->findInstrument("USD"),

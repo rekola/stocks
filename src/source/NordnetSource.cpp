@@ -371,7 +371,7 @@ size_t NordnetSource::loadIndicators(const List & list, Store & store, Http & ht
       NordnetIndicator & row = rows[i];
       row.list = list.name;
       InstrumentId base, quote;
-      std::string label = row.name;  // what the listing shows: a commodity's has the unit of its price
+      std::string label = row.name;  // what the listing shows: a commodity's is in English, with the unit of its price
       if (row.type == "CURRENCY") {
         // A pair is an edge between two currencies: the name is "EUR/USD".
         const size_t slash = row.name.find('/');
@@ -387,7 +387,7 @@ size_t NordnetSource::loadIndicators(const List & list, Store & store, Http & ht
           refused.push_back(i);
           continue;
         }
-        if (const std::string unit = known_isin::unitOf(isin.c_str()); !unit.empty() && row.type == "COMMODITY") label += ", per " + unit;
+        if (row.type == "COMMODITY") label = known_isin::label(isin.c_str(), row.name);
         std::vector<Attribute> identifying = {{predicate::isin, isin}};
         const InstrumentKind kind = row.type == "INDEX" ? InstrumentKind::Index
                                     : row.type == "COMMODITY" ? InstrumentKind::Commodity
