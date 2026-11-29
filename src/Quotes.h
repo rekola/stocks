@@ -104,6 +104,8 @@ class Quotes : public cellui::TableModel {
   GroupKey group(int r) const { return groupOf(edge(r)); }
   // What the datasets that count say of the row together, and which count (Group.h).
   const Mix & mix(int r) const;
+  // A price as the Price column shows it for row `r`: a rate in per cent.
+  std::string priceText(int r, double) const;
   // The members of the row that count: the edges whose bars it is made from.
   std::vector<EdgeKey> members(int r) const;
   // The clock that says what is live (Group.h); empty: the machine's. The caches go.
@@ -137,7 +139,6 @@ class Quotes : public cellui::TableModel {
   double bidAsk(int r, bool bid) const;  // the best bid or ask the row's members say; undefined for no number
   double volume(int r) const;     // what the row traded over the period, in its currency; undefined for no number
   double sizeOf(int r) const;     // the base instrument's number of shares at the row's price; undefined for no number
-  std::string priceText(int r, double) const;  // a price as the Price column shows it: a rate in per cent
 
   int own(int c) const { return ownColumn(c); }  // -1 for a column the table does not have: it says nothing
   Size size_ = Size::None;

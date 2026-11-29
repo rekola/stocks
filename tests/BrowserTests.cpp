@@ -107,6 +107,11 @@ struct Fixture {
   void type(const std::string & s) {
     for (char c : s) press(c);
   }
+  // The pointer rests on a cell, no button held.
+  void hover(int row, int col) {
+    app->handle(BackendEvent::makeInput(Input(Key::Motion, row, col, false, false, false, false, Input::Kind::RELEASE)));
+    app->present();
+  }
   void click(int row, int col) {
     for (auto kind : {Input::Kind::PRESS, Input::Kind::RELEASE}) {
       app->handle(BackendEvent::makeInput(Input(Key::Button1, row, col, false, false, false, false, kind)));
@@ -348,6 +353,57 @@ TEST(a_preset_shows_one_row_per_group_with_what_its_datasets_say_together) {
   static_cast<Quotes &>(*t.model()).setFilter([b](DatasetId d) { return d != b; });
   CHECK(t.model()->text(0, Quotes::PRICE) == "1.10" && t.model()->text(0, Quotes::CHANGE) == "+10.00%" && quotes.members(0).size() == 1);
   CHECK(t.model()->trace(0, Quotes::HISTORY).empty());  // no intraday bars: the day has no trace
+}
+
+TEST(the_pointer_on_a_price_opens_a_table_of_the_datasets_it_is_made_from_and_leaving_it_closes_it) {
+  Fixture f(false);
+  InstrumentId eur = f.store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
+  InstrumentId usd = f.store->addInstrument("USD", "US dollar", InstrumentKind::Currency);
+  MarketId currencies = f.store->addMarket("XXXX", "Currencies");
+  DatasetId a = f.store->addDataset("providera"), b = f.store->addDataset("providerb");
+  f.store->appendCandles({eur, usd, currencies, a}, Resolution::Day, {{900, 1, 1, 1, 1.00, 1}, {1000, 1, 1, 1, 1.10, 1}});
+  f.store->appendCandles({eur, usd, currencies, b}, Resolution::Day, {{900, 1, 1, 1, 2.00, 1}, {1000, 1, 1, 1, 1.00, 1}});
+  f.app->execute("show-currencies");
+  const std::string screen = f.text();
+  const auto [heading_row, price_col] = cellOf(screen, "Price");
+  const auto [name_row, name_col] = cellOf(screen, "EUR");
+  CHECK(heading_row >= 2 && name_row == heading_row + 1);
+  CHECK(!f.browser->pricePopup().visible());
+  // On the name: nothing. On the price: the datasets, one line each, with the price each says and why it counts.
+  f.hover(name_row, name_col);
+  CHECK(!f.browser->pricePopup().visible());
+  f.hover(name_row, price_col + 3);
+  const cellui::Tooltip & popup = f.browser->pricePopup();
+  CHECK(popup.visible() && popup.lines().size() == 3);  // the heading and two datasets
+  const std::string shown = f.text();
+  CHECK(shown.find("PROVIDERA") != std::string::npos && shown.find("PROVIDERB") != std::string::npos);
+  CHECK(shown.find("1.10") != std::string::npos && shown.find("used") != std::string::npos && shown.find("Status") != std::string::npos);
+  CHECK(popup.place().row == name_row + 1);  // under the row
+  // Off the price, the popup is gone; a press on the table also closes it.
+  f.hover(name_row, name_col);
+  CHECK(!f.browser->pricePopup().visible());
+  f.hover(name_row, price_col);
+  CHECK(f.browser->pricePopup().visible());
+  f.click(name_row, price_col);
+  CHECK(!f.browser->pricePopup().visible());
+  CHECK(f.text().find("PROVIDERA") == std::string::npos);
+}
+
+TEST(a_dataset_that_is_left_out_of_a_price_says_why_in_the_popup) {
+  Fixture f(false);
+  InstrumentId eur = f.store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
+  InstrumentId usd = f.store->addInstrument("USD", "US dollar", InstrumentKind::Currency);
+  MarketId currencies = f.store->addMarket("XXXX", "Currencies");
+  DatasetId a = f.store->addDataset("providera"), b = f.store->addDataset("providerb");
+  f.store->appendCandles({eur, usd, currencies, a}, Resolution::Day, {{1000, 1, 1, 1, 1.10, 1}});
+  f.store->appendCandles({eur, usd, currencies, b}, Resolution::Day, {{1000, 1, 1, 1, 1.00, 1}});
+  f.app->execute("show-currencies");
+  static_cast<Quotes &>(*f.browser->table().model()).setFilter([b](DatasetId d) { return d != b; });
+  const auto [heading_row, price_col] = cellOf(f.text(), "Price");
+  f.hover(heading_row + 1, price_col);
+  const cellui::Tooltip & popup = f.browser->pricePopup();
+  CHECK(popup.visible() && popup.lines().size() == 3);
+  CHECK(popup.lines()[1].find("used") != std::string::npos && popup.lines()[2].find("off") != std::string::npos);
 }
 
 TEST(the_commodities_preset_has_the_metals_of_the_london_bullion_market_beside_those_of_no_market) {

@@ -3,6 +3,7 @@
 #include "AttributeView.h"
 #include "TransactionsView.h"
 #include "News.h"
+#include "PricePopup.h"
 #include "Quotes.h"
 #include "model/Dates.h"
 #include "source/Source.h"
@@ -134,7 +135,7 @@ constexpr int kLinkCols = 52;
 
 Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_ptr<IconLoader> icons,
                  std::shared_ptr<HistoryLoader> history)
-    : app_(app), store_(std::move(store)), icons_(std::move(icons)), history_(std::move(history)), tags_(app.root()), periods_(app.root()), table_(app.root(), app.charts()), info_(app.root()), hint_(app.root()), link_(app.root()), status_(app.root()) {
+    : app_(app), store_(std::move(store)), icons_(std::move(icons)), history_(std::move(history)), tags_(app.root()), periods_(app.root()), table_(app.root(), app.charts()), info_(app.root()), hint_(app.root()), link_(app.root()), status_(app.root()), price_popup_(app.root()) {
   tags_.attach(app.widgets());
   periods_.attach(app.widgets());
   table_.attach(app.widgets());
@@ -207,6 +208,21 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     app_.requestFrame();
     return Handled::no;
   });
+  // The pointer resting on a price opens the table of the datasets it is made from; a press, the wheel or a key closes it, and the frame brings it
+  // up to date (the prices, the sort or the scroll position may have changed under it).
+  hovered_ = table_.cell_hovered.connect([this](int row, int column) {
+    hover_row_ = row;
+    hover_column_ = column;
+    updatePricePopup(row, column);
+  });
+  auto close = [this](auto &&...) {
+    hover_row_ = hover_column_ = -1;
+    price_popup_.hide();
+    return Handled::no;
+  };
+  pressed_ = table_.on<MouseDown>(close, Phase::capture);
+  wheeled_ = table_.on<Wheel>(close, Phase::capture);
+  key_ = table_.on<KeyDown>(close, Phase::capture);
   message_ = app.message.connect([this](const std::string & text) { status_.setMessage(text); });
   tags_.select(0);
   app.input().setFocus(&table_);
@@ -215,6 +231,7 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     requestIcons();
     requestHistory();
     const bool waiting = flushUpdates();
+    if (price_popup_.visible()) updatePricePopup(hover_row_, hover_column_);
     if (table_.tick(seconds) || waiting) app_.requestFrame();
   });
 }
@@ -387,6 +404,21 @@ void Browser::requestHistory() {
   history_minute_ = minute;
   std::swap(history_edges_, history_scratch_);
   history_->want(history_edges_, period_);
+}
+
+// The popup is open while the pointer rests on a price of the Markets table whose row has datasets behind it: under that row, at the Price column.
+void Browser::updatePricePopup(int row, int column) {
+  const auto quotes = context_ == Context::Markets ? std::dynamic_pointer_cast<Quotes>(table_.model()) : nullptr;
+  if (!quotes || row < 0 || column < 0 || column != quotes->tableColumn(Quotes::PRICE)) return price_popup_.hide();
+  if (row >= quotes->rowCount()) return price_popup_.hide();
+  const Mix & mix = quotes->mix(row);
+  if (mix.members.empty()) return price_popup_.hide();
+  int position = 0;
+  while (position < quotes->rowCount() && table_.rowAt(position) != row) position++;
+  const int line = (position - table_.firstVisiblePosition()) * table_.rowHeight();
+  const auto snapshot = store_->snapshot();
+  const auto lines = priceLines(*snapshot, mix, [&](double v) { return quotes->priceText(row, v); }, clock_ ? clock_() : systemNow());
+  price_popup_.show(table_.getPosition().first + 1 + line, table_.columnSpan(column).first, priceTable(lines), 1);
 }
 
 void Browser::refresh() {
