@@ -1,14 +1,15 @@
 // The stock browser: cellui's Table, TagBar and trace chart over a store of
 // candles that data sources fill on a thread of their own.
-//   stocks                 on the display cellui picks, with Nordnet's and Yahoo's data, loaded
-//   in parallel and combined, and the small loaders (spfb, ecb, every funds:SCHEMA of data/funds, every metals:SCHEMA of data/metals); --source replaces that set stocks --ui terminal   in the terminal;
-//   --ui window  in a window stocks --source NAME   the data source (several,
-//   comma-separated, run at once): auto (the default: nordnet and yahoo, at once),
+//   stocks                 on the display cellui picks, with every loader (nordnet, yahoo, spfb, ecb,
+//   goldprice, gold-api, physical, sifter, every funds:SCHEMA of data/funds, every metals:SCHEMA of data/metals), at once, each on
+//   a thread of its own, combined in the store; --source replaces that set stocks --ui terminal   in the terminal;
+//   --ui window  in a window stocks --source NAME   the loaders to run (several,
+//   comma-separated, run at once, and only those):
 //                          nordnet, yahoo, spfb (the Bank of Finland: the Euribor rates), ecb (the €STR), goldprice (goldprice.dev: spot prices and
 //                          daily bars of gold, silver and copper, in euros and dollars), gold-api (gold-api.com: spot
 //                          prices of gold and other metals, in euros and dollars), physical (physical metals held in hand: a gold
 //                          bar by the gram, a gold coin by the ounce, a platinum bar, estimated from the spot prices another
-//                          source gives; it runs beside the default), sifter (the Sifter Fund's share classes), funds:SCHEMA (a fund company: a
+//                          source gives; it needs the spot prices of another loader), sifter (the Sifter Fund's share classes), funds:SCHEMA (a fund company: a
 //                          schema in data/funds, or a schema file), metals:SCHEMA (the daily prices of metals from a provider: a schema in
 //                          data/metals, or a schema file) or synthetic
 //   stocks --source market-server   the market-data server (server/market) is the whole supply of data: every instrument and bar it has,
@@ -65,8 +66,7 @@
 
 namespace {
 
-// The adapters there are, by the name the user picks them with. "auto" is not one: it is Nordnet and Yahoo, both, loaded in
-// parallel (see expandAuto()).
+// The loaders there are, by the name the user picks them with.
 // `funds:NAME` is the fund adapter with the schema NAME (data/funds/NAME.json) or the schema file NAME; `error` says what is wrong with a schema.
 std::unique_ptr<Source> makeSource(const std::string & name, const ListSpec & lists, const std::string & market_server_url, std::string & error) {
   if (name.rfind("funds:", 0) == 0) {
@@ -103,27 +103,15 @@ std::unique_ptr<Source> makeSource(const std::string & name, const ListSpec & li
   return nullptr;
 }
 
-// "auto" stands for the market data of both providers, each on a thread of its own: the store combines what they give where
-// the same instrument is in both.
-std::string expandAuto(std::string names) {
-  for (size_t at = 0; (at = names.find("auto", at)) != std::string::npos;) {
-    const bool starts = at == 0 || names[at - 1] == ',', ends = at + 4 == names.size() || names[at + 4] == ',';
-    if (starts && ends) names.replace(at, 4, "nordnet,yahoo"), at += 13;
-    else at += 4;
-  }
-  return names;
-}
-
-// What runs when no --source is given: the market data ("auto") and the small loaders that have no options of their own (the rates, the
-// €STR, the spot prices of goldprice.dev and gold-api.com, the estimate of the physical metals and every fund company schema of data/funds), so they are there without being asked for.
+// What runs when no --source is given: every loader that is not a test source (synthetic) or the whole supply on its own (market-server).
 std::string defaultSources() {
-  std::string names = "auto,spfb,ecb,goldprice,gold-api,physical,sifter";  // physical estimates the metals held in hand from the spot prices the others give
+  std::string names = "nordnet,yahoo,spfb,ecb,goldprice,gold-api,physical,sifter";  // physical estimates the metals held in hand from the spot prices the others give
   for (const std::string & name : schemaNames("funds")) names += ",funds:" + name;
   for (const std::string & name : schemaNames("metals")) names += ",metals:" + name;
   return names;
 }
 
-constexpr const char * kSourceNames = "auto, nordnet, yahoo, spfb, ecb, goldprice, gold-api, physical, sifter, market-server, funds:SCHEMA, metals:SCHEMA, synthetic";
+constexpr const char * kSourceNames = "nordnet, yahoo, spfb, ecb, goldprice, gold-api, physical, sifter, market-server, funds:SCHEMA, metals:SCHEMA, synthetic";
 
 }  // namespace
 
@@ -185,7 +173,6 @@ int main(int argc, char ** argv) {
   // One source, for now: the instrument lists are the yahoo source's own (and the synthetic one follows them); each reads
   // them when it loads.
   if (source_name.empty()) source_name = defaultSources();
-  source_name = expandAuto(source_name);
   if (market_server_url.empty())
     if (const char * env = std::getenv("STOCKS_MARKET_SERVER"); env && *env) market_server_url = env;
   if (market_server_url.empty()) market_server_url = MarketServerSource::kDefaultUrl;
