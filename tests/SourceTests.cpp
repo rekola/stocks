@@ -5,7 +5,6 @@
 #include "Synthetic.h"
 #include "model/Dates.h"
 #include "model/Isin.h"
-#include "source/AutoSource.h"
 #include "source/EcbSource.h"
 #include "source/SifterSource.h"
 #include "source/GoldApiSource.h"
@@ -549,186 +548,15 @@ TEST(yahoos_day_and_52_week_range_are_stored_and_shown_before_history_and_bars_t
   CHECK(isDefined(year.high) && f->ranges(fk).high[static_cast<size_t>(Period::Year)] == year.high && f->ranges(fk).low[static_cast<size_t>(Period::Year)] == year.low);
 }
 
-#include "source/AutoSource.h"
-#include "source/NordnetSource.h"
-
-namespace {
-
-// A source that says what it did: it tells of `changes` changes, and puts a bar of its dataset (its name) in the store if
-// there is any.
-class Scripted : public Source {
- public:
-  Scripted(std::string n, int changes, std::chrono::milliseconds every = {}) : name_(std::move(n)), changes_(changes), every_(every) {}
-  std::string name() const override { return name_; }
-  std::string description() const override { return ""; }
-  std::vector<std::string> datasetCodes() const override { return {name_}; }
-  void load(Store & store, Http &, SourceListener & listener) override {
-    loads++;
-    if (changes_ > 0 && writeBar) store.batch([&](Batch & b) {
-      const InstrumentId base = b.addInstrument("", "Nokia", InstrumentKind::Company, "FI0009000681");
-      const InstrumentId eur = currencyNode(b, "EUR");
-      b.appendCandles({base, eur, b.addMarket("XHEL"), b.addDataset(name_)}, Resolution::Day, {{1, 1, 1, 1, 1, 1}});
-    });
-    for (int i = 0; i < changes_; i++) listener.changed();
-  }
-  std::chrono::milliseconds refreshInterval() const override { return every_; }
-  std::shared_ptr<HistoryProvider> historyProvider() override { return history; }
-  std::shared_ptr<HistoryProvider> history;  // what loads its edges' history, if it has one
-  int loads = 0;
-  bool writeBar = true;  // false: it only writes instruments, and still calls changed()
-
- private:
-  std::string name_;
-  int changes_;
-  std::chrono::milliseconds every_;
-};
-
-}  // namespace
-
-namespace {
-struct NamedHistory : HistoryProvider {
-  std::string code;
-  explicit NamedHistory(std::string c) : code(std::move(c)) {}
-  std::string dataset() const override { return code; }
-  Outcome load(Store &, Http &, const EdgeKey &, int, const Wait &) override { return Outcome::Ok; }
-};
-}  // namespace
-
-TEST(autos_history_provider_is_asked_for_before_the_choice_and_follows_it) {
-  auto store = makeMemoryStore();
-  FakeHttp http;
-  auto primary = std::make_unique<Scripted>("nordnet", 0), fallback = std::make_unique<Scripted>("yahoo", 1);
-  primary->history = std::make_shared<NamedHistory>(kNordnetDataset);
-  AutoSource source(std::move(primary), std::move(fallback));
-  auto history = source.historyProvider();  // as the program does, before the primary has loaded
-  CHECK(history && history->dataset() == kNordnetDataset);
-  Listener listener;
-  source.load(*store, http, listener);  // the primary gave nothing: the fallback, which has no history of its own, is the source
-  CHECK(history->dataset().empty() && !history->need(*store->snapshot(), EdgeKey{}, Period::Quarter));
-}
-
-TEST(autos_history_goes_to_the_fallbacks_provider_where_it_has_one_and_there_is_none_where_neither_has) {
-  auto store = makeMemoryStore();
-  FakeHttp http;
-  auto primary = std::make_unique<Scripted>("nordnet", 0), fallback = std::make_unique<Scripted>("yahoo", 1);
-  primary->history = std::make_shared<NamedHistory>(kNordnetDataset);
-  fallback->history = std::make_shared<NamedHistory>(kYahooDataset);
-  AutoSource source(std::move(primary), std::move(fallback));
-  auto history = source.historyProvider();
-  Listener listener;
-  source.load(*store, http, listener);
-  CHECK(history->dataset() == kYahooDataset);
-  AutoSource neither(std::make_unique<Scripted>("a", 1), std::make_unique<Scripted>("b", 1));
-  CHECK(!neither.historyProvider());
-  // The real pair: Nordnet's provider until Nordnet fails, and Yahoo loads its history with its list.
-  AutoSource real(std::make_unique<NordnetSource>(), std::make_unique<YahooSource>(InstrumentList{}));
-  CHECK(real.historyProvider() && real.historyProvider()->dataset() == kNordnetDataset);
-}
-
-TEST(auto_stays_with_the_primary_when_it_gives_something) {
-  auto store = makeMemoryStore();
-  FakeHttp http;
-  auto primary = std::make_unique<Scripted>("nordnet", 2, std::chrono::minutes(5));
-  auto fallback = std::make_unique<Scripted>("yahoo", 1);
-  Scripted * p = primary.get(), * f = fallback.get();
-  AutoSource source(std::move(primary), std::move(fallback));
-  Listener listener;
-  source.load(*store, http, listener);
-  source.load(*store, http, listener);
-  CHECK(p->loads == 2 && f->loads == 0);
-  CHECK(listener.changes == 4 && listener.messages.empty());
-  CHECK(source.refreshInterval() == std::chrono::minutes(5));  // the primary's
-}
-
-TEST(auto_jumps_to_the_fallback_when_the_primary_gives_nothing_and_stays_there) {
-  auto store = makeMemoryStore();
-  FakeHttp http;
-  auto primary = std::make_unique<Scripted>("nordnet", 0, std::chrono::minutes(5));
-  auto fallback = std::make_unique<Scripted>("yahoo", 3);
-  Scripted * p = primary.get(), * f = fallback.get();
-  AutoSource source(std::move(primary), std::move(fallback));
-  Listener listener;
-  source.load(*store, http, listener);
-  CHECK(p->loads == 1 && f->loads == 1);
-  CHECK(listener.changes == 3);
-  CHECK(listener.messages.size() == 1 && listener.messages[0] == "nordnet gave nothing: using yahoo");
-  source.load(*store, http, listener);  // the next load goes to the fallback alone
-  CHECK(p->loads == 1 && f->loads == 2);
-  CHECK(source.refreshInterval() == std::chrono::milliseconds(0));  // the fallback's: once
-}
-
-TEST(auto_with_nordnet_that_cannot_be_reached_loads_yahoo) {
-  auto store = makeMemoryStore();
-  FakeHttp http;
-  http.answer = [](const std::string & url) {
-    if (url.find("nordnet") != std::string::npos || url.find("nntech") != std::string::npos) return failed(0);  // no answer
-    return failed(404);
-  };
-  Listener listener;
-  AutoSource source(std::make_unique<NordnetSource>(NordnetSource::defaultLists(), std::chrono::milliseconds(0)),
-                    std::make_unique<YahooSource>(testList(), "1y", std::chrono::milliseconds(0)));
-  source.load(*store, http, listener);
-  bool jumped = false, asked = false;
-  for (const std::string & m : listener.messages) jumped = jumped || m == "nordnet gave nothing: using yahoo";
-  for (const std::string & u : http.urls) asked = asked || u.find("finance.yahoo.com") != std::string::npos;
-  CHECK(jumped && asked);
-}
-
-TEST(auto_falls_back_when_the_primary_only_wrote_instruments_and_stays_when_it_wrote_a_bar) {
-  for (const bool bar : {false, true}) {
-    auto store = makeMemoryStore();
-    FakeHttp http;
-    auto primary = std::make_unique<Scripted>("nordnet", 2);
-    primary->writeBar = bar;
-    auto fallback = std::make_unique<Scripted>("yahoo", 1);
-    Scripted * f = fallback.get();
-    AutoSource source(std::move(primary), std::move(fallback));
-    Listener listener;
-    store->addInstrument("", "Nokia", InstrumentKind::Company, "FI0009000681");
-    source.load(*store, http, listener);
-    CHECK((f->loads == 1) == !bar);
-  }
-}
-
-TEST(a_source_loading_beside_the_primary_does_not_make_it_have_given_something) {
-  auto store = makeMemoryStore();
-  FakeHttp http;
-  auto primary = std::make_unique<Scripted>("nordnet", 1);
-  primary->writeBar = false;
-  auto other = std::make_unique<Scripted>("funds", 1);  // another dataset, already in the store
-  Listener listener;
-  other->load(*store, http, listener);
-  auto fallback = std::make_unique<Scripted>("yahoo", 1);
-  Scripted * f = fallback.get();
-  AutoSource source(std::move(primary), std::move(fallback));
-  source.load(*store, http, listener);
-  CHECK(f->loads == 1);
-}
-
-TEST(a_stopped_primary_has_not_failed) {
-  auto store = makeMemoryStore();
-  FakeHttp http;
-  auto primary = std::make_unique<Scripted>("nordnet", 0);
-  auto fallback = std::make_unique<Scripted>("yahoo", 1);
-  Scripted * f = fallback.get();
-  AutoSource source(std::move(primary), std::move(fallback));
-  struct Stopped : Listener {
-    bool cancelled() const override { return true; }
-  } listener;
-  source.load(*store, http, listener);
-  CHECK(f->loads == 0 && listener.messages.empty());  // cancelled: nothing is decided
-}
-
 TEST(two_sources_do_not_write_the_same_dataset) {
   std::vector<std::unique_ptr<Source>> sources;
   sources.push_back(std::make_unique<NordnetSource>());
   sources.push_back(std::make_unique<YahooSource>(InstrumentList{}));
   sources.push_back(std::make_unique<SyntheticSource>(InstrumentList{}));
   CHECK(datasetCodeClash(sources).empty());
-  // Nordnet twice, or auto (which is Nordnet and Yahoo) beside either, would put one's data under the other's.
-  sources.push_back(std::make_unique<AutoSource>(std::make_unique<NordnetSource>(), std::make_unique<YahooSource>(InstrumentList{})));
-  const std::string clash = datasetCodeClash(sources);
-  CHECK(clash.find("nordnet") != std::string::npos && clash.find("auto") != std::string::npos);
+  // Nordnet twice would put one's data under the other's.
+  sources.push_back(std::make_unique<NordnetSource>());
+  CHECK(datasetCodeClash(sources).find("nordnet") != std::string::npos);
   std::vector<std::unique_ptr<Source>> twice;
   twice.push_back(std::make_unique<NordnetSource>());
   twice.push_back(std::make_unique<NordnetSource>());
