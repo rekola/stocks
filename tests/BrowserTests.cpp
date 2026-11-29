@@ -1463,6 +1463,21 @@ TEST(a_display_that_becomes_narrow_hides_the_high_and_low_and_the_sort_follows_i
   CHECK(f.text().find("3m low") != std::string::npos);
 }
 
+TEST(a_wide_display_shows_the_best_bid_and_ask_beside_the_price_and_a_narrower_one_does_not) {
+  Fixture f(false, 150);
+  const EdgeKey nokia = addNokia(*f.store);
+  f.store->appendCandles(nokia, Resolution::Day, {{dayNumber(2026, 1, 6), 4, 4.5, 3.9, 4.4, 1000}});
+  f.store->setQuote(nokia, {4.4, 4.38, 4.42, 1767657600});
+  f.app->execute("show-nasdaq-helsinki");
+  CHECK(f.text().find("Bid") != std::string::npos && f.text().find("Ask") != std::string::npos);
+  auto & q = static_cast<Quotes &>(*f.browser->table().model());
+  CHECK(q.rowCount() == 1);
+  CHECK(q.text(0, q.tableColumn(Quotes::BID)) == "4.38" && q.text(0, q.tableColumn(Quotes::ASK)) == "4.42");
+  CHECK(*q.number(0, q.tableColumn(Quotes::BID)) == 4.38 && q.tableColumn(Quotes::BID) == q.tableColumn(Quotes::PRICE) + 1);
+  resizeTo(f, 110);
+  CHECK(f.text().find("Bid") == std::string::npos && f.text().find("Ask") == std::string::npos);
+}
+
 TEST(a_stock_preset_shows_the_latest_days_volume_and_the_market_value_on_a_wide_display_and_a_preset_of_other_things_does_not) {
   Fixture f(false, 150);
   const EdgeKey nokia = addNokia(*f.store);

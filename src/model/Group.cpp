@@ -160,6 +160,15 @@ double groupRange(const Snapshot & snapshot, const Mix & mix, Period period, boo
   return combine(values);
 }
 
+double groupBidAsk(const Snapshot & snapshot, const Mix & mix, bool bid) {
+  std::vector<double> values;
+  for (const Member & m : mix.members) {
+    if (m.state != MemberState::Used) continue;
+    if (const std::optional<Quote> q = snapshot.quote(m.edge)) values.push_back(bid ? q->bid : q->ask);
+  }
+  return combine(values);
+}
+
 double groupTraded(const Snapshot & snapshot, const Mix & mix, Period period) {
   std::vector<double> values;
   for (const Member & m : mix.members)
