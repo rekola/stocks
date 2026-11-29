@@ -235,13 +235,18 @@ void Browser::setColumns() {
     //   narrow (80)   no Low and High columns (the table has 8): icon 2, Base 7, Quote 5, Price 9, Change 10, trace 10, menu 1 and 7 gaps
     //                 leave the Name 28 cells at 80 columns (the scrollbar has the last one);
     //   medium (110)  all 10: Base 8, Quote 6, Price 9, Change 11, Low 9, High 9, trace 12, menu 1 and 9 gaps leave the Name 33 at 110;
-    //   wide (140)    trace 16: the Name has 55 at 140.
+    //   wide (140)    trace 16, and Bid and Ask 9 each: the Name has about 35 at 140.
     std::vector<cellui::TableColumn> columns = {{.title = "", .width = 2, .sortable = false, .icon = true, .icon_fallback = true},
                                                 {.title = "Base", .width = fit_ == Fit::Narrow ? 7 : 8},
                                                 {.title = "Quote", .width = fit_ == Fit::Narrow ? 5 : 6},
                                                 {.title = "Name", .width = 0},
-                                                {.title = "Price", .width = 9, .align = Align::RIGHT},
-                                                {.title = changeTitle(period_), .width = fit_ == Fit::Narrow ? 10 : 11, .align = Align::RIGHT}};
+                                                {.title = "Price", .width = 9, .align = Align::RIGHT}};
+    // The best bid and ask the sources say, beside the price, where the display has room (arrangeColumns).
+    if (quotes && quotes->has(Quotes::BID)) {
+      columns.push_back({.title = "Bid", .width = 9, .align = Align::RIGHT});
+      columns.push_back({.title = "Ask", .width = 9, .align = Align::RIGHT});
+    }
+    columns.push_back({.title = changeTitle(period_), .width = fit_ == Fit::Narrow ? 10 : 11, .align = Align::RIGHT});
     if (fit_ != Fit::Narrow) {
       columns.push_back({.title = lowTitle(period_), .width = 9, .align = Align::RIGHT});
       columns.push_back({.title = highTitle(period_), .width = 9, .align = Align::RIGHT});
@@ -284,7 +289,7 @@ void Browser::showPeriod(Period period) {
 
 bool Browser::arrangeColumns(Quotes & quotes, int preset) const {
   const bool wide = fit_ == Fit::Wide;
-  return quotes.setLayout(fit_ == Fit::Narrow, wide && kPresets[preset].volume, wide ? kPresets[preset].size : Quotes::Size::None);
+  return quotes.setLayout(fit_ == Fit::Narrow, wide && kPresets[preset].volume, wide ? kPresets[preset].size : Quotes::Size::None, wide);
 }
 
 void Browser::showPreset(int i) {

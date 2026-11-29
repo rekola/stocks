@@ -253,7 +253,7 @@ void Quotes::setPeriod(Period period) {
 namespace {
 bool isNumeric(int column) {
   return column == Quotes::PRICE || column == Quotes::CHANGE || column == Quotes::HIGH || column == Quotes::LOW || column == Quotes::VOLUME ||
-         column == Quotes::SIZE;
+         column == Quotes::SIZE || column == Quotes::BID || column == Quotes::ASK;
 }
 size_t numberSlot(int column) {
   switch (column) {
@@ -262,6 +262,8 @@ size_t numberSlot(int column) {
     case Quotes::HIGH: return 2;
     case Quotes::LOW: return 3;
     case Quotes::VOLUME: return 4;
+    case Quotes::BID: return 6;
+    case Quotes::ASK: return 7;
     default: return 5;
   }
 }
@@ -276,8 +278,13 @@ std::string compact(double v) {
 }
 }  // namespace
 
-bool Quotes::setLayout(bool narrow, bool volume, Size size) {
-  std::vector<int> columns = {ICON, BASE, QUOTE, NAME, PRICE, CHANGE};
+bool Quotes::setLayout(bool narrow, bool volume, Size size, bool sides) {
+  std::vector<int> columns = {ICON, BASE, QUOTE, NAME, PRICE};
+  if (sides) {
+    columns.push_back(BID);
+    columns.push_back(ASK);
+  }
+  columns.push_back(CHANGE);
   if (!narrow) {
     columns.push_back(LOW);
     columns.push_back(HIGH);
@@ -291,6 +298,9 @@ bool Quotes::setLayout(bool narrow, bool volume, Size size) {
   size_ = size;
   return !same;
 }
+
+// The best bid and ask are the members' own (Summary.h `Quote`), the ones that count for the price, combined like it.
+double Quotes::bidAsk(int r, bool bid) const { return groupBidAsk(*snapshot_, mix(r), bid); }
 
 // What was traded over the period in the row's currency (Summary.h `Ranges::traded`), kept like the high and the low.
 double Quotes::volume(int r) const { return groupTraded(*snapshot_, mix(r), period_); }
@@ -322,8 +332,10 @@ std::string Quotes::text(int r, int c) const {
       return isDefined(v) ? priceText(r, v) : "";  // no price yet: nothing, not a zero
     }
     case HIGH:
-    case LOW: {
-      const double v = c == HIGH ? high(r) : low(r);
+    case LOW:
+    case BID:
+    case ASK: {
+      const double v = c == HIGH ? high(r) : c == LOW ? low(r) : bidAsk(r, c == BID);
       return isDefined(v) ? priceText(r, v) : "";  // not known: nothing, not a zero
     }
     case VOLUME:
@@ -366,8 +378,15 @@ std::optional<cellui::Color> Quotes::color(int r, int c) const {
 
 std::optional<double> Quotes::number(int r, int c) const {
   c = own(c);
-  if (c == PRICE || c == CHANGE || c == HIGH || c == LOW || c == VOLUME || c == SIZE) {
-    const double v = c == PRICE ? price(r) : c == CHANGE ? change(r) : c == HIGH ? high(r) : c == LOW ? low(r) : c == VOLUME ? volume(r) : sizeOf(r);
+  if (isNumeric(c)) {
+    const double v = c == PRICE    ? price(r)
+                     : c == CHANGE ? change(r)
+                     : c == HIGH   ? high(r)
+                     : c == LOW    ? low(r)
+                     : c == VOLUME ? volume(r)
+                     : c == BID    ? bidAsk(r, true)
+                     : c == ASK    ? bidAsk(r, false)
+                                   : sizeOf(r);
     return isDefined(v) ? std::optional<double>(v) : std::nullopt;
   }
   return std::nullopt;
@@ -385,6 +404,8 @@ void Quotes::build(int column) const {
                                   : column == HIGH   ? high(r)
                                   : column == LOW    ? low(r)
                                   : column == VOLUME ? volume(r)
+                                  : column == BID    ? bidAsk(r, true)
+                                  : column == ASK    ? bidAsk(r, false)
                                                      : sizeOf(r);
     }
   } else if (column < HISTORY) {

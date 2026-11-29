@@ -45,8 +45,9 @@ std::string lowTitle(Period);
 // Only a sort reads a whole column, once, and keeps it until the rows change.
 class Quotes : public cellui::TableModel {
  public:
-  // The model's own columns. VOLUME and SIZE come after the trace here but before it in the table, where a preset has them (see `setLayout`).
-  enum Column { ICON, BASE, QUOTE, NAME, PRICE, CHANGE, LOW, HIGH, HISTORY, VOLUME, SIZE };
+  // The model's own columns. VOLUME, SIZE, BID and ASK come after the trace here; in the table VOLUME and SIZE are before it, where a preset has them, and BID and ASK
+  // follow the price, where there is room (see `setLayout`).
+  enum Column { ICON, BASE, QUOTE, NAME, PRICE, CHANGE, LOW, HIGH, HISTORY, VOLUME, SIZE, BID, ASK };
   // What the SIZE column is called: both are the number of shares (or of units of a fund) at the row's price, a company's market value or a fund's net assets.
   enum class Size { None, MarketCap, NetAssets };
 
@@ -57,9 +58,9 @@ class Quotes : public cellui::TableModel {
   void setPeriod(Period);
   Period period() const { return period_; }
   // Which columns the table has. A narrow display hides the high and the low columns; `volume` and `size` add the period's turnover and the size of the issue
-  // (the market value of a company, the net assets of a fund), where the preset and the room are for them. The table's column `c` is the model's column `ownColumn(c)`: every call of the table takes
+  // (the market value of a company, the net assets of a fund), where the preset and the room are for them; `sides` adds the best bid and ask beside the price, where there is room. The table's column `c` is the model's column `ownColumn(c)`: every call of the table takes
   // the columns it has, and the constants above are this model's own. Returns whether the table's columns changed.
-  bool setLayout(bool narrow, bool volume, Size size);
+  bool setLayout(bool narrow, bool volume, Size size, bool sides = false);
   Size size() const { return size_; }
   // The model's column for the table's, or -1 for one the table does not have (the menu button's).
   int ownColumn(int tableColumn) const { return tableColumn >= 0 && tableColumn < static_cast<int>(columns_.size()) ? columns_[static_cast<size_t>(tableColumn)] : -1; }
@@ -133,6 +134,7 @@ class Quotes : public cellui::TableModel {
   double change(int r) const;  // over the period, in percent (basis points for a rate); undefined for no number
   double high(int r) const;    // the highest and the lowest price of the period, in the row's price unit; undefined for no number
   double low(int r) const;
+  double bidAsk(int r, bool bid) const;  // the best bid or ask the row's members say; undefined for no number
   double volume(int r) const;     // what the row traded over the period, in its currency; undefined for no number
   double sizeOf(int r) const;     // the base instrument's number of shares at the row's price; undefined for no number
   std::string priceText(int r, double) const;  // a price as the Price column shows it: a rate in per cent
@@ -152,8 +154,8 @@ class Quotes : public cellui::TableModel {
   mutable std::unordered_map<int, Mix> mixes_;           // the rows drawn or sorted lately
   const PeriodView & traceOf(int r) const;  // the row's period view with its trace, kept while it is drawn
   mutable std::unordered_map<int, PeriodView> traces_;  // the rows drawn lately, for the span trace() gives
-  mutable std::vector<double> numbers_[6];                      // the sort keys of price, change, high, low, volume and market value
+  mutable std::vector<double> numbers_[8];                      // the sort keys of price, change, high, low, volume, market value, bid and ask
   mutable std::vector<std::string> texts_[HISTORY];             // and of the text columns, in lower case
-  mutable bool built_[SIZE + 1] = {};
+  mutable bool built_[ASK + 1] = {};
   void build(int column) const;
 };
