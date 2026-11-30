@@ -6,6 +6,8 @@
 #include "source/Source.h"
 #include "source/InstrumentLists.h"
 
+inline constexpr const char * kSyntheticDataset = "SYNTHETIC";
+
 // Fills the store with made-up daily candles for the instruments of `list`, all from the dataset "synthetic",
 // the same every run. An entry whose instrument or quote cannot be named is left out, and counted in what it returns.
 LeftOut fillSyntheticData(Store & store, const InstrumentList & list);
