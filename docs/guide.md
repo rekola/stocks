@@ -171,7 +171,6 @@ name, or several separated by commas.
 | `sifter` | NAV history of the Sifter Fund's PA, PB and PI share classes, no key |
 | `funds:NAME` | a fund company described by `data/funds/NAME.json` (shown under All) |
 | `metals:NAME` | the daily prices of metals from a provider described by `data/metals/NAME.json` (the schemas that come with the program are `kar` and `tavex`) |
-| `synthetic` | made-up prices for the instruments in the lists, no network |
 | `market-server` | the [market-data server](market-server.md#in-the-app): every instrument and bar it has, and nothing from the providers. It runs alone |
 
 ### Instrument lists
@@ -193,7 +192,7 @@ Each row has seven fields:
    A row with no code is on no market (`XXXX`: an index, a currency pair).
 
 The fallback asks for one instrument at a time, so loading all of them takes about a quarter of an hour and some
-40 MB. `--market MIC` (repeatable) loads one market only; `--source synthetic` loads none. `--lists DIR` reads
+40 MB. `--market MIC` (repeatable) loads one market only. `--lists DIR` reads
 another directory.
 
 The scripts under `tools/lists` rebuild the files: the Finnish list and the currency pairs from their candidate

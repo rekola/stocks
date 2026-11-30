@@ -34,7 +34,6 @@ To build it too, add `-DSTOCKS_BUILD_SERVER=ON` (not on Windows).
 
     build/stocks                      # default UI and data sources
     build/stocks --ui terminal        # or --ui window
-    build/stocks --source synthetic   # made-up prices, no network
     build/stocks --market XHEL        # load only one market (repeatable)
 
 Common keys:
