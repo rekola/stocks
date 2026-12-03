@@ -88,7 +88,7 @@ void finish(Resolution r, const Seq<Candle> & bars, const std::optional<Quote> &
   if (v.last != bars.back().close) {
     v.closes.push_back(static_cast<float>(v.last));
     v.times.push_back(quote && quote->time != 0 ? quote->time : v.times.back());  // at the quote's time, else with the last bar
-    if (!v.volumes.empty()) v.volumes.push_back(v.volumes.back());
+    if (!v.volumes.empty()) v.volumes.push_back(kUndefined);  // nothing has traded at the quote: the last bar's volume is that bar's alone
     if (!v.light.empty()) v.light.push_back(v.light.back());  // the latest price is the last bar's, as it goes on
   }
 }

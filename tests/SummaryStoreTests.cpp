@@ -291,6 +291,19 @@ TEST(a_sundays_day_queue_is_fridays_session_and_the_trace_ends_with_the_last_pri
   CHECK(later.last == 12.5 && later.closes.size() == 4 && later.closes.back() == 12.5f);
 }
 
+TEST(the_quotes_point_at_the_end_of_the_trace_has_no_volume_and_the_bar_before_it_keeps_its_own) {
+  auto store = makeMemoryStore();
+  Things t(*store);
+  const EdgeKey k = t.edge(t.nokia);
+  store->appendCandles(k, Resolution::Day, {bar(kLast - 1, 10, 500), bar(kLast, 12, 700)});
+  store->setQuote(k, {12.5, kUndefined, kUndefined, midnight(kLast) + 16 * 3600});
+  const PeriodView v = periodView(*store->snapshot(), k, Period::Month, true);
+  CHECK(v.closes.size() == 3 && v.closes.back() == 12.5f);
+  CHECK(v.volumes.size() == v.closes.size() && v.light.size() == v.closes.size());
+  CHECK(!isDefined(v.volumes.back()) && v.volumes[1] == 700);  // the quote has not traded again
+  CHECK(v.light.back() == v.light[1]);  // the brightness goes on with the last bar
+}
+
 TEST(a_queue_that_stops_before_the_present_still_has_the_change_of_the_period_counted_back_from_the_price) {
   auto store = makeMemoryStore();
   Things t(*store);
