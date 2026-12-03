@@ -180,12 +180,14 @@ TEST(a_rate_is_found_through_one_other_currency_but_not_through_a_unit) {
 TEST(the_price_is_the_members_together_and_a_member_that_is_not_live_is_left_out) {
   World w;
   w.price(w.nokia, w.eur, w.hel, 7, w.b, kDay + 1);  // a later bar, in another dataset: the first is no longer live
-  const auto price = latestPrice(*w.snap(), w.nokia, w.eur);
+  // Ten minutes into the later bar's day, so the newest bar is live; the machine's clock would make the test depend on the date it runs.
+  const Timestamp now = (kDay + 1 - kUnixEpochDayNumber) * 86400 + 600;
+  const auto price = latestPrice(*w.snap(), w.nokia, w.eur, now);
   CHECK(price && price->close == 7 && price->edge.dataset == w.b && price->day == kDay + 1 && price->mix.used == 1);
   // An older bar elsewhere does not take over, and a price in another currency is not this one.
   w.price(w.nokia, w.eur, w.hel, 1, w.b, kDay - 5);
-  CHECK(latestPrice(*w.snap(), w.nokia, w.eur)->close == 7);
-  CHECK(!latestPrice(*w.snap(), w.nokia, w.usd));
+  CHECK(latestPrice(*w.snap(), w.nokia, w.eur, now)->close == 7);
+  CHECK(!latestPrice(*w.snap(), w.nokia, w.usd, now));
   // The same day in two datasets: both count, and the first by key stands for them.
   World same;
   same.price(same.nokia, same.eur, same.hel, 6, same.b);
