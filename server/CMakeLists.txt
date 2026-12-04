@@ -51,11 +51,11 @@ set_target_properties(miniz PROPERTIES C_STANDARD 99)
 target_compile_definitions(miniz PUBLIC MINIZ_NO_STDIO)
 
 # Everything provider-free: the bars, the raw file cache, the ingest and the API.
-add_library(market_lib STATIC market/Bars.cpp market/Zip.cpp market/RawCache.cpp market/Backends.cpp market/Config.cpp market/Ingest.cpp market/Api.cpp)
+add_library(market_lib STATIC market/Bars.cpp market/Zip.cpp market/RawCache.cpp market/Backends.cpp market/Config.cpp market/Ingest.cpp market/Api.cpp market/HistoryDriver.cpp market/Runtime.cpp)
 # The sources include "market/..." from here and "model/...", "source/..." from src/.
 target_include_directories(market_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src)
 target_compile_features(market_lib PUBLIC cxx_std_20)
-target_link_libraries(market_lib PUBLIC stocks_model stocks_nodes stocks_http miniz nlohmann_json::nlohmann_json httplib::httplib)
+target_link_libraries(market_lib PUBLIC stocks_sources stocks_model stocks_nodes stocks_http miniz nlohmann_json::nlohmann_json httplib::httplib)
 # A request line of 100 edge ids (Api.h: the cap) is up to about 11.5 KB with every "/", "," and "#" of the longest ids sent as %XX, over the
 # library's 8 KB; the whole line is allowed 16 KB. Every file that includes httplib.h links this library, so they all see the same value.
 target_compile_definitions(market_lib PUBLIC CPPHTTPLIB_REQUEST_URI_MAX_LENGTH=16384)
@@ -81,7 +81,8 @@ set_target_properties(market-ingest market-server PROPERTIES RUNTIME_OUTPUT_DIRE
 set(MARKET_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 set(SHARED_TESTS ${PROJECT_SOURCE_DIR}/tests)
 add_executable(market_tests ${SHARED_TESTS}/test_main.cpp ${MARKET_TESTS}/MarketBarsTests.cpp ${MARKET_TESTS}/MarketZipTests.cpp
-  ${MARKET_TESTS}/HistDataTests.cpp ${MARKET_TESTS}/MarketIngestTests.cpp ${MARKET_TESTS}/MarketApiTests.cpp ${MARKET_TESTS}/MarketConfigTests.cpp ${MARKET_TESTS}/MarketClientTests.cpp)
+  ${MARKET_TESTS}/HistDataTests.cpp ${MARKET_TESTS}/MarketIngestTests.cpp ${MARKET_TESTS}/MarketApiTests.cpp ${MARKET_TESTS}/MarketConfigTests.cpp ${MARKET_TESTS}/MarketClientTests.cpp
+  ${MARKET_TESTS}/SourceListTests.cpp ${MARKET_TESTS}/HistoryDriverTests.cpp ${MARKET_TESTS}/RuntimeTests.cpp)
 target_include_directories(market_tests PRIVATE ${SHARED_TESTS})
 if(TARGET stocks_mariadb)
   target_sources(market_tests PRIVATE ${MARKET_TESTS}/MariaDbStoreTests.cpp)
@@ -96,3 +97,9 @@ add_test(NAME market_server_rejects_a_port_that_is_not_one COMMAND market-server
 set_tests_properties(market_server_rejects_a_port_that_is_not_one PROPERTIES PASS_REGULAR_EXPRESSION "--port is a number from 0 to 65535")
 add_test(NAME market_server_rejects_a_port_out_of_range COMMAND market-server --port 65536)
 set_tests_properties(market_server_rejects_a_port_out_of_range PROPERTIES PASS_REGULAR_EXPRESSION "--port is a number from 0 to 65535")
+
+# The server refuses at start what the application refuses of its sources: a name that is none, and one that is not for a server.
+add_test(NAME market_server_rejects_an_unknown_source COMMAND market-server --sources nonesuch)
+set_tests_properties(market_server_rejects_an_unknown_source PROPERTIES PASS_REGULAR_EXPRESSION "unknown source nonesuch")
+add_test(NAME market_server_rejects_the_applications_client_of_a_server COMMAND market-server --sources market-server)
+set_tests_properties(market_server_rejects_the_applications_client_of_a_server PROPERTIES PASS_REGULAR_EXPRESSION "not for the server")

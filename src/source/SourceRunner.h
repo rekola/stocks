@@ -7,6 +7,7 @@
 #include <mutex>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -27,6 +28,16 @@ class SourceRunner {
   // ends it.
   void wait();
 
+  // What the runner knows of each source, in the order they were given: for a program that says how its sources are doing (the market-data
+  // server's /health).
+  struct Status {
+    std::string name;
+    std::vector<std::string> datasets;  // the codes it writes
+    std::optional<int64_t> last_load;   // UTC seconds when its last load that did not throw came back; none until there is one
+    std::string error;                  // what the last load threw ("" if it did not: a later load that does not throw clears it)
+  };
+  std::vector<Status> status() const;
+
  private:
   class Listener;
   std::atomic<bool> stop_{false};
@@ -34,4 +45,6 @@ class SourceRunner {
   std::mutex mutex_;
   std::condition_variable wake_;
   std::vector<std::thread> threads_;
+  mutable std::mutex status_mutex_;
+  std::vector<Status> status_;
 };

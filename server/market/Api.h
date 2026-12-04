@@ -12,7 +12,7 @@
 // the dataset that wrote them. The server does not combine datasets and has no dataset of its own: the same symbol in two datasets is two
 // instruments, and combining them (the median across the datasets that have a row) is the client's.
 //
-//   GET /health                    {"status": "ok", "instruments": N}
+//   GET /health                    {"status": "ok", "instruments": N}; a server that runs sources says more (Runtime.h): "restoring" and "sources"
 //   GET /instruments[?filters]     the instruments, without bars: what /summary says of each, and "first_bar_time"
 //   GET /summary[?filters]         the instruments with their queues (and `resolution`, below)
 //
@@ -91,21 +91,23 @@ struct ApiResponse {
 
 // Brings the queues of every edge of the store into memory (the store reads them from the database on a thread of its own) and waits for them,
 // up to `timeoutSeconds`: what the API answers from. The store must have been restored.
-void loadQueues(Store &, int timeoutSeconds = 60);
+// `cancelled`, if given, is asked now and then: true ends the wait.
+void loadQueues(Store &, int timeoutSeconds = 60, const std::function<bool()> & cancelled = {});
 
 // The answer to a GET of `path` with the query parameters `params` (decoded). Never throws: a failure is a 503.
 ApiResponse handleApi(Store &, const std::string & path, const std::map<std::string, std::string> & params);
 
-// Serves `current()` (the store to answer from now, which a program renews as the ingest writes) until `stop()`.
+// Serves `current()` (the store to answer from now: the live one a server's sources write into, or null while there is none to answer from, which is
+// a 503 for /instruments and /summary) until `stop()`. `health`, if given, is the whole body of /health (JSON), which then answers even with no store.
 class ApiServer {
  public:
-  explicit ApiServer(std::function<std::shared_ptr<Store>()> current);
+  explicit ApiServer(std::function<std::shared_ptr<Store>()> current, std::function<std::string()> health = {});
   ~ApiServer();
   // Binds the address; a port of 0 takes any free one (see port()). False, with `error`, where it cannot bind.
   bool bind(const std::string & host, int port, std::string & error);
-  void serve();  // returns when stopped
+  void serve();  // returns when stopped (at once if it was stopped before)
   int port() const;
-  void stop();
+  void stop();  // any number of times, from any thread; a server that was never serving is stopped too
 
  private:
   struct Impl;

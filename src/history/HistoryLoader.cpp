@@ -46,6 +46,11 @@ void HistoryLoader::waitIdle() {
   idle_.wait(lock, [&] { return queue_.empty() && !busy_; });
 }
 
+bool HistoryLoader::waitIdleFor(std::chrono::milliseconds timeout) {
+  std::unique_lock lock(mutex_);
+  return idle_.wait_for(lock, timeout, [&] { return stop_ || (queue_.empty() && !busy_); });
+}
+
 void HistoryLoader::addProvider(std::shared_ptr<HistoryProvider> provider) {
   if (!provider) return;
   // What the summary keeps of each queue of its dataset's edges is the provider's to say.
