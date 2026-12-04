@@ -62,7 +62,7 @@ std::unique_ptr<cellui::TooltipContent> priceTable(const std::vector<PriceLine> 
   std::vector<TooltipInk> ink = {TooltipInk::Quiet};  // the heading's, which a heading has whatever is said
   for (const PriceLine & l : lines) {
     cells.push_back({l.dataset, l.kind, l.price, l.time, l.status});
-    ink.push_back(l.used ? TooltipInk::Amber : TooltipInk::Quiet);
+    ink.push_back(l.used ? TooltipInk::Emphasis : TooltipInk::Quiet);
   }
   return std::make_unique<cellui::TooltipTable>(std::move(cells), 1, std::vector<TextAlign>{TextAlign::LEFT, TextAlign::LEFT, TextAlign::RIGHT, TextAlign::RIGHT, TextAlign::LEFT},
                                                 std::move(ink));

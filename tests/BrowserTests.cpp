@@ -435,10 +435,10 @@ TEST(a_dataset_that_is_left_out_of_a_price_says_why_in_the_popup) {
   const cellui::Tooltip & popup = f.browser->pricePopup();
   CHECK(popup.visible() && popupCells(popup).size() == 3);
   CHECK(popupCells(popup)[1][4] == "used" && popupCells(popup)[2][4] == "off");
-  // What counts is in the theme's amber, what is left out quiet, and the heading is neither.
+  // What counts is in the theme's emphasis, what is left out quiet, and the heading is neither.
   const auto * table = dynamic_cast<const cellui::TooltipTable *>(popup.content());
-  CHECK(table && table->inkOf(1) == cellui::TooltipInk::Amber && table->inkOf(2) == cellui::TooltipInk::Quiet && table->headingRows() == 1);
-  // And so it is drawn: the first letter of "providera" in amber, the left-out dataset's in the quiet colour.
+  CHECK(table && table->inkOf(1) == cellui::TooltipInk::Emphasis && table->inkOf(2) == cellui::TooltipInk::Quiet && table->headingRows() == 1);
+  // And so it is drawn: the first letter of "providera" in the emphasis colour, the left-out dataset's in the quiet colour.
   f.text();
   const auto & styles = f.app->root().getStyles();
   const auto [used_row, used_col] = cellOf(f.backend->text(), "PROVIDERA");
@@ -446,7 +446,7 @@ TEST(a_dataset_that_is_left_out_of_a_price_says_why_in_the_popup) {
   CHECK(used_row >= 0 && off_row >= 0);
   const auto & used_cell = f.backend->frame().at(used_row, used_col);
   const auto & off_cell = f.backend->frame().at(off_row, off_col);
-  CHECK(used_cell.fg && *used_cell.fg == styles.amber_color);
+  CHECK(used_cell.fg && *used_cell.fg == styles.emphasis_color);
   CHECK(off_cell.fg && *off_cell.fg == styles.theme.text_secondary);
 }
 
