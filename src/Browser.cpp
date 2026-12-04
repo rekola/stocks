@@ -418,7 +418,7 @@ void Browser::updatePricePopup(int row, int column) {
   const int line = (position - table_.firstVisiblePosition()) * table_.rowHeight();
   const auto snapshot = store_->snapshot();
   const auto lines = priceLines(*snapshot, mix, [&](double v) { return quotes->priceText(row, v); }, clock_ ? clock_() : systemNow());
-  price_popup_.show(table_.getPosition().first + 1 + line, table_.columnSpan(column).first, priceTable(lines), 1, kPriceAlign);
+  price_popup_.show(table_.getPosition().first + 1 + line, table_.columnSpan(column).first, std::make_unique<cellui::TooltipTable>(priceTable(lines), 1, kPriceAlign));
 }
 
 void Browser::refresh() {

@@ -55,8 +55,8 @@ std::vector<PriceLine> priceLines(const Snapshot & snapshot, const Mix & mix, co
   return lines;
 }
 
-cellui::Tooltip::Cells priceTable(const std::vector<PriceLine> & lines) {
-  cellui::Tooltip::Cells cells = {{"Dataset", "Kind", "Price", "Age", "Status"}};
+cellui::TooltipTable::Cells priceTable(const std::vector<PriceLine> & lines) {
+  cellui::TooltipTable::Cells cells = {{"Dataset", "Kind", "Price", "Age", "Status"}};
   for (const PriceLine & l : lines) cells.push_back({l.dataset, l.kind, l.price, l.time, l.status});
   return cells;
 }

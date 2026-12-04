@@ -23,6 +23,6 @@ struct PriceLine {
 std::vector<PriceLine> priceLines(const Snapshot &, const Mix &, const std::function<std::string(double)> & text, Timestamp now);
 
 // The popup's table: a heading and a row for each dataset. The price and the age are set against the right edge of their columns (`kPriceAlign`).
-cellui::Tooltip::Cells priceTable(const std::vector<PriceLine> &);
+cellui::TooltipTable::Cells priceTable(const std::vector<PriceLine> &);
 inline const std::vector<cellui::TextAlign> kPriceAlign = {cellui::TextAlign::LEFT, cellui::TextAlign::LEFT, cellui::TextAlign::RIGHT, cellui::TextAlign::RIGHT,
                                                            cellui::TextAlign::LEFT};
