@@ -3000,3 +3000,287 @@
 {"key": "LU1525418643", "rows": [{"ticker": "EBBB.PA", "mic": "XPAR", "quote": "EUR", "price": 55.3, "time": "2026-12-04T16:35:29Z"}], "left": {}}
 {"key": "GB0003718474", "rows": [{"ticker": "GAW.L", "mic": "XLON", "quote": "GBp", "price": 16570.0, "time": "2026-12-04T18:15:38Z"}], "left": {}}
 {"key": "US60744M1062", "rows": [{"ticker": "MBGL", "mic": "XNYS", "quote": "USD", "price": 24.595, "time": "2026-12-04T18:40:20Z"}], "left": {}}
+{"key": "GB00BD3VFW73", "rows": [{"ticker": "CTEC.L", "mic": "XLON", "quote": "GBp", "price": 285.2, "time": "2026-12-04T16:46:05Z"}], "left": {}}
+{"key": "US49845K1016", "rows": [{"ticker": "KVYO", "mic": "XNYS", "quote": "USD", "price": 23.995, "time": "2026-12-04T18:40:23Z"}], "left": {}}
+{"key": "AU0000185993", "rows": [{"ticker": "IREN", "mic": "XNAS", "quote": "USD", "price": 14.685, "time": "2026-12-04T18:40:31Z"}], "left": {}}
+{"key": "US1858991011", "rows": [{"ticker": "CLF", "mic": "XNYS", "quote": "USD", "price": 11.805, "time": "2026-12-04T18:40:31Z"}], "left": {}}
+{"key": "US42226K1051", "rows": [{"ticker": "HR", "mic": "XNYS", "quote": "USD", "price": 20.65, "time": "2026-12-04T18:40:25Z"}], "left": {}}
+{"key": "US88339J1051", "rows": [{"ticker": "TTD", "mic": "XNAS", "quote": "USD", "price": 15.415, "time": "2026-12-04T18:40:35Z"}], "left": {}}
+{"key": "US5534981064", "rows": [{"ticker": "MSA", "mic": "XNYS", "quote": "USD", "price": 186.97, "time": "2026-12-04T18:39:46Z"}], "left": {}}
+{"key": "IE000T849B39", "rows": [], "left": {}}
+{"key": "IE00BM67HT60", "rows": [{"ticker": "XDWT.L", "mic": "XLON", "quote": "USD", "price": 125.35, "time": "2026-12-04T16:35:16Z"}], "left": {}}
+{"key": "IE00BMG6Z448", "rows": [{"ticker": "EXCH.AS", "mic": "XAMS", "quote": "USD", "price": 8.361, "time": "2026-12-04T16:35:05Z"}], "left": {}}
+{"key": "US2058871029", "rows": [{"ticker": "CAG", "mic": "XNYS", "quote": "USD", "price": 14.785, "time": "2026-12-04T18:40:37Z"}], "left": {}}
+{"key": "US10316T1043", "rows": [{"ticker": "BOX", "mic": "XNYS", "quote": "USD", "price": 50.45, "time": "2026-12-04T18:40:31Z"}], "left": {}}
+{"key": "IE000YYE6WK5", "rows": [{"ticker": "DFEN.DE", "mic": "XETR", "quote": "EUR", "price": 53.85, "time": "2026-12-04T16:35:53Z"}], "left": {}}
+{"key": "AT0000821103", "rows": [{"ticker": "UQA.VI", "mic": "XWBO", "quote": "EUR", "price": 20.1, "time": "2026-12-04T16:35:19Z"}], "left": {}}
+{"key": "CH0019396990", "rows": [{"ticker": "YPSN.SW", "mic": "XSWX", "quote": "CHF", "price": 448.6, "time": "2026-12-04T16:31:19Z"}], "left": {}}
+{"key": "GB00B7KR2P84", "rows": [{"ticker": "EZJ.L", "mic": "XLON", "quote": "GBp", "price": 694.0, "time": "2026-12-04T16:35:10Z"}], "left": {}}
+{"key": "SE0004635878", "rows": [{"ticker": "SAGA-A.ST", "mic": "XSTO", "quote": "SEK", "price": 196.0, "time": "2026-12-04T16:24:32Z"}], "left": {}}
+{"key": "SE0005127818", "rows": [], "left": {"exchange IOB": 1}}
+{"key": "SE0009161052", "rows": [], "left": {"exchange FRA": 1}}
+{"key": "US98423F1093", "rows": [{"ticker": "XMTR", "mic": "XNAS", "quote": "USD", "price": 114.74, "time": "2026-12-04T18:40:13Z"}], "left": {}}
+{"key": "IT0005541336", "rows": [{"ticker": "LTMC.MI", "mic": "XMIL", "quote": "EUR", "price": 27.94, "time": "2026-12-04T16:35:17Z"}], "left": {}}
+{"key": "US0003602069", "rows": [{"ticker": "AAON", "mic": "XNAS", "quote": "USD", "price": 78.99, "time": "2026-12-04T18:40:30Z"}], "left": {}}
+{"key": "US8807791038", "rows": [{"ticker": "TEX", "mic": "XNYS", "quote": "USD", "price": 61.905, "time": "2026-12-04T18:40:09Z"}], "left": {}}
+{"key": "DE0006452907", "rows": [{"ticker": "NEM.DE", "mic": "XETR", "quote": "EUR", "price": 55.3, "time": "2026-12-04T16:35:26Z"}], "left": {}}
+{"key": "IE000XFP47S2", "rows": [{"ticker": "CEMB.DE", "mic": "XETR", "quote": "EUR", "price": 5.022, "time": "2026-12-04T16:36:01Z"}], "left": {}}
+{"key": "DE0005470306", "rows": [{"ticker": "EVD.DE", "mic": "XETR", "quote": "EUR", "price": 66.4, "time": "2026-12-04T16:35:21Z"}], "left": {}}
+{"key": "US1489291021", "rows": [{"ticker": "CAVA", "mic": "XNYS", "quote": "USD", "price": 59.23, "time": "2026-12-04T18:38:59Z"}], "left": {}}
+{"key": "BE0003851681", "rows": [], "left": {"exchange XBRU": 1}}
+{"key": "US98954M1018", "rows": [{"ticker": "ZG", "mic": "XNAS", "quote": "USD", "price": 30.29, "time": "2026-12-04T18:40:54Z"}], "left": {}}
+{"key": "CH0239229302", "rows": [{"ticker": "SFSN.SW", "mic": "XSWX", "quote": "CHF", "price": 148.8, "time": "2026-12-04T16:31:19Z"}], "left": {}}
+{"key": "LU0251710041", "rows": [{"ticker": "O5G.DE", "mic": "XETR", "quote": "EUR", "price": 0.725, "time": "2026-12-04T16:35:30Z"}], "left": {}}
+{"key": "US45867G1013", "rows": [{"ticker": "IDCC", "mic": "XNAS", "quote": "USD", "price": 271.18, "time": "2026-12-04T18:40:46Z"}], "left": {}}
+{"key": "CA33767E2024", "rows": [{"ticker": "FSV.TO", "mic": "XTSE", "quote": "CAD", "price": 229.52, "time": "2026-12-04T18:39:01Z"}], "left": {}}
+{"key": "US2041661024", "rows": [{"ticker": "CVLT", "mic": "XNAS", "quote": "USD", "price": 178.1, "time": "2026-12-04T18:40:49Z"}], "left": {}}
+{"key": "US65336K1034", "rows": [{"ticker": "NXST", "mic": "XNAS", "quote": "USD", "price": 208.88, "time": "2026-12-04T18:40:30Z"}], "left": {}}
+{"key": "DE0005773303", "rows": [{"ticker": "FRA.DE", "mic": "XETR", "quote": "EUR", "price": 66.45, "time": "2026-12-04T16:35:07Z"}], "left": {}}
+{"key": "US2044098828", "rows": [{"ticker": "CIG-C", "mic": "XNYS", "quote": "USD", "price": 3.06, "time": "2026-12-04T14:46:03Z"}], "left": {}}
+{"key": "US3020811044", "rows": [{"ticker": "EXLS", "mic": "XNAS", "quote": "USD", "price": 46.16, "time": "2026-12-04T18:40:51Z"}], "left": {}}
+{"key": "US48553T1060", "rows": [], "left": {"exchange STU": 1}}
+{"key": "US5165441032", "rows": [{"ticker": "LNTH", "mic": "XNAS", "quote": "USD", "price": 102.25, "time": "2026-12-04T18:38:24Z"}], "left": {}}
+{"key": "GB0007669376", "rows": [{"ticker": "STJ.L", "mic": "XLON", "quote": "GBp", "price": 1037.0, "time": "2026-12-04T16:36:22Z"}], "left": {}}
+{"key": "LU1437018168", "rows": [{"ticker": "ECRP.PA", "mic": "XPAR", "quote": "EUR", "price": 54.24, "time": "2026-12-04T16:35:28Z"}], "left": {}}
+{"key": "LU1681039647", "rows": [{"ticker": "CC4.PA", "mic": "XPAR", "quote": "EUR", "price": 227.84, "time": "2026-12-04T16:35:15Z"}], "left": {}}
+{"key": "LU1737653987", "rows": [], "left": {}}
+{"key": "US98954M2008", "rows": [{"ticker": "Z", "mic": "XNAS", "quote": "USD", "price": 29.9, "time": "2026-12-04T18:41:09Z"}], "left": {"exchange STU": 1}}
+{"key": "US0538071038", "rows": [{"ticker": "AVT", "mic": "XNAS", "quote": "USD", "price": 76.71, "time": "2026-12-04T18:40:48Z"}], "left": {}}
+{"key": "US7391281067", "rows": [{"ticker": "POWL", "mic": "XNAS", "quote": "USD", "price": 173.07, "time": "2026-12-04T18:40:54Z"}], "left": {}}
+{"key": "AT0000937503", "rows": [{"ticker": "VOE.VI", "mic": "XWBO", "quote": "EUR", "price": 33.56, "time": "2026-12-04T16:35:00Z"}], "left": {}}
+{"key": "US19240Q2012", "rows": [{"ticker": "COGT", "mic": "XNAS", "quote": "USD", "price": 40.48, "time": "2026-12-04T18:41:09Z"}], "left": {}}
+{"key": "US2017231034", "rows": [{"ticker": "CMC", "mic": "XNYS", "quote": "USD", "price": 60.88, "time": "2026-12-04T18:41:00Z"}], "left": {}}
+{"key": "GB00BTQGS779", "rows": [{"ticker": "MTLN.AT", "mic": "XATH", "quote": "EUR", "price": 42.24, "time": "2026-12-04T15:19:01Z"}], "left": {}}
+{"key": "IE000KXCEXR3", "rows": [{"ticker": "S500.MI", "mic": "XMIL", "quote": "EUR", "price": 192.68, "time": "2026-12-04T15:07:49Z"}], "left": {}}
+{"key": "US3614481030", "rows": [{"ticker": "GATX", "mic": "XNYS", "quote": "USD", "price": 196.89, "time": "2026-12-04T18:36:51Z"}], "left": {}}
+{"key": "US31847R1023", "rows": [{"ticker": "FAF", "mic": "XNYS", "quote": "USD", "price": 61.6, "time": "2026-12-04T18:41:10Z"}], "left": {}}
+{"key": "US18539C2044", "rows": [{"ticker": "CWEN", "mic": "XNYS", "quote": "USD", "price": 32.7, "time": "2026-12-04T18:40:11Z"}], "left": {}}
+{"key": "IE00B4PY7Y77", "rows": [{"ticker": "IS0R.DE", "mic": "XETR", "quote": "EUR", "price": 82.898, "time": "2026-12-04T16:35:47Z"}], "left": {}}
+{"key": "IE00BF3N7102", "rows": [{"ticker": "IHYE.L", "mic": "XLON", "quote": "EUR", "price": 3.66875, "time": "2026-12-04T14:43:57Z"}], "left": {}}
+{"key": "NL0009432491", "rows": [{"ticker": "VPK.AS", "mic": "XAMS", "quote": "EUR", "price": 56.0, "time": "2026-12-04T16:35:16Z"}], "left": {}}
+{"key": "US5535301064", "rows": [{"ticker": "MSM", "mic": "XNYS", "quote": "USD", "price": 120.54, "time": "2026-12-04T18:40:28Z"}], "left": {}}
+{"key": "US80706P1030", "rows": [{"ticker": "SRRK", "mic": "XNAS", "quote": "USD", "price": 54.88, "time": "2026-12-04T18:40:55Z"}], "left": {}}
+{"key": "IE000FO05UG4", "rows": [{"ticker": "XISP.DE", "mic": "XETR", "quote": "EUR", "price": 37.138, "time": "2026-12-04T16:36:01Z"}], "left": {}}
+{"key": "IE000HY30YW6", "rows": [{"ticker": "X500.DE", "mic": "XETR", "quote": "EUR", "price": 37.426, "time": "2026-12-04T16:36:12Z"}], "left": {"exchange MUN": 1}}
+{"key": "US6515871076", "rows": [{"ticker": "NEU", "mic": "XNYS", "quote": "USD", "price": 715.845, "time": "2026-12-04T18:28:21Z"}], "left": {}}
+{"key": "US55087P1049", "rows": [{"ticker": "LYFT", "mic": "XNAS", "quote": "USD", "price": 16.905, "time": "2026-12-04T18:41:25Z"}], "left": {}}
+{"key": "US53947R1059", "rows": [{"ticker": "LOAR", "mic": "XNYS", "quote": "USD", "price": 72.48, "time": "2026-12-04T18:40:55Z"}], "left": {}}
+{"key": "IT0001206769", "rows": [{"ticker": "SOL.MI", "mic": "XMIL", "quote": "EUR", "price": 70.0, "time": "2026-12-04T16:36:24Z"}], "left": {}}
+{"key": "IE00B5M4WH52", "rows": [{"ticker": "IEML.L", "mic": "XLON", "quote": "USD", "price": 43.43, "time": "2026-12-04T16:35:03Z"}], "left": {}}
+{"key": "IE00BFZPF546", "rows": [{"ticker": "EMGA.L", "mic": "XLON", "quote": "USD", "price": 5.485, "time": "2026-12-04T16:26:32Z"}], "left": {}}
+{"key": "GB00BYT1DJ19", "rows": [{"ticker": "ICG.L", "mic": "XLON", "quote": "GBp", "price": 1796.0, "time": "2026-12-04T16:35:49Z"}], "left": {}}
+{"key": "US68268W1036", "rows": [{"ticker": "OMF", "mic": "XNYS", "quote": "USD", "price": 55.4, "time": "2026-12-04T18:40:20Z"}], "left": {"exchange STU": 1}}
+{"key": "GB00BNTJ3546", "rows": [{"ticker": "ALLFG.AS", "mic": "XAMS", "quote": "EUR", "price": 9.95, "time": "2026-12-04T16:35:10Z"}], "left": {"exchange STU": 1}}
+{"key": "US8793691069", "rows": [{"ticker": "TFX", "mic": "XNYS", "quote": "USD", "price": 169.025, "time": "2026-12-04T18:41:27Z"}], "left": {}}
+{"key": "NL0014559478", "rows": [{"ticker": "TE.PA", "mic": "XPAR", "quote": "EUR", "price": 34.62, "time": "2026-12-04T16:35:12Z"}], "left": {"exchange STU": 1}}
+{"key": "US36262G1013", "rows": [{"ticker": "GXO", "mic": "XNYS", "quote": "USD", "price": 60.035, "time": "2026-12-04T18:41:38Z"}], "left": {"exchange STU": 1}}
+{"key": "US69349H1077", "rows": [{"ticker": "TXNM", "mic": "XNYS", "quote": "USD", "price": 59.2, "time": "2026-12-04T18:41:37Z"}], "left": {"exchange STU": 1}}
+{"key": "US26701L1008", "rows": [{"ticker": "BROS", "mic": "XNYS", "quote": "USD", "price": 35.445, "time": "2026-12-04T18:41:28Z"}], "left": {}}
+{"key": "US2044481040", "rows": [{"ticker": "BVN", "mic": "XNYS", "quote": "USD", "price": 22.82, "time": "2026-12-04T18:41:05Z"}], "left": {}}
+{"key": "CA3759161035", "rows": [{"ticker": "GIL.TO", "mic": "XTSE", "quote": "CAD", "price": 49.97, "time": "2026-12-04T18:41:34Z"}], "left": {"exchange STU": 1}}
+{"key": "US55616P1049", "rows": [{"ticker": "M", "mic": "XNYS", "quote": "USD", "price": 20.525, "time": "2026-12-04T18:41:39Z"}], "left": {}}
+{"key": "CA68390D1069", "rows": [{"ticker": "OR.TO", "mic": "XTSE", "quote": "CAD", "price": 51.72, "time": "2026-12-04T18:39:48Z"}], "left": {}}
+{"key": "IE000FSN19U2", "rows": [{"ticker": "WEBH.DE", "mic": "XETR", "quote": "EUR", "price": 44.11, "time": "2026-12-04T16:35:55Z"}], "left": {}}
+{"key": "IE000IEGVMH6", "rows": [{"ticker": "WEBI.DE", "mic": "XETR", "quote": "EUR", "price": 51.75, "time": "2026-12-04T16:35:51Z"}], "left": {}}
+{"key": "IE000N85G7P8", "rows": [{"ticker": "WEBU.DE", "mic": "XETR", "quote": "EUR", "price": 5.345, "time": "2026-12-04T16:35:50Z"}], "left": {}}
+{"key": "IE000G8WOLX8", "rows": [{"ticker": "US4E.DE", "mic": "XETR", "quote": "EUR", "price": 35.06, "time": "2026-12-04T16:35:57Z"}], "left": {}}
+{"key": "IE000UYVEVN3", "rows": [{"ticker": "US4D.DE", "mic": "XETR", "quote": "EUR", "price": 33.335, "time": "2026-12-04T16:36:03Z"}], "left": {}}
+{"key": "IE00B4YBJ215", "rows": [{"ticker": "SPY4.L", "mic": "XLON", "quote": "USD", "price": 115.09, "time": "2026-12-04T17:25:24Z"}], "left": {}}
+{"key": "NL0000360618", "rows": [{"ticker": "SBMO.AS", "mic": "XAMS", "quote": "EUR", "price": 36.22, "time": "2026-12-04T16:35:25Z"}], "left": {}}
+{"key": "US29479A1088", "rows": [{"ticker": "ERAS", "mic": "XNAS", "quote": "USD", "price": 19.02, "time": "2026-12-04T18:41:46Z"}], "left": {}}
+{"key": "IT0004764699", "rows": [{"ticker": "BC.MI", "mic": "XMIL", "quote": "EUR", "price": 85.6, "time": "2026-12-04T16:35:15Z"}], "left": {}}
+{"key": "US8448951025", "rows": [{"ticker": "SWX", "mic": "XNYS", "quote": "USD", "price": 88.45, "time": "2026-12-04T18:41:30Z"}], "left": {}}
+{"key": "FR0010908533", "rows": [{"ticker": "EDEN.PA", "mic": "XPAR", "quote": "EUR", "price": 25.16, "time": "2026-12-04T16:35:20Z"}], "left": {}}
+{"key": "US5367971034", "rows": [{"ticker": "LAD", "mic": "XNYS", "quote": "USD", "price": 288.865, "time": "2026-12-04T18:40:27Z"}], "left": {}}
+{"key": "US45780R1014", "rows": [{"ticker": "IBP", "mic": "XNYS", "quote": "USD", "price": 245.435, "time": "2026-12-04T18:41:46Z"}], "left": {}}
+{"key": "US45579U1097", "rows": [{"ticker": "SUPN", "mic": "XNAS", "quote": "USD", "price": 31.335, "time": "2026-12-04T18:38:25Z"}], "left": {"exchange STU": 1}}
+{"key": "IE000R3K9FF7", "rows": [{"ticker": "CEMN.DE", "mic": "XETR", "quote": "EUR", "price": 5.541, "time": "2026-12-04T16:35:56Z"}], "left": {}}
+{"key": "IE00BG11HV38", "rows": [{"ticker": "EEWG.L", "mic": "XLON", "quote": "GBP", "price": 8.503, "time": "2026-12-04T16:15:25Z"}], "left": {}}
+{"key": "IE00BHZPJ569", "rows": [{"ticker": "EDMW.DE", "mic": "XETR", "quote": "EUR", "price": 10.912, "time": "2026-12-04T16:35:56Z"}], "left": {}}
+{"key": "US3434121022", "rows": [{"ticker": "FLR", "mic": "XNYS", "quote": "USD", "price": 52.27, "time": "2026-12-04T18:41:37Z"}], "left": {}}
+{"key": "NGSEPLAT0008", "rows": [{"ticker": "SEPL.L", "mic": "XLON", "quote": "GBp", "price": 834.0, "time": "2026-12-04T16:35:02Z"}], "left": {}}
+{"key": "CA46579R1047", "rows": [{"ticker": "IVN.TO", "mic": "XTSE", "quote": "CAD", "price": 6.355, "time": "2026-12-04T18:41:37Z"}], "left": {}}
+{"key": "US1714841087", "rows": [{"ticker": "CHDN", "mic": "XNAS", "quote": "USD", "price": 94.725, "time": "2026-12-04T18:41:30Z"}], "left": {}}
+{"key": "IE00093SKUY4", "rows": [{"ticker": "CEBX.DE", "mic": "XETR", "quote": "EUR", "price": 4.6797, "time": "2026-12-04T16:36:02Z"}], "left": {}}
+{"key": "IE00B44CGS96", "rows": [{"ticker": "IUAG.L", "mic": "XLON", "quote": "USD", "price": 90.31, "time": "2026-12-04T16:35:14Z"}], "left": {}}
+{"key": "US29670E1073", "rows": [{"ticker": "EPRT", "mic": "XNYS", "quote": "USD", "price": 28.525, "time": "2026-12-04T18:41:59Z"}], "left": {}}
+{"key": "US88080T1043", "rows": [{"ticker": "WULF", "mic": "XNAS", "quote": "USD", "price": 11.255, "time": "2026-12-04T18:42:08Z"}], "left": {}}
+{"key": "CH0012829898", "rows": [{"ticker": "EMMN.SW", "mic": "XSWX", "quote": "CHF", "price": 1018.0, "time": "2026-12-04T16:31:19Z"}], "left": {}}
+{"key": "IL0011741688", "rows": [{"ticker": "GLBE", "mic": "XNAS", "quote": "USD", "price": 37.205, "time": "2026-12-04T18:42:07Z"}], "left": {}}
+{"key": "CA68272K1030", "rows": [{"ticker": "ONEX.TO", "mic": "XTSE", "quote": "CAD", "price": 118.9, "time": "2026-12-04T18:38:35Z"}], "left": {}}
+{"key": "LU1829219390", "rows": [{"ticker": "BNKE.PA", "mic": "XPAR", "quote": "EUR", "price": 4.4775, "time": "2026-12-04T16:35:25Z"}], "left": {}}
+{"key": "IE000L2TO2T2", "rows": [], "left": {}}
+{"key": "IE00BYZTVT56", "rows": [{"ticker": "SUOE.L", "mic": "XLON", "quote": "EUR", "price": 4.6085, "time": "2026-12-04T16:35:51Z"}], "left": {}}
+{"key": "FR0012435121", "rows": [{"ticker": "ELIS.PA", "mic": "XPAR", "quote": "EUR", "price": 24.66, "time": "2026-12-04T16:35:08Z"}], "left": {}}
+{"key": "US3463751087", "rows": [{"ticker": "FORM", "mic": "XNAS", "quote": "USD", "price": 81.45, "time": "2026-12-04T18:42:16Z"}], "left": {}}
+{"key": "US4281031058", "rows": [{"ticker": "HESM", "mic": "XNYS", "quote": "USD", "price": 30.1, "time": "2026-12-04T18:41:26Z"}], "left": {}}
+{"key": "GB00BMXNWH07", "rows": [{"ticker": "NE", "mic": "XNYS", "quote": "USD", "price": 39.22, "time": "2026-12-04T18:42:09Z"}], "left": {}}
+{"key": "US4778391049", "rows": [{"ticker": "JBTM", "mic": "XNYS", "quote": "USD", "price": 127.92, "time": "2026-12-04T18:35:58Z"}], "left": {}}
+{"key": "IE0002H3JQ66", "rows": [{"ticker": "SPP5.DE", "mic": "XETR", "quote": "EUR", "price": 9.5272, "time": "2026-12-04T16:36:10Z"}], "left": {}}
+{"key": "CA03772D1015", "rows": [{"ticker": "APTX.TO", "mic": "XTSE", "quote": "CAD", "price": 38.43, "time": "2026-12-04T18:42:18Z"}], "left": {}}
+{"key": "IE00BGYWT403", "rows": [{"ticker": "VECA.DE", "mic": "XETR", "quote": "EUR", "price": 53.404, "time": "2026-12-04T16:35:45Z"}], "left": {}}
+{"key": "IE00BZ163G84", "rows": [{"ticker": "VECP.SW", "mic": "XSWX", "quote": "CHF", "price": 43.56, "time": "2026-12-04T15:43:11Z"}], "left": {}}
+{"key": "US12008R1077", "rows": [{"ticker": "BLDR", "mic": "XNYS", "quote": "USD", "price": 59.78, "time": "2026-12-04T18:41:19Z"}], "left": {}}
+{"key": "DE000A0F5UF5", "rows": [{"ticker": "EXXT.DE", "mic": "XETR", "quote": "EUR", "price": 242.45, "time": "2026-12-04T16:35:56Z"}], "left": {}}
+{"key": "LU0328475792", "rows": [{"ticker": "XSX6.DE", "mic": "XETR", "quote": "EUR", "price": 172.16, "time": "2026-12-04T16:36:05Z"}], "left": {}}
+{"key": "LU1772333404", "rows": [{"ticker": "XSXE.DE", "mic": "XETR", "quote": "EUR", "price": 162.72, "time": "2026-12-04T16:36:13Z"}], "left": {}}
+{"key": "LU2581375156", "rows": [], "left": {}}
+{"key": "CA11285B1085", "rows": [{"ticker": "BEPC", "mic": "XNYS", "quote": "USD", "price": 34.64, "time": "2026-12-04T18:42:30Z"}], "left": {}}
+{"key": "IE00B3VVMM84", "rows": [{"ticker": "VFEM.L", "mic": "XLON", "quote": "GBP", "price": 57.295, "time": "2026-12-04T16:35:28Z"}], "left": {}}
+{"key": "IE00BK5BR733", "rows": [{"ticker": "VFEA.DE", "mic": "XETR", "quote": "EUR", "price": 73.95, "time": "2026-12-04T16:36:14Z"}], "left": {}}
+{"key": "US35905A1097", "rows": [{"ticker": "FTDR", "mic": "XNAS", "quote": "USD", "price": 95.81, "time": "2026-12-04T18:40:27Z"}], "left": {}}
+{"key": "ES0171996087", "rows": [{"ticker": "GRF.MC", "mic": "XMAD", "quote": "EUR", "price": 9.594, "time": "2026-12-04T16:35:23Z"}], "left": {}}
+{"key": "US3984384087", "rows": [{"ticker": "GRFS", "mic": "XNAS", "quote": "USD", "price": 6.78, "time": "2026-12-04T18:42:19Z"}], "left": {}}
+{"key": "US53220K5048", "rows": [{"ticker": "LGND", "mic": "XNAS", "quote": "USD", "price": 308.46, "time": "2026-12-04T18:39:27Z"}], "left": {}}
+{"key": "IE000I8KRLL9", "rows": [{"ticker": "SEMI.AS", "mic": "XAMS", "quote": "USD", "price": 15.642, "time": "2026-12-04T16:35:23Z"}], "left": {}}
+{"key": "DK0010201102", "rows": [{"ticker": "KBHL.CO", "mic": "XCSE", "quote": "DKK", "price": 5620.0, "time": "2026-12-04T15:29:40Z"}], "left": {}}
+{"key": "CA09228F1036", "rows": [{"ticker": "BB.TO", "mic": "XTSE", "quote": "CAD", "price": 15.36, "time": "2026-12-04T18:42:36Z"}], "left": {}}
+{"key": "FR0000077919", "rows": [{"ticker": "DEC.PA", "mic": "XPAR", "quote": "EUR", "price": 26.9, "time": "2026-12-04T16:35:15Z"}], "left": {}}
+{"key": "CA11777Q2099", "rows": [{"ticker": "BTO.TO", "mic": "XTSE", "quote": "CAD", "price": 7.17, "time": "2026-12-04T18:42:03Z"}], "left": {}}
+{"key": "FR001400SUB7", "rows": [{"ticker": "CBDG.PA", "mic": "XPAR", "quote": "EUR", "price": 95.0, "time": "2026-12-04T15:30:22Z"}], "left": {}}
+{"key": "US5764852050", "rows": [{"ticker": "MTDR", "mic": "XNYS", "quote": "USD", "price": 49.0, "time": "2026-12-04T18:40:54Z"}], "left": {}}
+{"key": "IE00BZCQB185", "rows": [{"ticker": "NDIA.L", "mic": "XLON", "quote": "USD", "price": 9.441, "time": "2026-12-04T16:35:20Z"}], "left": {}}
+{"key": "GB00B17BBQ50", "rows": [{"ticker": "INVP.L", "mic": "XLON", "quote": "GBp", "price": 578.0, "time": "2026-12-04T16:35:15Z"}], "left": {}}
+{"key": "CA89679M1041", "rows": [{"ticker": "TFPM.TO", "mic": "XTSE", "quote": "CAD", "price": 44.87, "time": "2026-12-04T18:36:34Z"}], "left": {}}
+{"key": "US5596631094", "rows": [{"ticker": "MGY", "mic": "XNYS", "quote": "USD", "price": 22.68, "time": "2026-12-04T18:41:54Z"}], "left": {}}
+{"key": "US7549071030", "rows": [{"ticker": "RYN", "mic": "XNYS", "quote": "USD", "price": 21.075, "time": "2026-12-04T18:42:21Z"}], "left": {}}
+{"key": "IE0009DRDY20", "rows": [{"ticker": "F50A.DE", "mic": "XETR", "quote": "EUR", "price": 40.285, "time": "2026-12-04T16:36:06Z"}], "left": {}}
+{"key": "IE000QIF5N15", "rows": [{"ticker": "ETFGLO.MI", "mic": "XMIL", "quote": "EUR", "price": 44.23, "time": "2026-12-04T15:07:48Z"}], "left": {}}
+{"key": "DE000A12DM80", "rows": [{"ticker": "G24.DE", "mic": "XETR", "quote": "EUR", "price": 88.0, "time": "2026-12-04T16:35:06Z"}], "left": {}}
+{"key": "US9099071071", "rows": [{"ticker": "UBSI", "mic": "XNAS", "quote": "USD", "price": 44.48, "time": "2026-12-04T18:41:54Z"}], "left": {}}
+{"key": "US3493811034", "rows": [{"ticker": "FIGR", "mic": "XNAS", "quote": "USD", "price": 26.31, "time": "2026-12-04T18:42:50Z"}], "left": {}}
+{"key": "US90364P1057", "rows": [{"ticker": "PATH", "mic": "XNYS", "quote": "USD", "price": 10.49, "time": "2026-12-04T18:42:57Z"}], "left": {"exchange STU": 1}}
+{"key": "CH0126673539", "rows": [{"ticker": "DKSH.SW", "mic": "XSWX", "quote": "CHF", "price": 80.5, "time": "2026-12-04T16:31:19Z"}], "left": {}}
+{"key": "US1474481041", "rows": [{"ticker": "CWST", "mic": "XNAS", "quote": "USD", "price": 98.48, "time": "2026-12-04T18:39:42Z"}], "left": {}}
+{"key": "US62955J1034", "rows": [{"ticker": "NOV", "mic": "XNYS", "quote": "USD", "price": 17.795, "time": "2026-12-04T18:42:59Z"}], "left": {"exchange STU": 1}}
+{"key": "US8086251076", "rows": [{"ticker": "SAIC", "mic": "XNAS", "quote": "USD", "price": 170.9, "time": "2026-12-04T18:42:41Z"}], "left": {}}
+{"key": "US45256X1037", "rows": [{"ticker": "IBRX", "mic": "XNAS", "quote": "USD", "price": 5.435, "time": "2026-12-04T18:43:00Z"}], "left": {"exchange STU": 1}}
+{"key": "CA1130061007", "rows": [{"ticker": "BBUC.TO", "mic": "XTSE", "quote": "CAD", "price": 42.17, "time": "2026-12-04T18:40:42Z"}], "left": {}}
+{"key": "AT0000720008", "rows": [{"ticker": "TKA.VI", "mic": "XWBO", "quote": "EUR", "price": 8.4, "time": "2026-12-04T16:35:18Z"}], "left": {}}
+{"key": "CH1548235246", "rows": [{"ticker": "SQN.SW", "mic": "XSWX", "quote": "CHF", "price": 33.22, "time": "2026-12-04T16:31:19Z"}], "left": {}}
+{"key": "IE00BF11F458", "rows": [{"ticker": "0FLE.L", "mic": "XLON", "quote": "EUR", "price": 4.1982, "time": "2026-12-04T14:20:54Z"}], "left": {}}
+{"key": "IE00BZ048462", "rows": [{"ticker": "FLOT.L", "mic": "XLON", "quote": "USD", "price": 5.017, "time": "2026-12-04T16:35:25Z"}], "left": {}}
+{"key": "CA04302L1004", "rows": [{"ticker": "ARTG.V", "mic": "XTSX", "quote": "CAD", "price": 38.55, "time": "2026-12-04T18:43:02Z"}], "left": {}}
+{"key": "US9170471026", "rows": [{"ticker": "URBN", "mic": "XNAS", "quote": "USD", "price": 70.31, "time": "2026-12-04T18:42:35Z"}], "left": {}}
+{"key": "NL0015000RT3", "rows": [{"ticker": "NRP.JO", "mic": "XJSE", "quote": "ZAc", "price": 14941.0, "time": "2026-12-04T15:00:14Z"}], "left": {}}
+{"key": "US9288811014", "rows": [{"ticker": "VNT", "mic": "XNYS", "quote": "USD", "price": 46.34, "time": "2026-12-04T18:43:09Z"}], "left": {}}
+{"key": "SE0017832488", "rows": [{"ticker": "BALD-B.ST", "mic": "XSTO", "quote": "SEK", "price": 54.7, "time": "2026-12-04T16:29:35Z"}], "left": {}}
+{"key": "US8163001071", "rows": [{"ticker": "SIGI", "mic": "XNAS", "quote": "USD", "price": 102.69, "time": "2026-12-04T18:42:16Z"}], "left": {}}
+{"key": "SE0028329433", "rows": [{"ticker": "OCTV-SDB.ST", "mic": "XSTO", "quote": "SEK", "price": 236.9, "time": "2026-12-04T16:29:51Z"}], "left": {}}
+{"key": "CA24477T1003", "rows": [{"ticker": "DFY.TO", "mic": "XTSE", "quote": "CAD", "price": 72.24, "time": "2026-12-04T18:42:26Z"}], "left": {}}
+{"key": "DK0060854669", "rows": [{"ticker": "RILBA.CO", "mic": "XCSE", "quote": "DKK", "price": 1750.0, "time": "2026-12-04T15:59:47Z"}], "left": {}}
+{"key": "DK0010287663", "rows": [{"ticker": "NKT.CO", "mic": "XCSE", "quote": "DKK", "price": 790.0, "time": "2026-12-04T15:59:32Z"}], "left": {}}
+{"key": "US7496071074", "rows": [{"ticker": "RLI", "mic": "XNYS", "quote": "USD", "price": 66.255, "time": "2026-12-04T18:42:29Z"}], "left": {}}
+{"key": "US0338531025", "rows": [{"ticker": "ANDG", "mic": "XNYS", "quote": "USD", "price": 54.086, "time": "2026-12-04T18:42:43Z"}], "left": {}}
+{"key": "US92763W1036", "rows": [{"ticker": "VIPS", "mic": "XNYS", "quote": "USD", "price": 12.165, "time": "2026-12-04T18:40:54Z"}], "left": {}}
+{"key": "CA87505Y8889", "rows": [{"ticker": "TVE.TO", "mic": "XTSE", "quote": "CAD", "price": 12.655, "time": "2026-12-04T18:42:57Z"}], "left": {}}
+{"key": "AT0000741053", "rows": [{"ticker": "EVN.VI", "mic": "XWBO", "quote": "EUR", "price": 31.3, "time": "2026-12-04T16:35:01Z"}], "left": {}}
+{"key": "CA32076V1031", "rows": [{"ticker": "AG.TO", "mic": "XTSE", "quote": "CAD", "price": 18.04, "time": "2026-12-04T18:43:15Z"}], "left": {}}
+{"key": "US5149521008", "rows": [{"ticker": "LB", "mic": "XNYS", "quote": "USD", "price": 84.155, "time": "2026-12-04T18:42:02Z"}], "left": {}}
+{"key": "IE00BFNM3D14", "rows": [{"ticker": "SLMC.DE", "mic": "XETR", "quote": "EUR", "price": 11.224, "time": "2026-12-04T16:35:50Z"}], "left": {}}
+{"key": "IE00BFNM3F38", "rows": [{"ticker": "SLMD.DE", "mic": "XETR", "quote": "EUR", "price": 9.151, "time": "2026-12-04T16:36:04Z"}], "left": {}}
+{"key": "US82575P1075", "rows": [], "left": {"exchange STU": 1}}
+{"key": "US72651A2078", "rows": [{"ticker": "PAGP", "mic": "XNAS", "quote": "USD", "price": 25.755, "time": "2026-12-04T18:41:09Z"}], "left": {}}
+{"key": "US4571521065", "rows": [{"ticker": "INGM", "mic": "XNYS", "quote": "USD", "price": 27.15, "time": "2026-12-04T18:43:30Z"}], "left": {}}
+{"key": "SGXPZ11CH7U7", "rows": [{"ticker": "SWICH.AS", "mic": "XAMS", "quote": "EUR", "price": 10.0, "time": "2026-12-04T16:35:00Z"}], "left": {}}
+{"key": "JE00BS44BN30", "rows": [{"ticker": "BIRK", "mic": "XNYS", "quote": "USD", "price": 33.84, "time": "2026-12-04T18:43:02Z"}], "left": {}}
+{"key": "PAP310761054", "rows": [], "left": {"exchange NYSE": 1}}
+{"key": "GB00BMBVGQ36", "rows": [{"ticker": "HBR.L", "mic": "XLON", "quote": "GBp", "price": 258.2, "time": "2026-12-04T16:46:05Z"}], "left": {"exchange STU": 1}}
+{"key": "US90400P1012", "rows": [], "left": {"exchange FRA": 1}}
+{"key": "US85914M1071", "rows": [{"ticker": "STEP", "mic": "XNAS", "quote": "USD", "price": 48.665, "time": "2026-12-04T18:42:54Z"}], "left": {}}
+{"key": "IE0003YHD8K8", "rows": [{"ticker": "OCTV", "mic": "XNAS", "quote": "USD", "price": 22.79, "time": "2026-12-04T18:42:33Z"}], "left": {}}
+{"key": "IE0008471009", "rows": [], "left": {"exchange CXE": 1}}
+{"key": "GB00BV9FP302", "rows": [{"ticker": "CCC.L", "mic": "XLON", "quote": "GBp", "price": 4640.0, "time": "2026-12-04T16:35:11Z"}], "left": {}}
+{"key": "BMG391041073", "rows": [{"ticker": "GTES", "mic": "XNYS", "quote": "USD", "price": 23.815, "time": "2026-12-04T18:43:30Z"}], "left": {}}
+{"key": "IE00BH04GL39", "rows": [{"ticker": "VETA.L", "mic": "XLON", "quote": "GBP", "price": 19.8335, "time": "2026-12-04T15:30:23Z"}], "left": {}}
+{"key": "IE00BZ163H91", "rows": [{"ticker": "VETY.L", "mic": "XLON", "quote": "GBP", "price": 17.915, "time": "2026-12-04T15:45:48Z"}], "left": {}}
+{"key": "US07782B1044", "rows": [{"ticker": "BLTE", "mic": "XNAS", "quote": "USD", "price": 143.51, "time": "2026-12-04T18:43:35Z"}], "left": {}}
+{"key": "US12769G1004", "rows": [{"ticker": "CZR", "mic": "XNAS", "quote": "USD", "price": 29.35, "time": "2026-12-04T18:43:40Z"}], "left": {"exchange STU": 1}}
+{"key": "IT0001250932", "rows": [{"ticker": "HER.MI", "mic": "XMIL", "quote": "EUR", "price": 3.734, "time": "2026-12-04T16:35:16Z"}], "left": {}}
+{"key": "US0239391016", "rows": [{"ticker": "AMTM", "mic": "XNYS", "quote": "USD", "price": 25.54, "time": "2026-12-04T18:43:47Z"}], "left": {}}
+{"key": "US98311A1051", "rows": [{"ticker": "WH", "mic": "XNYS", "quote": "USD", "price": 78.895, "time": "2026-12-04T18:42:32Z"}], "left": {}}
+{"key": "US83418M1036", "rows": [{"ticker": "SEI", "mic": "XNYS", "quote": "USD", "price": 72.885, "time": "2026-12-04T18:43:25Z"}], "left": {"exchange STU": 1}}
+{"key": "SE0012454072", "rows": [{"ticker": "AZA.ST", "mic": "XSTO", "quote": "SEK", "price": 380.2, "time": "2026-12-04T16:29:43Z"}], "left": {}}
+{"key": "DE000A0F5UH1", "rows": [{"ticker": "ISPA.DE", "mic": "XETR", "quote": "EUR", "price": 40.41, "time": "2026-12-04T16:35:46Z"}], "left": {}}
+{"key": "DE000A2QP4F7", "rows": [{"ticker": "T05A.DE", "mic": "XETR", "quote": "EUR", "price": 5.415, "time": "2026-12-04T16:36:13Z"}], "left": {}}
+{"key": "GB00B1KJJ408", "rows": [{"ticker": "WTB.L", "mic": "XLON", "quote": "GBp", "price": 2737.0, "time": "2026-12-04T16:35:19Z"}], "left": {}}
+{"key": "US76680R2067", "rows": [{"ticker": "RNG", "mic": "XNYS", "quote": "USD", "price": 73.315, "time": "2026-12-04T18:43:45Z"}], "left": {}}
+{"key": "US70202L1026", "rows": [{"ticker": "PSN", "mic": "XNYS", "quote": "USD", "price": 58.37, "time": "2026-12-04T18:43:41Z"}], "left": {}}
+{"key": "US96208T1043", "rows": [{"ticker": "WEX", "mic": "XNYS", "quote": "USD", "price": 191.625, "time": "2026-12-04T18:41:11Z"}], "left": {}}
+{"key": "US29249E1091", "rows": [{"ticker": "ACT", "mic": "XNAS", "quote": "USD", "price": 44.08, "time": "2026-12-04T18:40:50Z"}], "left": {}}
+{"key": "GB00B4WFW713", "rows": [{"ticker": "LMP.L", "mic": "XLON", "quote": "GBp", "price": 186.3, "time": "2026-12-04T18:17:13Z"}], "left": {}}
+{"key": "US3025201019", "rows": [{"ticker": "FNB", "mic": "XNYS", "quote": "USD", "price": 16.26, "time": "2026-12-04T18:44:00Z"}], "left": {}}
+{"key": "US37637Q1058", "rows": [{"ticker": "GBCI", "mic": "XNYS", "quote": "USD", "price": 43.72, "time": "2026-12-04T18:41:58Z"}], "left": {}}
+{"key": "US5962781010", "rows": [{"ticker": "MIDD", "mic": "XNAS", "quote": "USD", "price": 135.57, "time": "2026-12-04T18:41:50Z"}], "left": {}}
+{"key": "LU1681045370", "rows": [{"ticker": "AEEM.PA", "mic": "XPAR", "quote": "EUR", "price": 7.269, "time": "2026-12-04T16:35:25Z"}], "left": {}}
+{"key": "US50077B2079", "rows": [{"ticker": "KTOS", "mic": "XNAS", "quote": "USD", "price": 31.087, "time": "2026-12-04T18:43:51Z"}], "left": {}}
+{"key": "US29355X1072", "rows": [{"ticker": "NPO", "mic": "XNYS", "quote": "USD", "price": 275.22, "time": "2026-12-04T18:43:56Z"}], "left": {"exchange STU": 1}}
+{"key": "US01749D1054", "rows": [{"ticker": "ALGM", "mic": "XNAS", "quote": "USD", "price": 31.225, "time": "2026-12-04T18:43:06Z"}], "left": {}}
+{"key": "US4532041096", "rows": [{"ticker": "PI", "mic": "XNAS", "quote": "USD", "price": 187.79, "time": "2026-12-04T18:43:49Z"}], "left": {}}
+{"key": "US57686G1058", "rows": [{"ticker": "MATX", "mic": "XNYS", "quote": "USD", "price": 200.39, "time": "2026-12-04T18:43:00Z"}], "left": {}}
+{"key": "US92837L1098", "rows": [{"ticker": "VIST", "mic": "XNYS", "quote": "USD", "price": 50.59, "time": "2026-12-04T18:43:49Z"}], "left": {}}
+{"key": "DE0005545503", "rows": [{"ticker": "1U1.DE", "mic": "XETR", "quote": "EUR", "price": 25.45, "time": "2026-12-04T16:35:15Z"}], "left": {}}
+{"key": "US34964C1062", "rows": [{"ticker": "FBIN", "mic": "XNYS", "quote": "USD", "price": 49.775, "time": "2026-12-04T18:44:03Z"}], "left": {}}
+{"key": "CH0012335540", "rows": [{"ticker": "VONN.SW", "mic": "XSWX", "quote": "CHF", "price": 88.2, "time": "2026-12-04T16:31:19Z"}], "left": {}}
+{"key": "CH1169151003", "rows": [{"ticker": "GF.SW", "mic": "XSWX", "quote": "CHF", "price": 60.4, "time": "2026-12-04T16:31:19Z"}], "left": {}}
+{"key": "US57060D1081", "rows": [{"ticker": "MKTX", "mic": "XNAS", "quote": "USD", "price": 165.77, "time": "2026-12-04T18:43:15Z"}], "left": {"exchange STU": 1}}
+{"key": "US4282911084", "rows": [{"ticker": "HXL", "mic": "XNYS", "quote": "USD", "price": 78.9, "time": "2026-12-04T18:44:07Z"}], "left": {}}
+{"key": "DE000A3E5D56", "rows": [{"ticker": "FPE.DE", "mic": "XETR", "quote": "EUR", "price": 38.55, "time": "2026-12-04T16:35:26Z"}], "left": {"exchange STU": 1}}
+{"key": "US94708K1034", "rows": [{"ticker": "WFRD", "mic": "XNAS", "quote": "USD", "price": 78.05, "time": "2026-12-04T18:43:29Z"}], "left": {}}
+{"key": "IE00B52SFT06", "rows": [{"ticker": "CSUS.SW", "mic": "XSWX", "quote": "USD", "price": 760.8, "time": "2026-12-04T15:07:45Z"}], "left": {}}
+{"key": "GB0001367019", "rows": [{"ticker": "BLND.L", "mic": "XLON", "quote": "GBp", "price": 428.2, "time": "2026-12-04T18:15:39Z"}], "left": {}}
+{"key": "ES0105027009", "rows": [{"ticker": "LOG.MC", "mic": "XMAD", "quote": "EUR", "price": 41.4, "time": "2026-12-04T16:35:23Z"}], "left": {}}
+{"key": "US82706C1080", "rows": [{"ticker": "SIMO", "mic": "XNAS", "quote": "USD", "price": 160.01, "time": "2026-12-04T18:44:15Z"}], "left": {}}
+{"key": "US1727551004", "rows": [{"ticker": "CRUS", "mic": "XNAS", "quote": "USD", "price": 114.55, "time": "2026-12-04T18:41:05Z"}], "left": {}}
+{"key": "FR0000044448", "rows": [{"ticker": "NEX.PA", "mic": "XPAR", "quote": "EUR", "price": 123.0, "time": "2026-12-04T16:35:26Z"}], "left": {}}
+{"key": "CA6752224007", "rows": [{"ticker": "OGC.TO", "mic": "XTSE", "quote": "CAD", "price": 38.27, "time": "2026-12-04T18:42:34Z"}], "left": {}}
+{"key": "IT0003261697", "rows": [{"ticker": "AZM.MI", "mic": "XMIL", "quote": "EUR", "price": 36.73, "time": "2026-12-04T16:35:04Z"}], "left": {}}
+{"key": "CH1176493729", "rows": [{"ticker": "BANB.SW", "mic": "XSWX", "quote": "CHF", "price": 63.9, "time": "2026-12-04T16:31:19Z"}], "left": {}}
+{"key": "IT0005366767", "rows": [{"ticker": "NEXI.MI", "mic": "XMIL", "quote": "EUR", "price": 4.374, "time": "2026-12-04T16:35:15Z"}], "left": {}}
+{"key": "CA25466C1077", "rows": [{"ticker": "DSV.TO", "mic": "XTSE", "quote": "CAD", "price": 10.65, "time": "2026-12-04T18:44:27Z"}], "left": {}}
+{"key": "IE0000QLH0G6", "rows": [], "left": {}}
+{"key": "IE0006VDD4K1", "rows": [{"ticker": "FWEA.MI", "mic": "XMIL", "quote": "EUR", "price": 8.687, "time": "2026-12-04T16:03:14Z"}], "left": {}}
+{"key": "IE000716YHJ7", "rows": [], "left": {}}
+{"key": "CA7397211086", "rows": [{"ticker": "PSK.TO", "mic": "XTSE", "quote": "CAD", "price": 35.52, "time": "2026-12-04T18:37:36Z"}], "left": {}}
+{"key": "SE0006993770", "rows": [{"ticker": "AXFO.ST", "mic": "XSTO", "quote": "SEK", "price": 278.0, "time": "2026-12-04T16:29:43Z"}], "left": {"exchange STU": 1}}
+{"key": "IE00BK5BQY34", "rows": [{"ticker": "VERE.DE", "mic": "XETR", "quote": "EUR", "price": 61.41, "time": "2026-12-04T16:35:47Z"}], "left": {}}
+{"key": "IE00BKX55S42", "rows": [{"ticker": "VERX.AS", "mic": "XAMS", "quote": "EUR", "price": 50.55, "time": "2026-12-04T15:23:37Z"}], "left": {}}
+{"key": "IE00B441G979", "rows": [], "left": {}}
+{"key": "US7818462092", "rows": [{"ticker": "RUSHA", "mic": "XNAS", "quote": "USD", "price": 48.18, "time": "2026-12-04T18:40:07Z"}], "left": {}}
+{"key": "US3029411093", "rows": [{"ticker": "FCN", "mic": "XNYS", "quote": "USD", "price": 213.89, "time": "2026-12-04T18:40:38Z"}], "left": {}}
+{"key": "US9229671048", "rows": [], "left": {"exchange NYSE": 1}}
+{"key": "GB00BFMBMT84", "rows": [{"ticker": "ST", "mic": "XNYS", "quote": "USD", "price": 39.475, "time": "2026-12-04T18:43:41Z"}], "left": {}}
+{"key": "IL0002810146", "rows": [{"ticker": "ICL", "mic": "XNYS", "quote": "USD", "price": 4.529, "time": "2026-12-04T18:43:30Z"}], "left": {}}
+{"key": "FI0009007884", "rows": [{"ticker": "ELISA.HE", "mic": "XHEL", "quote": "EUR", "price": 33.46, "time": "2026-12-04T16:29:57Z"}], "left": {}}
+{"key": "BMG3198U1027", "rows": [{"ticker": "ESNT", "mic": "XNYS", "quote": "USD", "price": 64.8, "time": "2026-12-04T18:41:43Z"}], "left": {}}
+{"key": "JE00B8KF9B49", "rows": [{"ticker": "WPP.L", "mic": "XLON", "quote": "GBp", "price": 418.3, "time": "2026-12-04T16:35:08Z"}], "left": {}}
+{"key": "US92937A1025", "rows": [{"ticker": "WPP", "mic": "XNYS", "quote": "USD", "price": 27.045, "time": "2026-12-04T18:36:15Z"}], "left": {}}
+{"key": "US05329W1027", "rows": [{"ticker": "AN", "mic": "XNYS", "quote": "USD", "price": 180.07, "time": "2026-12-04T18:44:39Z"}], "left": {}}
+{"key": "US78475V1035", "rows": [{"ticker": "MWH", "mic": "XNAS", "quote": "USD", "price": 31.17, "time": "2026-12-04T18:44:47Z"}], "left": {}}
+{"key": "SE0025158629", "rows": [{"ticker": "MYCR.ST", "mic": "XSTO", "quote": "SEK", "price": 300.6, "time": "2026-12-04T16:29:32Z"}], "left": {}}
+{"key": "US69007J3041", "rows": [{"ticker": "OUT", "mic": "XNYS", "quote": "USD", "price": 32.375, "time": "2026-12-04T18:43:36Z"}], "left": {}}
+{"key": "AU000000PRU3", "rows": [{"ticker": "PRU.AX", "mic": "XASX", "quote": "AUD", "price": 6.74, "time": "2026-12-04T05:16:25Z"}], "left": {}}
+{"key": "FI4000074984", "rows": [{"ticker": "VALMT.HE", "mic": "XHEL", "quote": "EUR", "price": 28.52, "time": "2026-12-04T16:29:33Z"}], "left": {}}
+{"key": "BMG0670A1099", "rows": [{"ticker": "AUTO.OL", "mic": "XOSL", "quote": "NOK", "price": 16.33, "time": "2026-12-04T15:28:09Z"}], "left": {}}
+{"key": "US0130911037", "rows": [{"ticker": "ACI", "mic": "XNYS", "quote": "USD", "price": 12.26, "time": "2026-12-04T18:44:55Z"}], "left": {"exchange STU": 1}}
+{"key": "US4050241003", "rows": [{"ticker": "HAE", "mic": "XNYS", "quote": "USD", "price": 126.36, "time": "2026-12-04T18:43:45Z"}], "left": {}}
+{"key": "US9222801022", "rows": [{"ticker": "VRNS", "mic": "XNAS", "quote": "USD", "price": 49.945, "time": "2026-12-04T18:44:41Z"}], "left": {}}
+{"key": "US0889291045", "rows": [{"ticker": "BGC", "mic": "XNAS", "quote": "USD", "price": 11.37, "time": "2026-12-04T18:44:41Z"}], "left": {}}
+{"key": "US47668J1025", "rows": [{"ticker": "JMKE", "mic": "XNYS", "quote": "USD", "price": 19.63, "time": "2026-12-04T18:44:44Z"}], "left": {}}
+{"key": "US3873281071", "rows": [{"ticker": "GVA", "mic": "XNYS", "quote": "USD", "price": 129.91, "time": "2026-12-04T18:37:19Z"}], "left": {}}
+{"key": "US69343T1079", "rows": [{"ticker": "PJT", "mic": "XNYS", "quote": "USD", "price": 145.685, "time": "2026-12-04T18:44:27Z"}], "left": {}}
+{"key": "CH0022268228", "rows": [{"ticker": "EFGN.SW", "mic": "XSWX", "quote": "CHF", "price": 15.46, "time": "2026-12-04T16:31:19Z"}], "left": {}}
+{"key": "US6811161099", "rows": [{"ticker": "OLLI", "mic": "XNAS", "quote": "USD", "price": 93.19, "time": "2026-12-04T18:44:51Z"}], "left": {}}
+{"key": "DE000TKMS001", "rows": [{"ticker": "TKMS.DE", "mic": "XETR", "quote": "EUR", "price": 85.3, "time": "2026-12-04T16:36:56Z"}], "left": {}}
+{"key": "US7818463082", "rows": [{"ticker": "RUSHB", "mic": "XNAS", "quote": "USD", "price": 58.12, "time": "2026-12-04T18:17:04Z"}], "left": {}}
+{"key": "US2674751019", "rows": [{"ticker": "DY", "mic": "XNYS", "quote": "USD", "price": 188.695, "time": "2026-12-04T18:43:29Z"}], "left": {}}
+{"key": "US7291321005", "rows": [{"ticker": "PLXS", "mic": "XNAS", "quote": "USD", "price": 202.905, "time": "2026-12-04T18:44:54Z"}], "left": {}}
+{"key": "US71844V2016", "rows": [{"ticker": "PECO", "mic": "XNAS", "quote": "USD", "price": 39.92, "time": "2026-12-04T18:43:57Z"}], "left": {"exchange STU": 1}}
+{"key": "DE000A3E00M1", "rows": [{"ticker": "IOS.DE", "mic": "XETR", "quote": "EUR", "price": 36.32, "time": "2026-12-04T16:35:08Z"}], "left": {}}
+{"key": "US4368932004", "rows": [{"ticker": "HOMB", "mic": "XNYS", "quote": "USD", "price": 27.735, "time": "2026-12-04T18:44:07Z"}], "left": {}}
+{"key": "SE0000379190", "rows": [{"ticker": "CAST.ST", "mic": "XSTO", "quote": "SEK", "price": 137.45, "time": "2026-12-04T16:29:35Z"}], "left": {}}
+{"key": "US26969P1084", "rows": [{"ticker": "EXP", "mic": "XNYS", "quote": "USD", "price": 186.65, "time": "2026-12-04T18:40:02Z"}], "left": {}}
+{"key": "US29278D1054", "rows": [], "left": {"exchange STU": 1, "exchange HAM": 1}}
+{"key": "ES0122060314", "rows": [{"ticker": "FCC.MC", "mic": "XMAD", "quote": "EUR", "price": 11.0, "time": "2026-12-04T16:35:23Z"}], "left": {}}
+{"key": "US6460251068", "rows": [{"ticker": "NJR", "mic": "XNYS", "quote": "USD", "price": 55.9, "time": "2026-12-04T20:40:00Z"}], "left": {}}
+{"key": "IE00BYWZ0333", "rows": [{"ticker": "RBOD.L", "mic": "XLON", "quote": "USD", "price": 12.535, "time": "2026-12-04T16:29:56Z"}], "left": {}}
