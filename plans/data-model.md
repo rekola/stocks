@@ -95,7 +95,7 @@ the same keys.
 
 **A preset is a selection of rows**, a row being a group `(base, quote)` (`GroupKey`) and its *members* every edge of it, whatever market
 and dataset: the row's price, change, high and low and trace are made of them by `combine` (median of three or more, mean of two, the one), a member
-of the fastest kind that has a price (`Timeliness`: realtime, delayed, daily, a fact of the dataset; never mixed), and in the kind one that is behind the newest by more than its window (a minute realtime, an hour delayed) left out while the newest is live; where none is live (every market closed) they all count, within `kClosedWindow` (four days) of the newest. A preset of kinds (or none) takes the groups; a preset that
+of the fastest kind that has a price (`Timeliness`: realtime, delayed, daily, a fact of the dataset; never mixed), and in the kind one that is behind the newest by more than its window (a minute realtime, an hour delayed) left out while the newest is live; where none is live (every market closed) they all count, within `kClosedWindow` (four days) of the newest. What a period says (change, low, high, trace) is made of the members that count and have it, and where none has, of the fastest kind of the others that does (a realtime price has no history). A dataset that says nothing of its timeliness is *unknown*: never left out for being of another kind. A preset of kinds (or none) takes the groups (Commodities not those only on XOFF); a preset that
 names a market takes the groups with a member there and only that market's members count. The quote currency is in the key: prices are not
 converted, so a share in euro and in kronor is two rows. Built (plans/instrument-rows.md).
 

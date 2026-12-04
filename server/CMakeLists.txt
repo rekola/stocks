@@ -1,8 +1,24 @@
-# The market-data server and its ingest (plans/server.md). Included from the top-level file. Both run on the application's own Store
-# (src/model): what they keep is kept by the model's stores, in SQLite files or, where libmariadb was found, in MariaDB (src/model/MariaDbStores.h).
+# The market-data server and its ingest (plans/server.md). Included from the top-level file only when STOCKS_BUILD_SERVER is on: the
+# application needs none of this, nor the libraries below, and a build without the option neither fetches nor compiles them. Both run on the application's own Store
+# (src/model): what they keep is kept by the model's stores, in SQLite files or, where libmariadb was found, in MariaDB (server/market/MariaDbStores.h).
 # Libraries, all pinned and open source:
+#   libmariadb   the MariaDB stores (market/MariaDb*.cpp), where pkg-config finds it; not required
 #   cpp-httplib  the server's HTTP (MIT, one header)
 #   miniz        reads the zip files a dataset downloads (MIT)
+# MariaDB: the stores of the model kept in a MariaDB schema (market/MariaDbStores.cpp), over a thin wrapper of libmariadb's prepared
+# statements. Built where libmariadb is found (pkg-config). The application keeps its own in SQLite, so only the server needs this.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(MARIADB QUIET IMPORTED_TARGET GLOBAL libmariadb)
+endif()
+if(MARIADB_FOUND)
+  add_library(stocks_mariadb STATIC market/MariaDb.cpp market/MariaDbStores.cpp)
+  target_include_directories(stocks_mariadb PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(stocks_mariadb PUBLIC stocks_model PkgConfig::MARIADB)
+else()
+  message(STATUS "The MariaDB stores are not built: they need libmariadb (pkg-config)")
+endif()
+
 set(HTTPLIB_USE_OPENSSL_IF_AVAILABLE OFF CACHE BOOL "" FORCE)
 # gzip for the answers (a client sends Accept-Encoding: gzip): only where zlib is found, and it is not required.
 find_package(ZLIB QUIET)
@@ -35,8 +51,9 @@ set_target_properties(miniz PROPERTIES C_STANDARD 99)
 target_compile_definitions(miniz PUBLIC MINIZ_NO_STDIO)
 
 # Everything provider-free: the bars, the raw file cache, the ingest and the API.
-add_library(market_lib STATIC Bars.cpp Zip.cpp RawCache.cpp Backends.cpp Config.cpp Ingest.cpp Api.cpp)
-target_include_directories(market_lib PUBLIC ${PROJECT_SOURCE_DIR}/src)
+add_library(market_lib STATIC market/Bars.cpp market/Zip.cpp market/RawCache.cpp market/Backends.cpp market/Config.cpp market/Ingest.cpp market/Api.cpp)
+# The sources include "market/..." from here and "model/...", "source/..." from src/.
+target_include_directories(market_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src)
 target_compile_features(market_lib PUBLIC cxx_std_20)
 target_link_libraries(market_lib PUBLIC stocks_model stocks_nodes stocks_http miniz nlohmann_json::nlohmann_json httplib::httplib)
 # A request line of 100 edge ids (Api.h: the cap) is up to about 11.5 KB with every "/", "," and "#" of the longest ids sent as %XX, over the
@@ -49,21 +66,28 @@ endif()
 
 # The offline datasets (market/offline/): loaded when market-ingest is asked, apart from the sources of src/source/ that run beside the
 # browser. The only code in these targets that knows a provider.
-add_library(market_offline STATIC offline/HistData.cpp)
+add_library(market_offline STATIC market/offline/HistData.cpp)
 target_link_libraries(market_offline PUBLIC market_lib)
 
-add_executable(market-ingest market_ingest_main.cpp)
+add_executable(market-ingest market/market_ingest_main.cpp)
 target_link_libraries(market-ingest PRIVATE market_lib market_offline)
-add_executable(market-server market_server_main.cpp)
+add_executable(market-server market/market_server_main.cpp)
 target_link_libraries(market-server PRIVATE market_lib)
 set_target_properties(market-ingest market-server PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # The tests: the keys, the aggregation, the parser, the shift, the ingest with a fake site and the API, on SQLite files, and on MariaDB too
 # where MARKET_TEST_DB_USER is set (see tests/MarketTestSupport.h).
-set(MARKET_TESTS ${PROJECT_SOURCE_DIR}/tests)
-add_executable(market_tests ${MARKET_TESTS}/test_main.cpp ${MARKET_TESTS}/MarketBarsTests.cpp ${MARKET_TESTS}/MarketZipTests.cpp
+# The framework, main and the fake HTTP are the application's (tests/), shared.
+set(MARKET_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+set(SHARED_TESTS ${PROJECT_SOURCE_DIR}/tests)
+add_executable(market_tests ${SHARED_TESTS}/test_main.cpp ${MARKET_TESTS}/MarketBarsTests.cpp ${MARKET_TESTS}/MarketZipTests.cpp
   ${MARKET_TESTS}/HistDataTests.cpp ${MARKET_TESTS}/MarketIngestTests.cpp ${MARKET_TESTS}/MarketApiTests.cpp ${MARKET_TESTS}/MarketConfigTests.cpp ${MARKET_TESTS}/MarketClientTests.cpp)
-target_link_libraries(market_tests PRIVATE market_lib market_offline stocks_market_client)
+target_include_directories(market_tests PRIVATE ${SHARED_TESTS})
+if(TARGET stocks_mariadb)
+  target_sources(market_tests PRIVATE ${MARKET_TESTS}/MariaDbStoreTests.cpp)
+  target_link_libraries(market_tests PRIVATE stocks_mariadb)
+endif()
+target_link_libraries(market_tests PRIVATE market_lib market_offline stocks_market_client SQLiteCpp)
 add_test(NAME market_tests COMMAND market_tests)
 set_tests_properties(market_tests PROPERTIES TIMEOUT 120)
 

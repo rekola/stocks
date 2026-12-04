@@ -28,6 +28,7 @@ class GoldPriceSource : public Source {
   std::vector<std::string> datasetCodes() const override { return {kGoldPriceDataset}; }
   std::string description() const override { return "goldprice.dev: spot prices of gold, silver and copper, in euros and dollars, with daily bars (no key; 15 minutes late)"; }
   void load(Store &, Http &, SourceListener &) override;
+  Timeliness timeliness() const override { return Timeliness::Delayed; }  // 15 minutes late
   std::chrono::milliseconds refreshInterval() const override { return refresh_; }
   std::shared_ptr<HistoryProvider> historyProvider() override { return history_; }
 

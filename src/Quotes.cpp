@@ -9,14 +9,9 @@
 
 namespace {
 
-// A currency is its code ("EUR" of EUR/USD); anything else what the market calls it.
-std::string baseOf(const Snapshot & snapshot, const EdgeKey & key) {
-  // Two facts and no view of the instrument: this is read for every row, and to put them in order.
-  const auto kind = snapshot.attribute(key.base, predicate::kind);
-  if (kind && asText(*kind).value_or("") == kindName(InstrumentKind::Currency))
-    return asText(snapshot.attribute(key.base, predicate::symbol).value_or(Value{})).value_or("");
-  return snapshot.symbol(key);
-}
+// A currency is its code ("EUR" of EUR/USD); anything else its universal ticker, else its ISIN: what a market or dataset calls it is not
+// the row's, since the row is of all of them.
+std::string baseOf(const Snapshot & snapshot, const EdgeKey & key) { return snapshot.ticker(key.base); }
 
 // What the dataset calls it on that market: "EUR/USD" rather than the euro on every row of a base, and the name each market
 // gives an instrument listed on several; the instrument's own where there is none.
@@ -52,11 +47,12 @@ std::vector<EdgeKey> quoteEdges(const Snapshot &snapshot, MarketId market,
   return keys;
 }
 
-std::vector<EdgeKey> allQuoteEdges(const Snapshot & snapshot) {
+std::vector<EdgeKey> allQuoteEdges(const Snapshot & snapshot, std::optional<MarketId> without) {
   // A group is on every market that lists it, and a row once: the first edge found stands for it.
   std::vector<EdgeKey> keys;
   std::unordered_set<GroupKey> seen;
   for (MarketId m : snapshot.edgeMarkets()) {
+    if (without && m == *without) continue;  // a group is a row here only for what it has elsewhere
     std::vector<EdgeKey> of;
     appendEdges(snapshot, m, of);
     for (const EdgeKey & key : of)
@@ -221,7 +217,7 @@ const Mix & Quotes::mix(int r) const {
 std::vector<EdgeKey> Quotes::members(int r) const {
   std::vector<EdgeKey> out;
   for (const Member & m : mix(r).members)
-    if (m.state == MemberState::Used) out.push_back(m.edge);
+    if (m.state == MemberState::Used || m.state == MemberState::Behind || m.state == MemberState::Stale) out.push_back(m.edge);
   return out;
 }
 
@@ -252,7 +248,7 @@ void Quotes::setPeriod(Period period) {
 namespace {
 bool isNumeric(int column) {
   return column == Quotes::PRICE || column == Quotes::CHANGE || column == Quotes::HIGH || column == Quotes::LOW || column == Quotes::VOLUME ||
-         column == Quotes::SIZE;
+         column == Quotes::SIZE || column == Quotes::BID || column == Quotes::ASK;
 }
 size_t numberSlot(int column) {
   switch (column) {
@@ -261,6 +257,8 @@ size_t numberSlot(int column) {
     case Quotes::HIGH: return 2;
     case Quotes::LOW: return 3;
     case Quotes::VOLUME: return 4;
+    case Quotes::BID: return 6;
+    case Quotes::ASK: return 7;
     default: return 5;
   }
 }
@@ -268,15 +266,20 @@ size_t numberSlot(int column) {
 // A volume or a market value as a short number: 1.23M, 45.6k, 789.
 std::string compact(double v) {
   if (v >= 1e12) return fixed(v / 1e12, 2) + "T";
-  if (v >= 1e9) return fixed(v / 1e9, 2) + "G";
+  if (v >= 1e9) return fixed(v / 1e9, 2) + "B";
   if (v >= 1e6) return fixed(v / 1e6, 2) + "M";
   if (v >= 1e3) return fixed(v / 1e3, 1) + "k";
   return fixed(v, 0);
 }
 }  // namespace
 
-bool Quotes::setLayout(bool narrow, bool volume, Size size) {
-  std::vector<int> columns = {ICON, BASE, QUOTE, NAME, PRICE, CHANGE};
+bool Quotes::setLayout(bool narrow, bool volume, Size size, bool sides) {
+  std::vector<int> columns = {ICON, BASE, QUOTE, NAME, PRICE};
+  if (sides) {
+    columns.push_back(BID);
+    columns.push_back(ASK);
+  }
+  columns.push_back(CHANGE);
   if (!narrow) {
     columns.push_back(LOW);
     columns.push_back(HIGH);
@@ -290,6 +293,9 @@ bool Quotes::setLayout(bool narrow, bool volume, Size size) {
   size_ = size;
   return !same;
 }
+
+// The best bid and ask are the members' own (Summary.h `Quote`), the ones that count for the price, combined like it.
+double Quotes::bidAsk(int r, bool bid) const { return groupBidAsk(*snapshot_, mix(r), bid); }
 
 // What was traded over the period in the row's currency (Summary.h `Ranges::traded`), kept like the high and the low.
 double Quotes::volume(int r) const { return groupTraded(*snapshot_, mix(r), period_); }
@@ -321,8 +327,10 @@ std::string Quotes::text(int r, int c) const {
       return isDefined(v) ? priceText(r, v) : "";  // no price yet: nothing, not a zero
     }
     case HIGH:
-    case LOW: {
-      const double v = c == HIGH ? high(r) : low(r);
+    case LOW:
+    case BID:
+    case ASK: {
+      const double v = c == HIGH ? high(r) : c == LOW ? low(r) : bidAsk(r, c == BID);
       return isDefined(v) ? priceText(r, v) : "";  // not known: nothing, not a zero
     }
     case VOLUME:
@@ -365,8 +373,15 @@ std::optional<cellui::Color> Quotes::color(int r, int c) const {
 
 std::optional<double> Quotes::number(int r, int c) const {
   c = own(c);
-  if (c == PRICE || c == CHANGE || c == HIGH || c == LOW || c == VOLUME || c == SIZE) {
-    const double v = c == PRICE ? price(r) : c == CHANGE ? change(r) : c == HIGH ? high(r) : c == LOW ? low(r) : c == VOLUME ? volume(r) : sizeOf(r);
+  if (isNumeric(c)) {
+    const double v = c == PRICE    ? price(r)
+                     : c == CHANGE ? change(r)
+                     : c == HIGH   ? high(r)
+                     : c == LOW    ? low(r)
+                     : c == VOLUME ? volume(r)
+                     : c == BID    ? bidAsk(r, true)
+                     : c == ASK    ? bidAsk(r, false)
+                                   : sizeOf(r);
     return isDefined(v) ? std::optional<double>(v) : std::nullopt;
   }
   return std::nullopt;
@@ -384,6 +399,8 @@ void Quotes::build(int column) const {
                                   : column == HIGH   ? high(r)
                                   : column == LOW    ? low(r)
                                   : column == VOLUME ? volume(r)
+                                  : column == BID    ? bidAsk(r, true)
+                                  : column == ASK    ? bidAsk(r, false)
                                                      : sizeOf(r);
     }
   } else if (column < HISTORY) {

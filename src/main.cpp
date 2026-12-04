@@ -1,43 +1,9 @@
-// The stock browser: cellui's Table, TagBar and trace chart over a store of
-// candles that data sources fill on a thread of their own.
-//   stocks                 on the display cellui picks, with Nordnet's data, or
-//   Yahoo's if Nordnet gives nothing, and the small loaders (spfb, ecb, every funds:SCHEMA of data/funds, every metals:SCHEMA of data/metals); --source replaces that set stocks --ui terminal   in the terminal;
-//   --ui window  in a window stocks --source NAME   the data source (several,
-//   comma-separated, run at once): auto (the default: nordnet, and yahoo if
-//   nordnet gives nothing),
-//                          nordnet, yahoo, spfb (the Bank of Finland: the Euribor rates), ecb (the €STR), goldprice (goldprice.dev: spot prices and
-//                          daily bars of gold, silver and copper, in euros and dollars), gold-api (gold-api.com: spot
-//                          prices of gold and other metals, in euros and dollars), physical (physical metals held in hand: a gold
-//                          bar by the gram, a gold coin by the ounce, a platinum bar, estimated from the spot prices another
-//                          source gives; it runs beside the default), sifter (the Sifter Fund's share classes), funds:SCHEMA (a fund company: a
-//                          schema in data/funds, or a schema file), metals:SCHEMA (the daily prices of metals from a provider: a schema in
-//                          data/metals, or a schema file) or synthetic
-//   stocks --source market-server   the market-data server (src/market) is the whole supply of data: every instrument and bar it has,
-//                          under the datasets that wrote them, and nothing from the providers; it runs alone (--source market-server
-//                          with another source is refused, and it replaces the default set)
-//   stocks --market-server URL  where that server is (default http://127.0.0.1:8080; else the environment variable STOCKS_MARKET_SERVER)
-//   stocks --lists DIR     the instrument lists of the yahoo and synthetic
-//   sources (default: data/lists) stocks --facts FILE    where what the sources
-//   said of instruments, markets and datasets is kept between runs (default:
-//   facts.sqlite in the
-//                          user's data directory); --no-facts runs without it
-//   stocks --portfolios FILE  where the user's own portfolios are kept (default: portfolios.sqlite beside the facts file);
-//                          --no-portfolios keeps them for the session only
-//   stocks --summaries DIR  where the summaries of the edges (the last price, bid and ask and the queues behind the sparklines) are kept
-//                          between runs, one file for each dataset (default: summaries/ beside the facts file); --no-summaries runs without
-//   stocks --market MIC    of those lists, load only that market, e.g. XHEL;
-//   XXXX is the indices, spot prices and currency pairs (repeatable)
-// Keys: arrows, PgUp/PgDn, Home/End move; Tab moves between the tags and the
-// table; M-x (Ctrl+Shift+P)
-// opens the command palette; q quits. Clicking a heading sorts, clicking a tag
-// or row chooses it, the wheel scrolls.
+// The stock browser: cellui's Table, TagBar and trace chart over a store of candles that data sources fill on a thread of their own.
 #include "Browser.h"
-#include "Synthetic.h"
 #include "history/HistoryLoader.h"
 #include "icons/IconLoader.h"
 #include "model/SqliteFactStore.h"
 #include "model/SqliteSummaryStore.h"
-#include "source/AutoSource.h"
 #include "source/SourceRunner.h"
 #include "source/NordnetSource.h"
 #include "source/FundSource.h"
@@ -67,8 +33,7 @@
 
 namespace {
 
-// The adapters there are, by the name the user picks them with. One runs at a time: "auto" is Nordnet, and Yahoo if Nordnet
-// gives nothing.
+// The loaders there are, by the name the user picks them with.
 // `funds:NAME` is the fund adapter with the schema NAME (data/funds/NAME.json) or the schema file NAME; `error` says what is wrong with a schema.
 std::unique_ptr<Source> makeSource(const std::string & name, const ListSpec & lists, const std::string & market_server_url, std::string & error) {
   if (name.rfind("funds:", 0) == 0) {
@@ -76,7 +41,6 @@ std::unique_ptr<Source> makeSource(const std::string & name, const ListSpec & li
     if (!FundSchema::load(name.substr(6), schema, error)) return nullptr;
     return std::make_unique<FundSource>(std::move(schema));
   }
-  if (name == "auto") return std::make_unique<AutoSource>(std::make_unique<NordnetSource>(), std::make_unique<YahooSource>(lists));
   if (name == "yahoo") return std::make_unique<YahooSource>(lists);
   if (name == "nordnet") return std::make_unique<NordnetSource>();
   if (name.rfind("metals:", 0) == 0) {
@@ -102,20 +66,18 @@ std::unique_ptr<Source> makeSource(const std::string & name, const ListSpec & li
   }
   if (name == "sifter") return std::make_unique<SifterSource>();
   if (name == "spfb") return std::make_unique<SuomenPankkiSource>();
-  if (name == "synthetic") return std::make_unique<SyntheticSource>(lists);
   return nullptr;
 }
 
-// What runs when no --source is given: the market data ("auto") and the small loaders that have no options of their own (the rates, the
-// €STR, the spot prices of goldprice.dev and gold-api.com, the estimate of the physical metals and every fund company schema of data/funds), so they are there without being asked for.
+// What runs when no --source is given: every loader but the whole supply on its own (market-server).
 std::string defaultSources() {
-  std::string names = "auto,spfb,ecb,goldprice,gold-api,physical,sifter";  // physical estimates the metals held in hand from the spot prices the others give
+  std::string names = "nordnet,yahoo,spfb,ecb,goldprice,gold-api,physical,sifter";  // physical estimates the metals held in hand from the spot prices the others give
   for (const std::string & name : schemaNames("funds")) names += ",funds:" + name;
   for (const std::string & name : schemaNames("metals")) names += ",metals:" + name;
   return names;
 }
 
-constexpr const char * kSourceNames = "auto, nordnet, yahoo, spfb, ecb, goldprice, gold-api, physical, sifter, market-server, funds:SCHEMA, metals:SCHEMA, synthetic";
+constexpr const char * kSourceNames = "nordnet, yahoo, spfb, ecb, goldprice, gold-api, physical, sifter, market-server, funds:SCHEMA, metals:SCHEMA";
 
 }  // namespace
 
@@ -174,8 +136,7 @@ int main(int argc, char ** argv) {
               "] [--facts FILE | --no-facts] [--portfolios FILE | --no-portfolios] [--summaries DIR | --no-summaries] [--lists DIR] [--market MIC]... [--market-server URL]");
     }
   }
-  // One source, for now: the instrument lists are the yahoo source's own (and the synthetic one follows them); each reads
-  // them when it loads.
+  // One source, for now: the instrument lists are the yahoo source's own; it reads them when it loads.
   if (source_name.empty()) source_name = defaultSources();
   if (market_server_url.empty())
     if (const char * env = std::getenv("STOCKS_MARKET_SERVER"); env && *env) market_server_url = env;
@@ -274,7 +235,7 @@ int main(int argc, char ** argv) {
       store, makeHttp(), HistoryLoader::Options{}, [&inbox] { inbox.post(StoreChanged{}); },
       [&inbox](std::string text) { inbox.post(SourceMessage{std::move(text)}); });
   // A source that has the history of what it found, but not with the rest, hands the loader what loads it when it is wanted. This is
-  // before any source has run: "auto" hands over one that follows its choice, so it is asked for once, here.
+  // before any source has run: each source is asked for it once, here.
   for (const auto & s : sources) history->addProvider(s->historyProvider());
   Browser browser(*app, store, icons, history);
   SourceRunner runner(

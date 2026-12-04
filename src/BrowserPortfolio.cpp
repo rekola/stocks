@@ -248,7 +248,7 @@ void Browser::trade(portfolio::Side side) {
     const EdgeKey & edge = quotes->edge(row);
     instrument = edge.base;
     quote = edge.quote;
-    label = snapshot->symbol(edge);
+    label = snapshot->ticker(edge.base);
     if (label.empty()) label = snapshot->name(NodeRef(edge.base));
     buyable = portfolio::tradable(*snapshot, quotes->group(row));
     const double last = quotes->mix(row).price;

@@ -47,26 +47,27 @@ key. There are two keymaps: the terminal one (Emacs-like) and the desktop one.
 | `add-to-watchlist`, `remove-from-watchlist` | put the row on the Watchlist, or take it off | | |
 | `undo` | take back your last change: a trade, a new, renamed or deleted portfolio | `C-x u`, `C-/` | `Ctrl+Z` |
 | `redo` | make it again | `C-M-_` | `Ctrl+Y` |
+| `toggle-fullscreen` | the window fills the screen, or goes back (not in a terminal) | | `F11` |
 | `quit` | leave | `q`, `C-x C-c` | `q`, `Ctrl+Q` |
 
 ## Markets
 
-The tags of Markets are presets: Commodities, Nasdaq Helsinki, Currencies (including the crypto coins), Indices, Funds, Physical, All and
+The tags of Markets are presets: Commodities, Nasdaq Helsinki, Currencies (including the crypto coins), Indices, Funds, ETFs, Certificates, Physical, All and
 the Watchlist. Each row is one instrument in one unit (a share in euro, gold in dollars), whatever markets and datasets price it (see the
 [data model](../plans/data-model.md)): the price, the change, the low and high and the trace are the median of their values (the mean where
-there are two), so a share listed on two markets and given by three sources is one row, and one wrong source does not move it. Datasets differ in how timely they are (the `timeliness` fact of a dataset, which its source states when the program starts: `realtime`, `delayed`, `daily`; none said is delayed;
-today gold-api is realtime and the ECB, Bank of Finland, Kar, Sifter and the funds are daily), and the
+there are two), so a share listed on two markets and given by three sources is one row, and one wrong source does not move it. Datasets differ in how timely they are (the `timeliness` fact of a dataset, which its source states when the program starts: `realtime`, `delayed`, `daily`; none said is unknown, which is never left out for being slower than another kind nor makes another be;
+today gold-api is realtime, goldprice and the physical estimate are delayed, and the ECB, Bank of Finland, Kar, Sifter and the funds are daily), and the
 fastest kind that has a price makes the row: realtime prices, else delayed, else daily, never mixed (a delayed price is older than it looks, a daily one has no
 exact second). Realtime sources are read every 20 seconds, all at once, at the same multiples of the clock, so what they say is of one moment. Among realtime prices, one more than a minute behind the newest is left out while the newest is live; among delayed ones an hour. Where none is live
-(a weekend, a night), they all count, the median of the last prices, and only one that stopped days before the others is left out. A share in euro on one market and in kronor on another is two rows: prices are not converted. The table shows no market: **Show info**
+(a weekend, a night), they all count, the median of the last prices, and only one that stopped days before the others is left out. A share in euro on one market and in kronor on another is two rows: prices are not converted. The price is the one of the fastest kind, but the change, the low and high and the trace of a period are made of the datasets that have that period: a realtime price with no history (gold-api) gives the price, and the longer the period, the fewer datasets reach it, so the ten years are the ones of the slower datasets that do. The table shows no market: **Show info**
 has a Sources section with what each market and dataset says, when, and whether it counts, and the chart over the table says how many make the line and how
-much they disagree at the cursor. The presets of kinds (Commodities, Currencies, Indices, Funds) and All take every market; **Nasdaq Helsinki** and **Physical**
+much they disagree at the cursor. The presets of kinds (Commodities, Currencies, Indices, Funds, ETFs, Certificates) and All take every market (Commodities not what is only held in hand, which is Physical's); **Nasdaq Helsinki** and **Physical**
 are the exception, a preset of one market, and show what that market says: its own prices, and only its own.
 On a wide display (140 columns or more) five presets have more columns before the trace: **Turnover**, what the datasets that count traded over the chosen period, in the row's currency (volume times close, added up over the period's bars, as the
 high and the low are; empty for a row not priced in a currency or whose bars do not reach back over the period) (Commodities, Nasdaq Helsinki, All and the Watchlist), and the size of the issue: **Mkt cap**, a company's market value (Nasdaq Helsinki, All and the
 Watchlist), and **Net assets**, a fund's (Funds). Both are the number of shares (units, for a fund) kept for the instrument times the row's price now, so
 they rise and fall with the price between the times a provider says anything. The number of shares comes from the provider's page of the company (asked for
-300 at a time); a fund does not say its units, so they are its net assets over its NAV at the time its list says them. Short numbers (1.23M, 45.6k), empty
+300 at a time); a fund does not say its units, so they are its net assets over its NAV at the time its list says them. Short numbers (1.23M, 4.56B, 45.6k), empty
 where a row has no number of shares. The presets of currency pairs, indices and physical metals have neither, and a narrower display hides them. A sort by
 one of them stays where the next preset has it and is dropped where it has not. Funds of the providers' own lists (not Nordnet's) have no units yet.
 
@@ -170,7 +171,6 @@ name, or several separated by commas.
 | `sifter` | NAV history of the Sifter Fund's PA, PB and PI share classes, no key |
 | `funds:NAME` | a fund company described by `data/funds/NAME.json` (shown under All) |
 | `metals:NAME` | the daily prices of metals from a provider described by `data/metals/NAME.json` (the schemas that come with the program are `kar` and `tavex`) |
-| `synthetic` | made-up prices for the instruments in the lists, no network |
 | `market-server` | the [market-data server](market-server.md#in-the-app): every instrument and bar it has, and nothing from the providers. It runs alone |
 
 ### Instrument lists
@@ -192,7 +192,7 @@ Each row has seven fields:
    A row with no code is on no market (`XXXX`: an index, a currency pair).
 
 The fallback asks for one instrument at a time, so loading all of them takes about a quarter of an hour and some
-40 MB. `--market MIC` (repeatable) loads one market only; `--source synthetic` loads none. `--lists DIR` reads
+40 MB. `--market MIC` (repeatable) loads one market only. `--lists DIR` reads
 another directory.
 
 The scripts under `tools/lists` rebuild the files: the Finnish list and the currency pairs from their candidate
@@ -205,6 +205,12 @@ An instrument whose source gives no ISIN (zinc, lead, some indices, the coins, t
 `src/source/KnownIsins.h`: the real ISIN where there is one, otherwise one of ours (`ZZ…`, numbered). The file's head
 says how to add one, and it does not compile with an invalid or repeated ISIN. A row with no ISIN is not kept, and
 the status line says so.
+
+The first column of a row (the **Base**) is never a market's or a dataset's symbol: a thing listed on several markets or given by
+several sources has one symbol for each, every adapter takes its own for universal, and none can know. It is the instrument's
+**universal ticker** (`XAU`, `BTC`, `SPX`) where the program knows one, else the instrument's key: the ISIN, or a currency's code. The
+tickers are one table of ISINs in `src/model/Tickers.h`, kept by hand; no adapter says one. A share has no universal ticker, so it shows
+its ISIN; the listing's symbols are in **Show info**, member by member.
 
 ### Spot prices of metals
 
@@ -308,7 +314,7 @@ See [plans/data-model.md](../plans/data-model.md) ("The summary") for the design
 - `stocks_tests` drives the browser on a test display (no terminal or window): keys in, what it shows out. A test
   fails for a command without a description: define every command with one
   (`app.commands().define(name, description, fn)`).
-- `market_tests` tests the market-data server on SQLite files, and on MariaDB where `MARKET_TEST_DB_USER` (and
+- `market_tests` (only when configured with `-DSTOCKS_BUILD_SERVER=ON`; the server is not part of the application's build) tests the market-data server on SQLite files, and on MariaDB where `MARKET_TEST_DB_USER` (and
   `MARKET_TEST_DB_PASSWORD`, `MARKET_TEST_DB_HOST`, `_PORT`, `_SOCKET`) name a user that may make and drop schemas
   `market_test_*` and `stocks_test_*`. They say SKIPPED where it is not set.
 

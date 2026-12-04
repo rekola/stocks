@@ -524,7 +524,6 @@ TEST(an_answer_that_is_not_a_summary_writes_nothing_is_said_and_is_not_counted_a
   Loaded w;
   const auto good = w.server.answer;
   // Three bad answers in a row (a proxy's page, a server starting) are Later for every edge, and said once each time they differ.
-  int request = 0;
   for (const char * body : {"<html>Bad gateway</html>", R"({"instruments": [{"id": "x"}], "missing": 3})", "nonsense"}) {
     w.server.answer = [body](const std::string &) { return ok(body); };
     const auto outcomes = loadBatch(w, {kEurusd, kGold}, MarketServerHistory::Daily);
@@ -532,7 +531,6 @@ TEST(an_answer_that_is_not_a_summary_writes_nothing_is_said_and_is_not_counted_a
     CHECK(w.store->snapshot()->queues(kEurusd).empty());
     const auto notices = w.source.historyProvider()->takeNotices();
     CHECK(notices.size() == 1 && notices[0].find("not a summary") != std::string::npos);
-    request++;
   }
   // Then a real one: the edges load from it, none is Missing, and what the bad answers did not use up is intact.
   w.server.answer = good;

@@ -108,27 +108,12 @@ target_include_directories(stocks_nodes PUBLIC src)
 target_link_libraries(stocks_nodes PUBLIC stocks_model)
 target_compile_definitions(stocks_nodes PUBLIC STOCKS_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
-add_library(stocks_lib STATIC src/Browser.cpp src/BrowserPortfolio.cpp src/Positions.cpp src/News.cpp src/AttributeView.cpp src/TransactionsView.cpp src/Quotes.cpp src/Synthetic.cpp src/icons/IconLoader.cpp src/history/HistoryLoader.cpp src/source/NordnetHistory.cpp src/source/YahooSource.cpp src/source/YahooHistory.cpp src/source/NordnetSource.cpp src/source/SourceRunner.cpp src/source/DatasetCodes.cpp src/source/AutoSource.cpp
+add_library(stocks_lib STATIC src/Browser.cpp src/BrowserPortfolio.cpp src/Positions.cpp src/News.cpp src/AttributeView.cpp src/TransactionsView.cpp src/Quotes.cpp src/PricePopup.cpp src/icons/IconLoader.cpp src/history/HistoryLoader.cpp src/source/NordnetHistory.cpp src/source/YahooSource.cpp src/source/YahooHistory.cpp src/source/NordnetSource.cpp src/source/SourceRunner.cpp src/source/DatasetCodes.cpp
   src/source/FundRows.cpp src/source/FundSource.cpp src/source/NordnetDetails.cpp src/source/Countries.cpp src/source/NordnetNews.cpp src/source/SuomenPankkiSource.cpp src/source/EcbSource.cpp src/source/PhysicalSource.cpp src/source/GoldApiSource.cpp src/source/GoldPriceSource.cpp src/source/GoldPriceHistory.cpp src/source/SeriesReader.cpp src/source/SchemaFile.cpp src/source/MetalSource.cpp src/source/SifterSource.cpp)
 target_include_directories(stocks_lib PUBLIC src)
 target_link_libraries(stocks_lib PUBLIC cellui stocks_model stocks_nodes stocks_http stocks_market_client httpclient::httpclient nlohmann_json::nlohmann_json pugixml::pugixml)
 target_compile_definitions(stocks_lib PUBLIC STOCKS_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
   STOCKS_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
-
-# MariaDB: the stores of the model kept in a MariaDB schema (src/model/MariaDbStores.cpp), over a thin wrapper of libmariadb's prepared
-# statements, for a server. Built where libmariadb is found (pkg-config); not on Windows. The application keeps its own in SQLite.
-if(NOT WIN32)
-  find_package(PkgConfig QUIET)
-  if(PkgConfig_FOUND)
-    pkg_check_modules(MARIADB QUIET IMPORTED_TARGET GLOBAL libmariadb)
-  endif()
-endif()
-if(MARIADB_FOUND)
-  add_library(stocks_mariadb STATIC src/model/MariaDb.cpp src/model/MariaDbStores.cpp)
-  target_link_libraries(stocks_mariadb PUBLIC stocks_model PkgConfig::MARIADB)
-else()
-  message(STATUS "The MariaDB stores are not built: they need libmariadb (pkg-config)")
-endif()
 
 add_executable(stocks src/main.cpp)
 
@@ -175,19 +160,20 @@ endif()
 # The browser on a test display: keys in, what it shows out. cellui's test display
 # (TestBackend) is built where there is a POSIX event loop, so not on Windows.
 if(NOT WIN32)
-  add_executable(stocks_tests tests/test_main.cpp tests/BrowserTests.cpp tests/ModelTests.cpp tests/SourceTests.cpp tests/InstrumentListsTests.cpp tests/NordnetTests.cpp tests/HistoryTests.cpp tests/NordnetHistoryTests.cpp tests/DatesTests.cpp tests/IconTests.cpp tests/FundTests.cpp tests/DataDirectoryTests.cpp tests/FactTests.cpp tests/NodeKeyTests.cpp tests/NordnetDetailsTests.cpp tests/NordnetNewsTests.cpp tests/SuomenPankkiTests.cpp tests/EcbTests.cpp tests/PortfolioTests.cpp tests/PortfolioFileTests.cpp tests/PhysicalTests.cpp tests/KnownIsinsTests.cpp tests/GoldApiTests.cpp tests/GoldPriceTests.cpp tests/SeriesReaderTests.cpp tests/MetalTests.cpp tests/SifterTests.cpp tests/SummaryTests.cpp tests/SummaryStoreTests.cpp tests/BarStoreTests.cpp tests/GroupTests.cpp tests/MarketServerTests.cpp)
+  add_executable(stocks_tests tests/test_main.cpp tests/Synthetic.cpp tests/BrowserTests.cpp tests/ModelTests.cpp tests/SourceTests.cpp tests/InstrumentListsTests.cpp tests/NordnetTests.cpp tests/HistoryTests.cpp tests/NordnetHistoryTests.cpp tests/DatesTests.cpp tests/IconTests.cpp tests/FundTests.cpp tests/DataDirectoryTests.cpp tests/FactTests.cpp tests/NodeKeyTests.cpp tests/NordnetDetailsTests.cpp tests/NordnetNewsTests.cpp tests/SuomenPankkiTests.cpp tests/EcbTests.cpp tests/PortfolioTests.cpp tests/PortfolioFileTests.cpp tests/PhysicalTests.cpp tests/KnownIsinsTests.cpp tests/GoldApiTests.cpp tests/GoldPriceTests.cpp tests/SeriesReaderTests.cpp tests/MetalTests.cpp tests/SifterTests.cpp tests/SummaryTests.cpp tests/SummaryStoreTests.cpp tests/BarStoreTests.cpp tests/GroupTests.cpp tests/MarketServerTests.cpp)
   target_link_libraries(stocks_tests PRIVATE stocks_lib SQLiteCpp)  # the tests of the file make an old one with it
-  if(TARGET stocks_mariadb)
-    target_sources(stocks_tests PRIVATE tests/MariaDbStoreTests.cpp)
-    target_link_libraries(stocks_tests PRIVATE stocks_mariadb)
-  endif()
   add_test(NAME stocks_tests COMMAND stocks_tests)
   set_tests_properties(stocks_tests PROPERTIES TIMEOUT 60)
 endif()
 
-# The market-data server and its ingest (src/market, plans/server.md). Not built on Windows.
-if(NOT WIN32)
-  add_subdirectory(src/market)
+# The market-data server and its ingest (server/, plans/server.md): off unless asked for, so that building the application fetches and
+# compiles none of the server's libraries (cpp-httplib, miniz, zlib, libmariadb). Not built on Windows.
+option(STOCKS_BUILD_SERVER "Build market-server and market-ingest, and their tests" OFF)
+if(STOCKS_BUILD_SERVER)
+  if(WIN32)
+    message(FATAL_ERROR "STOCKS_BUILD_SERVER: the market-data server is not built on Windows")
+  endif()
+  add_subdirectory(server)
 endif()
 
 # Warnings are errors for our own code (as in synth). They are set on our targets only, never in CMAKE_CXX_FLAGS: that would

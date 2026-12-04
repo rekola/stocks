@@ -6,14 +6,14 @@ in [data-model.md](data-model.md); this is the other end of it.
 
 ## The MVP as built
 
-`market-ingest` and `market-server` (`src/market/`; the HistData adapter is in `src/market/offline/`, apart from the realtime sources of
+`market-ingest` and `market-server` (`server/market/`; the HistData adapter is in `server/market/offline/`, apart from the realtime sources of
 `src/source/`); how to run them is in docs/market-server.md. Both run on the application's own `Store` (`src/model`): the ingest is a source that runs on
 request. It makes its nodes with the helpers the sources use (`currencyNode`, `quoteNode`, `addInstrumentUnlessSaid`; ISINs from
 `source/KnownIsins.h`), sets a listing and writes `appendCandles`; the store derives the summaries (quote and queues, with the retention of each
 resolution), and hands what changed to its stores. The server restores a store from the same stores and answers from its snapshot.
 
 - **The stores.** The model has three, each an interface with a SQLite implementation (the application's) and a MariaDB one (a server's, in
-  `MariaDbStores.cpp`, over a thin wrapper of libmariadb's prepared statements in `MariaDb.cpp`): `FactStore` (the node attributes),
+  `server/market/MariaDbStores.cpp`, over a thin wrapper of libmariadb's prepared statements in `server/market/MariaDb.cpp`): `FactStore` (the node attributes),
   `SummaryStores` (the quote and the queues of each edge, a queue as a blob) and `BarStore` (every bar, one row each; new, `StoreOptions::bars`).
 - **Resolutions, as the application's periods feed on them:** 5m (1 day), 1h (7 days), 1d (365 days) and 1w (10 years, keyed by the day number
   of the Monday) for the day, the week, the month and the quarter, the year, 3 years and 10 years. The queues keep those windows; the bars of the
@@ -21,7 +21,7 @@ resolution), and hands what changed to its stores. The server restores a store f
 - **Instruments.** An FX pair is an edge between two currency nodes (no ISIN); gold and silver are the commodity by the ISINs the sources share;
   oil and the indices are instruments by their ISINs (given by the owner), an index quoted in points as everywhere in the application. The
   dataset is `HISTDATA`, the market XXXX. A pair with no data in the current year is not carried.
-- **API.** `/health`, `/instruments` and `/summary` (see `src/market/Api.h`, which has the contract), unversioned for now. An instrument is its
+- **API.** `/health`, `/instruments` and `/summary` (see `server/market/Api.h`, which has the contract), unversioned for now. An instrument is its
   edge: `BASE/QUOTE/MARKET/DATASET`, the four keys as NodeKey text (`EUR/USD/XXXX/HISTDATA`), which is the one id the API returns and takes
   (`?edge=ID[,ID]`, at most 100 ids, repeatable, empty items skipped; `?dataset=CODE`; `?resolution=R[,R]` on `/summary`); never its symbol, which two
   datasets can share. Each instrument carries its edge, its dataset's code and name, its listing and what a client needs to make the base node

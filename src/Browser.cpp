@@ -3,6 +3,7 @@
 #include "AttributeView.h"
 #include "TransactionsView.h"
 #include "News.h"
+#include "PricePopup.h"
 #include "Quotes.h"
 #include "model/Dates.h"
 #include "source/Source.h"
@@ -34,13 +35,16 @@ struct Preset {
   // one of a mix (All, the watchlist) has them, empty where a row has no number.
   bool volume = false;
   Quotes::Size size = Quotes::Size::None;
+  const char * without = nullptr;  // of every market but not the groups that are only on this one (Commodities: the physical items are on XOFF only)
 };
 constexpr Preset kPresets[] = {
-    {"Commodities", "show-commodities", nullptr, InstrumentKind::Commodity, nullptr, true},
+    {"Commodities", "show-commodities", nullptr, InstrumentKind::Commodity, nullptr, true, Quotes::Size::None, kOffExchange},
     {"Nasdaq Helsinki", "show-nasdaq-helsinki", "XHEL", {}, nullptr, true, Quotes::Size::MarketCap},
     {"Currencies", "show-currencies", nullptr, {InstrumentKind::Currency, InstrumentKind::Crypto}},  // the coins are money too
     {"Indices", "show-indices", nullptr, InstrumentKind::Index},
     {"Funds", "show-funds", nullptr, InstrumentKind::Fund, nullptr, false, Quotes::Size::NetAssets},  // of every market, whoever lists them
+    {"ETFs", "show-etfs", nullptr, InstrumentKind::Etf, nullptr, true},                // of every market
+    {"Certificates", "show-certificates", nullptr, InstrumentKind::Certificate, nullptr, true},
     // What is held in hand and traded off exchange: the estimated gold bar and coin now, platinum and scrap gold when they come. Commodities on XOFF.
     {"Physical", "show-physical", kOffExchange, InstrumentKind::Commodity},
     {"All", "show-all", nullptr, {}, nullptr, true, Quotes::Size::MarketCap},
@@ -86,7 +90,7 @@ constexpr const char * kMenuGlyph = "\xE2\x89\xA1";
 
 Quotes::Scope scopeOf(const Snapshot & snapshot, const Preset & preset) {
   if (!preset.mic)
-    return {.all = true, .kinds = preset.kinds};
+    return {.all = true, .without = preset.without ? snapshot.findMarket(preset.without) : std::nullopt, .kinds = preset.kinds};
   return {.market = snapshot.findMarket(preset.mic), .kinds = preset.kinds};
 }
 
@@ -99,7 +103,7 @@ std::vector<EdgeKey> edgesOf(const Snapshot & snapshot, const Preset & preset) {
     return keys;
   }
   if (!preset.mic) {
-    std::vector<EdgeKey> keys = allQuoteEdges(snapshot);
+    std::vector<EdgeKey> keys = allQuoteEdges(snapshot, preset.without ? snapshot.findMarket(preset.without) : std::nullopt);
     std::erase_if(keys, [&](const EdgeKey & k) { return !preset.kinds.admits(snapshot.kind(k.base)); });
     return keys;
   }
@@ -131,7 +135,7 @@ constexpr int kLinkCols = 52;
 
 Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_ptr<IconLoader> icons,
                  std::shared_ptr<HistoryLoader> history)
-    : app_(app), store_(std::move(store)), icons_(std::move(icons)), history_(std::move(history)), tags_(app.root()), periods_(app.root()), table_(app.root(), app.charts()), info_(app.root()), hint_(app.root()), link_(app.root()), status_(app.root()) {
+    : app_(app), store_(std::move(store)), icons_(std::move(icons)), history_(std::move(history)), tags_(app.root()), periods_(app.root()), table_(app.root(), app.charts()), info_(app.root()), hint_(app.root()), link_(app.root()), status_(app.root()), price_popup_(app.root()) {
   tags_.attach(app.widgets());
   periods_.attach(app.widgets());
   table_.attach(app.widgets());
@@ -204,6 +208,21 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     app_.requestFrame();
     return Handled::no;
   });
+  // The pointer resting on a price opens the table of the datasets it is made from; a press, the wheel or a key closes it, and the frame brings it
+  // up to date (the prices, the sort or the scroll position may have changed under it).
+  hovered_ = table_.cell_hovered.connect([this](int row, int column) {
+    hover_row_ = row;
+    hover_column_ = column;
+    updatePricePopup(row, column);
+  });
+  auto close = [this](auto &&...) {
+    hover_row_ = hover_column_ = -1;
+    price_popup_.hide();
+    return Handled::no;
+  };
+  pressed_ = table_.on<MouseDown>(close, Phase::capture);
+  wheeled_ = table_.on<Wheel>(close, Phase::capture);
+  key_ = table_.on<KeyDown>(close, Phase::capture);
   message_ = app.message.connect([this](const std::string & text) { status_.setMessage(text); });
   tags_.select(0);
   app.input().setFocus(&table_);
@@ -212,6 +231,7 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     requestIcons();
     requestHistory();
     const bool waiting = flushUpdates();
+    if (price_popup_.visible()) updatePricePopup(hover_row_, hover_column_);
     if (table_.tick(seconds) || waiting) app_.requestFrame();
   });
 }
@@ -229,16 +249,21 @@ void Browser::setColumns() {
     const auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
     // Three steps by the width of the display (Fit). There is no column for the market or the dataset: a row is what its markets and datasets say
     // together, and Show info says which.
-    //   narrow (80)   no Low and High columns (the table has 8): icon 2, Base 7, Quote 5, Price 9, Change 10, trace 10, menu 1 and 7 gaps
-    //                 leave the Name 28 cells at 80 columns (the scrollbar has the last one);
-    //   medium (110)  all 10: Base 8, Quote 6, Price 9, Change 11, Low 9, High 9, trace 12, menu 1 and 9 gaps leave the Name 33 at 110;
-    //   wide (140)    trace 16: the Name has 55 at 140.
+    //   narrow (80)   no Low and High columns (the table has 8): icon 2, Base 12 (an ISIN), Quote 5, Price 9, Change 10, trace 10, menu 1 and 7 gaps
+    //                 leave the Name 23 cells at 80 columns (the scrollbar has the last one);
+    //   medium (110)  all 10: Base 12, Quote 6, Price 9, Change 11, Low 9, High 9, trace 12, menu 1 and 9 gaps leave the Name 29 at 110;
+    //   wide (140)    trace 16, and Bid and Ask 9 each: the Name has about 35 at 140.
     std::vector<cellui::TableColumn> columns = {{.title = "", .width = 2, .sortable = false, .icon = true, .icon_fallback = true},
-                                                {.title = "Base", .width = fit_ == Fit::Narrow ? 7 : 8},
+                                                {.title = "Base", .width = 12},
                                                 {.title = "Quote", .width = fit_ == Fit::Narrow ? 5 : 6},
                                                 {.title = "Name", .width = 0},
-                                                {.title = "Price", .width = 9, .align = Align::RIGHT},
-                                                {.title = changeTitle(period_), .width = fit_ == Fit::Narrow ? 10 : 11, .align = Align::RIGHT}};
+                                                {.title = "Price", .width = 9, .align = Align::RIGHT}};
+    // The best bid and ask the sources say, beside the price, where the display has room (arrangeColumns).
+    if (quotes && quotes->has(Quotes::BID)) {
+      columns.push_back({.title = "Bid", .width = 9, .align = Align::RIGHT});
+      columns.push_back({.title = "Ask", .width = 9, .align = Align::RIGHT});
+    }
+    columns.push_back({.title = changeTitle(period_), .width = fit_ == Fit::Narrow ? 10 : 11, .align = Align::RIGHT});
     if (fit_ != Fit::Narrow) {
       columns.push_back({.title = lowTitle(period_), .width = 9, .align = Align::RIGHT});
       columns.push_back({.title = highTitle(period_), .width = 9, .align = Align::RIGHT});
@@ -253,7 +278,7 @@ void Browser::setColumns() {
   }
   const auto positions = std::dynamic_pointer_cast<Positions>(table_.model());
   table_.setColumns({{.title = "", .width = 2, .sortable = false, .icon = true, .icon_fallback = true},
-                     {.title = "Symbol", .width = 7},
+                     {.title = "Symbol", .width = 12},
                      {.title = "Name", .width = 0},
                      {.title = "Quantity", .width = 8, .align = Align::RIGHT},
                      {.title = "Avg cost", .width = 8, .align = Align::RIGHT},
@@ -281,7 +306,7 @@ void Browser::showPeriod(Period period) {
 
 bool Browser::arrangeColumns(Quotes & quotes, int preset) const {
   const bool wide = fit_ == Fit::Wide;
-  return quotes.setLayout(fit_ == Fit::Narrow, wide && kPresets[preset].volume, wide ? kPresets[preset].size : Quotes::Size::None);
+  return quotes.setLayout(fit_ == Fit::Narrow, wide && kPresets[preset].volume, wide ? kPresets[preset].size : Quotes::Size::None, wide);
 }
 
 void Browser::showPreset(int i) {
@@ -379,6 +404,21 @@ void Browser::requestHistory() {
   history_minute_ = minute;
   std::swap(history_edges_, history_scratch_);
   history_->want(history_edges_, period_);
+}
+
+// The popup is open while the pointer rests on a price of the Markets table whose row has datasets behind it: under that row, at the Price column.
+void Browser::updatePricePopup(int row, int column) {
+  const auto quotes = context_ == Context::Markets ? std::dynamic_pointer_cast<Quotes>(table_.model()) : nullptr;
+  if (!quotes || row < 0 || column < 0 || column != quotes->tableColumn(Quotes::PRICE)) return price_popup_.hide();
+  if (row >= quotes->rowCount()) return price_popup_.hide();
+  const Mix & mix = quotes->mix(row);
+  if (mix.members.empty()) return price_popup_.hide();
+  int position = 0;
+  while (position < quotes->rowCount() && table_.rowAt(position) != row) position++;
+  const int line = (position - table_.firstVisiblePosition()) * table_.rowHeight();
+  const auto snapshot = store_->snapshot();
+  const auto lines = priceLines(*snapshot, mix, [&](double v) { return quotes->priceText(row, v); }, clock_ ? clock_() : systemNow());
+  price_popup_.show(table_.getPosition().first + 1 + line, table_.columnSpan(column).first, priceTable(lines));
 }
 
 void Browser::refresh() {
@@ -556,7 +596,7 @@ std::string timeLabel(Timestamp at, bool dated) {
 
 // A volume as a short number: 1.23M, 45.6k, 789.
 std::string volumeText(double v) {
-  if (v >= 1e9) return fixed(v / 1e9, 2) + "G";
+  if (v >= 1e9) return fixed(v / 1e9, 2) + "B";
   if (v >= 1e6) return fixed(v / 1e6, 2) + "M";
   if (v >= 1e3) return fixed(v / 1e3, 1) + "k";
   return fixed(v, 0);
@@ -565,53 +605,83 @@ std::string volumeText(double v) {
 }  // namespace
 
 void Browser::showChart() {
-  const int row = action_row_.value_or(table_.selectedRow());
+  const int first = action_row_.value_or(table_.selectedRow());
   auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
   auto positions = std::dynamic_pointer_cast<Positions>(table_.model());
-  if ((!quotes && !positions) || row < 0) {
+  if ((!quotes && !positions) || first < 0) {
     status_.setMessage("No row selected");
     return;
   }
-  const std::optional<EdgeKey> found = quotes ? std::optional<EdgeKey>(quotes->edge(row)) : positions->priceEdge(row);
-  if (!found) {
-    status_.setMessage("No price for this position, so nothing to chart");
+  // The chart of a row, or why there is none.
+  auto build = [&](int row, std::string & why) -> std::optional<cellui::ChartData> {
+    const std::optional<EdgeKey> found = quotes ? std::optional<EdgeKey>(quotes->edge(row)) : positions->priceEdge(row);
+    if (!found) {
+      why = "No price for this position, so nothing to chart";
+      return std::nullopt;
+    }
+    auto snapshot = store_->snapshot();
+    const PeriodView view = quotes ? groupPeriodView(*snapshot, quotes->group(row), period_, true, quotes->filter(), &quotes->mix(row))
+                                   : periodView(*snapshot, *found, period_, true);
+    if (view.closes.size() < 2) {
+      why = "No history over this period to chart";
+      return std::nullopt;
+    }
+    std::string label = snapshot->ticker(found->base);
+    if (label.empty()) label = snapshot->name(found->base);
+    const bool rate = view.rate;
+    cellui::ChartData data;
+    data.title = label + "  " + info(period_).trace;
+    if (view.sources > 1) data.title += "  " + std::to_string(view.sources) + " datasets";
+    data.values = view.closes;
+    data.light = view.light;  // the volume traded at each point, as how bright the line is there, as in the table
+    // The volume is each point's note: read after the value at the cursor.
+    for (size_t i = 0; i < view.times.size(); i++) {
+      data.labels.push_back(timeLabel(view.times[i], view.dated));
+      const bool traded = i < view.volumes.size() && isDefined(view.volumes[i]) && view.volumes[i] > 0;
+      std::string note = traded ? "vol " + volumeText(view.volumes[i]) : std::string();
+      // How much the datasets disagree at this point: the typical distance of one from the combined value.
+      if (i < view.spread.size() && view.sources > 1) note += std::string(note.empty() ? "" : "  ") + "spread " + fixed(view.spread[i] * 100, 2) + "%";
+      data.notes.push_back(std::move(note));
+    }
+    // Decimals enough that the labels at the bottom, middle and top of the axis differ: a narrow range (a currency pair) needs more
+    // than the usual two (three for a rate).
+    int decimals = rate ? 3 : 2;
+    if (const auto [low, high] = std::minmax_element(view.closes.begin(), view.closes.end()); low != view.closes.end() && *high > *low) {
+      const double step = (static_cast<double>(*high) - static_cast<double>(*low)) / 4;
+      decimals = std::clamp(std::max(decimals, static_cast<int>(std::ceil(-std::log10(step)))), 0, 8);
+    }
+    data.format = [rate, decimals](float v) { return rate ? fixed(v, decimals) + "%" : fixed(v, decimals); };
+    // The line is the colour of the period's change, as the table's trace is.
+    if (const std::optional<bool> up = trendUp(view.change())) data.color = *up ? cellui::Color(0x3f, 0xb9, 0x50) : cellui::Color(0xf8, 0x51, 0x49);
+    return data;
+  };
+  std::string why;
+  std::optional<cellui::ChartData> data = build(first, why);
+  if (!data) {
+    status_.setMessage(why);
     return;
   }
-  auto snapshot = store_->snapshot();
-  const PeriodView view = quotes ? groupPeriodView(*snapshot, quotes->group(row), period_, true, quotes->filter(), &quotes->mix(row))
-                                 : periodView(*snapshot, *found, period_, true);
-  if (view.closes.size() < 2) {
-    status_.setMessage("No history over this period to chart");
-    return;
+  cellui::ChartModal chart(app_.widgets(), app_.root(), app_.backend().eventLoop(), app_.charts(), std::move(*data));
+  // Up and Down go on to the next row above or below, in the order the table shows them, that has a chart, and stop at the ends.
+  // The table's selection goes with it, so it is where the chart left it when it is closed.
+  int position = 0;
+  for (int i = 0; i < table_.model()->rowCount(); i++) {
+    if (table_.rowAt(i) == first) position = i;
   }
-  std::string label = snapshot->symbol(*found);
-  if (label.empty()) label = snapshot->name(found->base);
-  const bool rate = view.rate;
-  cellui::ChartData data;
-  data.title = label + "  " + info(period_).trace;
-  if (view.sources > 1) data.title += "  " + std::to_string(view.sources) + " datasets";
-  data.values = view.closes;
-  data.light = view.light;  // the volume traded at each point, as how bright the line is there, as in the table
-  // The volume is each point's note: read after the value at the cursor.
-  for (size_t i = 0; i < view.times.size(); i++) {
-    data.labels.push_back(timeLabel(view.times[i], view.dated));
-    const bool traded = i < view.volumes.size() && isDefined(view.volumes[i]) && view.volumes[i] > 0;
-    std::string note = traded ? "vol " + volumeText(view.volumes[i]) : std::string();
-    // How much the datasets disagree at this point: the typical distance of one from the combined value.
-    if (i < view.spread.size() && view.sources > 1) note += std::string(note.empty() ? "" : "  ") + "spread " + fixed(view.spread[i] * 100, 2) + "%";
-    data.notes.push_back(std::move(note));
-  }
-  // Decimals enough that the labels at the bottom, middle and top of the axis differ: a narrow range (a currency pair) needs more
-  // than the usual two (three for a rate).
-  int decimals = rate ? 3 : 2;
-  if (const auto [low, high] = std::minmax_element(view.closes.begin(), view.closes.end()); low != view.closes.end() && *high > *low) {
-    const double step = (static_cast<double>(*high) - static_cast<double>(*low)) / 4;
-    decimals = std::clamp(std::max(decimals, static_cast<int>(std::ceil(-std::log10(step)))), 0, 8);
-  }
-  data.format = [rate, decimals](float v) { return rate ? fixed(v, decimals) + "%" : fixed(v, decimals); };
-  // The line is the colour of the period's change, as the table's trace is.
-  if (const std::optional<bool> up = trendUp(view.change())) data.color = *up ? cellui::Color(0x3f, 0xb9, 0x50) : cellui::Color(0xf8, 0x51, 0x49);
-  cellui::ChartModal chart(app_.widgets(), app_.root(), app_.backend().eventLoop(), app_.charts(), std::move(data));
+  chart.onStep = [&](int delta) {
+    for (int p = position + delta; p >= 0 && p < table_.model()->rowCount(); p += delta) {
+      const int row = table_.rowAt(p);
+      std::string unused;
+      if (row < 0) continue;
+      if (std::optional<cellui::ChartData> next = build(row, unused)) {
+        position = p;
+        table_.select(row);
+        chart.setData(std::move(*next));
+        app_.requestFrame();
+        return;
+      }
+    }
+  };
   // The input that got us here does not return until the chart is closed, so no frame follows it: ask for the one that shows the
   // new selection and the chart.
   app_.requestFrame();
@@ -656,7 +726,7 @@ void Browser::showInfo() {
   }
   const EdgeKey edge = *found;
   auto snapshot = store_->snapshot();
-  std::string label = snapshot->symbol(edge);
+  std::string label = snapshot->ticker(edge.base);
   if (label.empty()) label = snapshot->name(edge.base);
   std::string title = "Info: " + label;
   AttributeModal modal(app_.widgets(), app_.root(), app_.backend().eventLoop(), std::move(title), snapshot,
@@ -852,7 +922,7 @@ std::string Browser::rowLabel(int row) const {
   if (auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model())) {
     const auto snapshot = store_->snapshot();
     const EdgeKey & edge = quotes->edge(row);
-    const std::string symbol = snapshot->symbol(edge);
+    const std::string symbol = snapshot->ticker(edge.base);
     return symbol.empty() ? snapshot->name(NodeRef(edge.base)) : symbol;
   }
   if (auto positions = std::dynamic_pointer_cast<Positions>(table_.model())) return positions->text(row, Positions::SYMBOL);
@@ -993,6 +1063,10 @@ void Browser::defineCommands() {
   commands.define("delete-portfolio", "Delete the portfolio shown, with everything said of it (undo brings it back)", [this] { deletePortfolio(); });
   commands.define("undo", "Take back the last change to the portfolios", [this] { undo(); });
   commands.define("redo", "Make the change that was taken back again", [this] { redo(); });
+  commands.define("toggle-fullscreen", "Fill the whole screen with the window, or give it back (a terminal's window is its own)", [this] {
+    cellui::Backend & backend = app_.backend();
+    if (!backend.setFullscreen(!backend.fullscreen())) status_.setMessage("Full screen is only for the window");
+  });
   commands.define("quit", "Leave stocks", [this] { app_.quit(); });
 }
 
@@ -1018,6 +1092,7 @@ void Browser::bindKeys() {
     keymap.bind(KeymapProfile::DESKTOP, "Alt+" + std::to_string(i + 1), command);
   }
   keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Q", "quit");
+  keymap.bind(KeymapProfile::DESKTOP, "F11", "toggle-fullscreen");
   // Undo and redo of the user's changes, as each keymap has them. In the terminal: C-x u and C-/ (a terminal sends C-/ as C-_, which
   // Emacs also binds, so that is bound too), and C-M-_ for redo; on the desktop Ctrl+Z and Ctrl+Y. buy and sell have no key: the
   // buttons at the end of a row and the palette reach them.

@@ -52,7 +52,7 @@ double disagreement(const std::vector<double> & values) {
 
 Timeliness timelinessOf(const Snapshot & snapshot, DatasetId dataset) {
   const std::string said = snapshot.said(NodeRef(dataset), predicate::timeliness);
-  return said == "realtime" ? Timeliness::Realtime : said == "daily" ? Timeliness::Daily : Timeliness::Delayed;
+  return said == "realtime" ? Timeliness::Realtime : said == "delayed" ? Timeliness::Delayed : said == "daily" ? Timeliness::Daily : Timeliness::Unknown;
 }
 
 Timestamp systemNow() { return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
@@ -80,13 +80,14 @@ Mix mixOf(const Snapshot & snapshot, const GroupKey & group, const DatasetFilter
   std::optional<Timestamp> overall;
   for (const Member & m : mix.members)
     if (m.state == MemberState::Used && m.time != 0) overall = overall ? std::max(*overall, m.time) : m.time;
-  auto newestOf = [&](Timeliness kind) {
+  // The newest of those that decide what is live: the kind chosen and the ones that say nothing of theirs.
+  auto newestOf = [&](std::optional<Timeliness> kind) {
     std::optional<Timestamp> t;
     for (const Member & m : mix.members)
-      if (m.state == MemberState::Used && m.timeliness == kind && m.time != 0) t = t ? std::max(*t, m.time) : m.time;
+      if (m.state == MemberState::Used && m.time != 0 && (m.timeliness == Timeliness::Unknown || !kind || m.timeliness == *kind)) t = t ? std::max(*t, m.time) : m.time;
     return t;
   };
-  std::optional<Timeliness> kind;
+  std::optional<Timeliness> kind;  // the fastest kind that has a member that is not long dead (a realtime dataset that stopped days ago hides nothing)
   for (Timeliness k : {Timeliness::Realtime, Timeliness::Delayed, Timeliness::Daily}) {
     bool any = false;
     for (const Member & m : mix.members) any = any || (m.state == MemberState::Used && m.timeliness == k && (m.time == 0 || !overall || *overall - m.time <= kClosedWindow));
@@ -95,17 +96,14 @@ Mix mixOf(const Snapshot & snapshot, const GroupKey & group, const DatasetFilter
       break;
     }
   }
-  std::optional<Timestamp> newest;
-  int64_t window = kClosedWindow;
-  if (kind) {
-    newest = newestOf(*kind);
-    const int64_t live = *kind == Timeliness::Realtime ? kRealtimeWindow : *kind == Timeliness::Delayed ? kDelayedWindow : -1;
-    if (newest && live >= 0 && now - *newest <= live) window = live;  // someone is live: the others of the kind are as late as they are behind it
-  }
+  const std::optional<Timestamp> newest = newestOf(kind);
+  // A realtime kind is live within a minute, delayed ones (and where nothing says) within an hour; a daily one never is, its time is a date.
+  const int64_t live = kind && *kind == Timeliness::Daily ? -1 : kind && *kind == Timeliness::Realtime ? kRealtimeWindow : kDelayedWindow;
+  const int64_t window = newest && live >= 0 && now - *newest <= live ? live : kClosedWindow;
   std::vector<double> prices;
   for (Member & m : mix.members) {
     if (m.state != MemberState::Used) continue;
-    if (kind && m.timeliness != *kind) m.state = m.time != 0 && overall && *overall - m.time > kClosedWindow ? MemberState::Stale : MemberState::Behind;
+    if (kind && m.timeliness != Timeliness::Unknown && m.timeliness != *kind) m.state = m.time != 0 && overall && *overall - m.time > kClosedWindow ? MemberState::Stale : MemberState::Behind;
     else if (m.time != 0 && newest && *newest - m.time > window) m.state = MemberState::Stale;  // a time of 0 is not known: not stale
     if (m.state == MemberState::Used) prices.push_back(m.price);
   }
@@ -121,20 +119,53 @@ double groupChange(const Snapshot & snapshot, const GroupKey & group, Period per
   return groupChange(snapshot, mixOf(snapshot, group, filter), period);
 }
 
+namespace {
+
+// How early a kind of dataset is to be taken where the ones that make the price have nothing for a period (an unknown one is as good as a delayed one).
+int rankOf(Timeliness t) { return t == Timeliness::Realtime ? 0 : t == Timeliness::Daily ? 2 : 1; }
+
+// The members whose own numbers a period is made of: the ones that count and have something for it, and where none does (a realtime price that has
+// no history: the longer the period, the fewer datasets reach it) the members that were left out for being of another kind or stale, the fastest kind
+// of them that has. The price is the one of the members that count, and what a period says of it is from whoever has it.
+template <class Has>
+std::vector<const Member *> membersWith(const Mix & mix, Has has) {
+  std::vector<const Member *> out;
+  for (const Member & m : mix.members)
+    if (m.state == MemberState::Used && has(m)) out.push_back(&m);
+  if (!out.empty()) return out;
+  int best = 3;
+  for (const Member & m : mix.members)
+    if ((m.state == MemberState::Behind || m.state == MemberState::Stale) && has(m)) best = std::min(best, rankOf(m.timeliness));
+  for (const Member & m : mix.members)
+    if ((m.state == MemberState::Behind || m.state == MemberState::Stale) && rankOf(m.timeliness) == best && has(m)) out.push_back(&m);
+  return out;
+}
+
+}  // namespace
+
 double groupChange(const Snapshot & snapshot, const Mix & mix, Period period) {
   std::vector<double> changes;
-  for (const Member & m : mix.members)
-    if (m.state == MemberState::Used) changes.push_back(snapshot.changes(m.edge).pct[static_cast<size_t>(period)]);
+  for (const Member * m : membersWith(mix, [&](const Member & x) { return isDefined(snapshot.changes(x.edge).pct[static_cast<size_t>(period)]); }))
+    changes.push_back(snapshot.changes(m->edge).pct[static_cast<size_t>(period)]);
   return combine(changes);
 }
 
 double groupRange(const Snapshot & snapshot, const Mix & mix, Period period, bool high) {
+  const auto of = [&](const Member & m) {
+    const Ranges r = snapshot.ranges(m.edge);
+    return (high ? r.high : r.low)[static_cast<size_t>(period)];
+  };
   std::vector<double> values;
-  for (const Member & m : mix.members)
-    if (m.state == MemberState::Used) {
-      const Ranges r = snapshot.ranges(m.edge);
-      values.push_back((high ? r.high : r.low)[static_cast<size_t>(period)]);
-    }
+  for (const Member * m : membersWith(mix, [&](const Member & x) { return isDefined(of(x)); })) values.push_back(of(*m));
+  return combine(values);
+}
+
+double groupBidAsk(const Snapshot & snapshot, const Mix & mix, bool bid) {
+  std::vector<double> values;
+  for (const Member & m : mix.members) {
+    if (m.state != MemberState::Used) continue;
+    if (const std::optional<Quote> q = snapshot.quote(m.edge)) values.push_back(bid ? q->bid : q->ask);
+  }
   return combine(values);
 }
 
@@ -148,9 +179,19 @@ double groupTraded(const Snapshot & snapshot, const Mix & mix, Period period) {
 PeriodView groupPeriodView(const Snapshot & snapshot, const GroupKey & group, Period period, bool withTrace, const DatasetFilter & filter, const Mix * given) {
   const Mix own = given ? Mix{} : mixOf(snapshot, group, filter);
   const Mix & mix = given ? *given : own;
+  // The views of the members that count and have the period; none of them has it: the fastest kind of the others that has (see `membersWith`).
   std::vector<PeriodView> views;
-  for (const Member & m : mix.members)
-    if (m.state == MemberState::Used) views.push_back(periodView(snapshot, m.edge, period, withTrace));
+  std::vector<PeriodView> seen(mix.members.size());
+  std::vector<bool> read(mix.members.size(), false);
+  const auto viewOf = [&](const Member & m) -> const PeriodView & {
+    const size_t i = static_cast<size_t>(&m - mix.members.data());
+    if (!read[i]) {
+      seen[i] = periodView(snapshot, m.edge, period, withTrace);
+      read[i] = true;
+    }
+    return seen[i];
+  };
+  for (const Member * m : membersWith(mix, [&](const Member & x) { const PeriodView & v = viewOf(x); return v.hasChange() || !v.closes.empty(); })) views.push_back(viewOf(*m));
   if (views.empty()) return {};
   if (views.size() == 1) return std::move(views[0]);  // sources is 1, its own
 

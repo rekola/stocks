@@ -192,6 +192,44 @@ TEST(a_table_asks_the_clock_it_is_given_what_is_live) {
   CHECK(quotes.mix(0).used == 2 && quotes.mix(0).price == 105);
 }
 
+TEST(a_period_is_made_of_the_members_that_have_it_and_the_price_of_the_members_that_count) {
+  World w;
+  say_is(w, w.a, "realtime");  // a price and no history
+  say_is(w, w.c, "daily");     // a month of days
+  const int64_t today = dayNumberOfInstant(kNow);
+  w.store->setQuote(w.key(w.a), Quote{120, kUndefined, kUndefined, kNow});
+  std::vector<Candle> bars;
+  for (int i = 0; i <= 30; i++) bars.push_back({today - 30 + i, 100.0 + i, 100.0 + i, 100.0 + i, 100.0 + i, 1});  // 100 to 130
+  w.store->appendCandles(w.key(w.c), Resolution::Day, bars);
+  w.store->setQuote(w.key(w.c), Quote{130, kUndefined, kUndefined, kNow - 20 * 3600});
+  const Mix mix = mixOf(*w.snap(), w.group(), {}, std::nullopt, kNow);
+  CHECK(mix.used == 1 && mix.price == 120 && memberOf(mix, w.c).state == MemberState::Behind);  // the price is the live one's
+  // The month is the daily one's: the live one has none, and it is not left to say that the row has no change.
+  const double own = w.snap()->changes(w.key(w.c)).pct[static_cast<size_t>(Period::Month)];
+  CHECK(isDefined(own) && groupChange(*w.snap(), mix, Period::Month) == own);
+  const PeriodView view = groupPeriodView(*w.snap(), w.group(), Period::Month, true, {}, &mix);
+  CHECK(view.hasChange() && view.closes.size() >= 30);
+  // Where the live one has the period too, it is the row's alone, and the daily one is not mixed in.
+  w.store->appendCandles(w.key(w.a), Resolution::Day, bars);
+  const Mix both = mixOf(*w.snap(), w.group(), {}, std::nullopt, kNow);
+  CHECK(groupPeriodView(*w.snap(), w.group(), Period::Month, true, {}, &both).sources == 1);
+}
+
+TEST(a_dataset_that_says_nothing_of_its_timeliness_is_not_left_out_for_a_daily_one_nor_the_daily_for_it) {
+  World w;
+  say_is(w, w.a, "daily");  // the bank's own NAV
+  // c says nothing (Nordnet's): it prices the same fund the same day.
+  w.say(w.a, 100, kNow - 3 * 3600);
+  w.say(w.c, 102, kNow - 3 * 3600, w.lbm);
+  const Mix fund = mixOf(*w.snap(), w.group(), {}, std::nullopt, kNow);
+  CHECK(fund.used == 2 && fund.price == 101);
+  // A delayed one still makes a daily one wait; a realtime one, a delayed one.
+  say_is(w, w.b, "delayed");
+  w.say(w.b, 110, kNow - 600, w.lbm);
+  const Mix with_delayed = mixOf(*w.snap(), w.group(), {}, std::nullopt, kNow);
+  CHECK(memberOf(with_delayed, w.a).state == MemberState::Behind && memberOf(with_delayed, w.b).state == MemberState::Used);
+}
+
 TEST(a_closed_market_does_not_stay_in_the_trace_while_another_trades_on) {
   World w;
   const int64_t day = dayNumberOfInstant(kNow);
@@ -264,6 +302,19 @@ TEST(one_used_member_gives_its_own_view_and_several_give_the_combined_trace) {
   const PeriodView two = groupPeriodView(*w.snap(), w.group(), Period::Month, true, [&](DatasetId d) { return d != w.c; });
   CHECK(two.closes[0] == 15 && two.closes[2] == 19);  // the mean of two
   CHECK(!groupPeriodView(*w.snap(), w.group(), Period::Month, true, [](DatasetId) { return false; }).hasChange());
+}
+
+TEST(a_members_quote_adds_no_volume_to_the_group_at_its_point) {
+  World w;
+  const int64_t today = dayNumberOfInstant(kNow);
+  w.store->appendCandles(w.key(w.a), Resolution::Day, {{today - 1, 10, 10, 10, 10, 300}, {today, 12, 12, 12, 12, 700}});
+  w.store->appendCandles(w.key(w.b), Resolution::Day, {{today - 1, 20, 20, 20, 20, 100}, {today, 22, 22, 22, 22, 200}});
+  w.store->setQuote(w.key(w.a), Quote{13, kUndefined, kUndefined, kNow});  // moved since the last bar: a point of its own
+  w.store->setQuote(w.key(w.b), Quote{22, kUndefined, kUndefined, kNow});
+  const PeriodView v = groupPeriodView(*w.snap(), w.group(), Period::Month, true);
+  CHECK(v.closes.size() == 3 && v.volumes.size() == 3);
+  CHECK(v.volumes[0] == 400 && v.volumes[1] == 900);
+  CHECK(!isDefined(v.volumes[2]));  // the quote is not the last bar traded again
 }
 
 TEST(a_member_with_fewer_bars_carries_its_last_close_and_counts_only_after_its_first) {

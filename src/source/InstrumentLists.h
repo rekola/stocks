@@ -8,7 +8,7 @@
 
 // One instrument a preset shows: what one unit of `base` costs in `quote`, on `market`, with the symbol each provider
 // uses for it. These are the instrument lists of the Yahoo adapter (Yahoo has no discovery), which stand in until every
-// adapter finds its own instruments; the synthetic source follows them too. They are files (data/lists/*.csv), not code.
+// adapter finds its own instruments. They are files (data/lists/*.csv), not code.
 struct ListEntry {
   std::string market, base, quote, name, yahoo;
   InstrumentKind kind = InstrumentKind::Other;  // of the base

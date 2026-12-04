@@ -149,7 +149,7 @@ std::vector<Attribute> attributesOf(const FundRow & f) {
 std::optional<EdgeKey> writeFund(Batch &store, const std::string &datasetName,
                                  const FundRow &f,
                                  const std::vector<Candle> &bars) {
-  if (bars.empty() || !isValidIsin(f.isin)) return std::nullopt;
+  if (!isValidIsin(f.isin)) return std::nullopt;
   const DatasetId dataset = store.addDataset(datasetName);
   const MarketId market = store.addMarket(kOffExchange, marketNameOfMic(kOffExchange));
   const InstrumentId base = addInstrumentUnlessSaid(store, "", f.name, InstrumentKind::Fund, f.isin, "FUND");
@@ -158,7 +158,7 @@ std::optional<EdgeKey> writeFund(Batch &store, const std::string &datasetName,
   if (!market.valid() || !base.valid() || !quote.valid() || !dataset.valid()) return std::nullopt;
   store.setAttributes(base, attributesOf(f));
   const EdgeKey edge{base, quote, market, dataset};
-  store.appendCandles(edge, Resolution::Day, bars, QueueKind::Scalar);  // a NAV: one value a day
+  if (!bars.empty()) store.appendCandles(edge, Resolution::Day, bars, QueueKind::Scalar);  // a NAV: one value a day
   store.setListing({edge, f.symbol.empty() ? f.isin : f.symbol, f.identifier, "", "FUND", f.name});
   return edge;
 }
