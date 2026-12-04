@@ -512,14 +512,14 @@ for a frame. The UI never waits on a source.
   sources it needs.
 - **Instrument list** (`src/source/InstrumentLists.cpp`, `data/lists/instruments.csv`): the candle source (Yahoo) has no
   discovery, so it has one list of its own with every instrument the other sources know. Format
-  `kind,base,quote,name,yahoo,isin,mic,cap,price,date`, header line, `#` comments: one row for each (ISIN, market), the market
+  `kind,base,quote,name,yahoo,isin,mic,cap,price,time`, header line, `#` comments: one row for each (ISIN, market), the market
   by its ISO 10383 code on every row (`XXXX`: a currency pair, an index), `cap` the market value in one unit (US dollars) that is
-  only an order (0: not known), and `price` and `date` the last price and the day it is the price of, the row's own (nothing
+  only an order (0: not known), and `price` and `time` the last price and the instant it is the price of (UTC, `YYYY-MM-DDTHH:MM:SSZ`), the row's own (nothing
   reads the file's modification time). The loader refuses, with file and line, an unknown market, a wrong ISIN, a ticker twice,
-  the same (ISIN, market) twice, a price that is not a positive number and a date that is not a date; the same ISIN on two
-  markets is right. `ListEntry` has the cap, the price and the date (a day number). `tools/lists/build_instruments.py` makes
+  the same (ISIN, market) twice, a price that is not a positive number and a time that is not a time; the same ISIN on two
+  markets is right. `ListEntry` has the cap, the price and the time (UTC seconds). `tools/lists/build_instruments.py` makes
   it: from a stock list with ISINs and market values, each ISIN's listings by the provider's search, each exchange mapped to a
-  MIC by a table in the script, each ticker checked against the chart (which gives the price and its date); resumable
+  MIC by a table in the script, each ticker checked against the chart (which gives the price and its time); resumable
   (a checkpoint outside the repository) and polite. No other part of the program knows the list; the synthetic source
   follows it meanwhile.
 - **Candle source** (its own dataset, `src/source/Yahoo*`): runs beside the others, not as a fallback, and does three things.
@@ -527,9 +527,7 @@ for a frame. The UI never waits on a source.
   nothing) and asks whether the store has any edge of its dataset. None (the first start, or the summary files were deleted
   or started over by a new schema, or the program runs with no summaries): in one batch, with no request and no bar, it writes for
   every row of the list the base instrument (by ISIN; kind and name said only where none is said), the quote currency, the market
-  by its MIC, the listing and a **placeholder quote**: the row's price, at the START of the row's date in UTC (never zero: a quote
-  with no time is not subject to the store's "newest says" rule; never the end of the day, which would beat a real quote earlier
-  that day). That is the edge ("an edge exists when it has a listing and a quote") and a row with an old price. Some edges: nothing
+  by its MIC, the listing and a **placeholder quote**: the row's price, at the row's own time (an instant, so no market's time zone can put a real quote of the same session before it; never zero: a quote with no time is not subject to the store's "newest says" rule). That is the edge ("an edge exists when it has a listing and a quote") and a row with an old price. Some edges: nothing
   of the kind is written, so a restart makes none, and a row added to the list since is made by the fill's first answer. The
   model is unchanged: the store already leaves out a quote older than the one it has, so a placeholder never replaces a later
   quote, whatever order the writes come in, and the first real quote replaces it (the chart's own last price at its own time is

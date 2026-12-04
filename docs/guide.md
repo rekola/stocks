@@ -192,14 +192,14 @@ Each row has ten fields:
 7. the market's code (ISO 10383, such as `XLON`), on every row; `XXXX` (no market) for an index or a currency pair
 8. `cap`: the market value in US dollars, only an order (0: not known; for an ETF the fund's assets)
 9. `price`: the last price in `quote` when the list was made
-10. `date`: the day that price is of, `YYYY-MM-DD`
+10. `time`: the instant that price is of, in UTC, `YYYY-MM-DDTHH:MM:SSZ` (what Yahoo gave as the time of the last price)
 
-The price and its date are the row's own and say how old the price is; nothing reads the file's time. A list the loader finds wrong is
+The price and its time are the row's own and say how old the price is; nothing reads the file's time. A list the loader finds wrong is
 refused with the file and the line: an unknown market, a wrong ISIN, a ticker or an (ISIN, market) twice, a price that is not a positive
-number, a date that is not a date.
+number, a time that is not a time (a day alone, or a time with an offset, is one).
 
 **How the Yahoo source uses it.** On the first start (the store has no Yahoo edge once its summary files have been read) every row
-becomes an edge at once, with its old price as the price and the start of its day as the time: a row with an old price, and no request. After
+becomes an edge at once, with its old price as the price and its own time as the time: a row with an old price, and no request. After
 that the store has them, and the other sources' prices win over an old one. The rows on the screen (and the screen after and before) are
 loaded first, one request each, and then the whole list slowly, the largest first, about four requests a second in all and at most 2,000 a
 pass, a pass every six hours; a row is loaded again a day after it was. A refusal (403, 429) stops it for the session, and a ticker Yahoo has
@@ -208,7 +208,7 @@ another directory.
 
 `tools/lists/build_instruments.py` makes the file. It takes the instruments from a stock list that has ISINs and market values, finds each
 ISIN's Yahoo listings by Yahoo's search, maps each exchange to its code (a table in the script; an exchange not in it is left out and
-counted in the report), checks the ticker against the chart (one with no price in the last two weeks is left out) and takes the price and its date
+counted in the report), checks the ticker against the chart (one with no price in the last two weeks is left out) and takes the price and its time
 from that answer. The run takes hours and can be stopped and started again with the same command: it keeps its work in
 `~/.cache/stocks/instruments.jsonl` (`--checkpoint FILE`) and writes the list every 200 instruments and at the end.
 

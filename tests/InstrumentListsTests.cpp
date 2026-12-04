@@ -36,24 +36,25 @@ struct TempDirectory {
 }  // namespace
 
 namespace {
-const char * kHeader = "kind,base,quote,name,yahoo,isin,mic,cap,price,date\n";
+Timestamp instantOf(int y, unsigned m, unsigned d) { return (dayNumber(y, m, d) - kUnixEpochDayNumber) * 86400 + 12 * 3600; }
+const char * kHeader = "kind,base,quote,name,yahoo,isin,mic,cap,price,time\n";
 }
 
 TEST(a_list_is_rows_of_ten_fields_in_every_file_of_the_directory_in_name_order) {
   TempDirectory dir;
-  dir.write("b.csv", std::string("# a comment\n\n") + kHeader + "commodity,XAU,USD,Gold,GC=F,XC0009655157,XXXX,0,2650.5,2026-11-20\n");
+  dir.write("b.csv", std::string("# a comment\n\n") + kHeader + "commodity,XAU,USD,Gold,GC=F,XC0009655157,XXXX,0,2650.5,2026-11-20T12:00:00Z\n");
   dir.write("a.csv",
             std::string("# a comment\r\n") + kHeader +
-            "company,NOKIA,EUR,\"Nokia, Oyj\",NOKIA.HE,FI0009000681,XHEL,41479998087,7.252,2026-12-04\r\n"
-            "currency , EUR , USD , \"The \"\"euro\"\"\" , EURUSD=X,,XXXX,0,1.16,2026-12-03\n"
-            "index,OMXH,pts,OMX Helsinki,^OMXH25,FI0008900006,XXXX,0,2100.25,2026-12-04\n");
+            "company,NOKIA,EUR,\"Nokia, Oyj\",NOKIA.HE,FI0009000681,XHEL,41479998087,7.252,2026-12-04T12:00:00Z\r\n"
+            "currency , EUR , USD , \"The \"\"euro\"\"\" , EURUSD=X,,XXXX,0,1.16,2026-12-03T12:00:00Z\n"
+            "index,OMXH,pts,OMX Helsinki,^OMXH25,FI0008900006,XXXX,0,2100.25,2026-12-04T12:00:00Z\n");
   std::string error;
   InstrumentList u = loadInstrumentLists(dir.path, error);
   CHECK(error.empty() && u.size() == 4);
   CHECK(u[0].mic == "XHEL" && u[0].market == "Nasdaq Helsinki" && u[0].kind == InstrumentKind::Company && u[0].base == "NOKIA" && u[0].quote == "EUR");
   CHECK(u[0].name == "Nokia, Oyj" && u[0].yahoo == "NOKIA.HE" && u[0].isin == "FI0009000681");  // a quoted field keeps its comma
-  CHECK(u[0].cap == 41479998087.0 && u[0].price == 7.252 && u[0].day == dayNumber(2026, 12, 4));
-  CHECK(u[1].kind == InstrumentKind::Currency && u[1].name == "The \"euro\"" && u[1].isin.empty() && u[1].mic == "XXXX" && u[1].day == dayNumber(2026, 12, 3));
+  CHECK(u[0].cap == 41479998087.0 && u[0].price == 7.252 && u[0].time == instantOf(2026, 12, 4));
+  CHECK(u[1].kind == InstrumentKind::Currency && u[1].name == "The \"euro\"" && u[1].isin.empty() && u[1].mic == "XXXX" && u[1].time == instantOf(2026, 12, 3));
   CHECK(u[2].kind == InstrumentKind::Index && u[2].yahoo == "^OMXH25");
   CHECK(u[3].kind == InstrumentKind::Commodity && u[3].price == 2650.5);  // files in name order
 }
@@ -61,9 +62,9 @@ TEST(a_list_is_rows_of_ten_fields_in_every_file_of_the_directory_in_name_order) 
 TEST(one_isin_on_two_markets_is_two_rows_and_the_order_of_the_file_is_kept) {
   TempDirectory dir;
   dir.write("x.csv", std::string(kHeader) +
-                         "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,41479998087,7.25,2026-12-04\n"
-                         "company,NOKIA,SEK,Nokia,NOKIA-SEK.ST,FI0009000681,XSTO,465791342521,81.4,2026-12-04\n"
-                         "company,SAP,EUR,SAP,SAP.DE,DE0007164600,XETR,0,190,2026-12-04\n");
+                         "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,41479998087,7.25,2026-12-04T12:00:00Z\n"
+                         "company,NOKIA,SEK,Nokia,NOKIA-SEK.ST,FI0009000681,XSTO,465791342521,81.4,2026-12-04T12:00:00Z\n"
+                         "company,SAP,EUR,SAP,SAP.DE,DE0007164600,XETR,0,190,2026-12-04T12:00:00Z\n");
   std::string error;
   InstrumentList u = loadInstrumentLists(dir.path, error);
   CHECK(error.empty() && u.size() == 3 && u[0].isin == u[1].isin && u[0].mic == "XHEL" && u[1].mic == "XSTO");
@@ -80,47 +81,50 @@ TEST(a_wrong_list_is_refused_with_where_it_is_wrong) {
     CHECK(error.find(message_part) != std::string::npos);
     if (error.find(message_part) == std::string::npos) std::fprintf(stderr, "  error was: %s\n", error.c_str());
   };
-  const std::string nokia = "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04\n";
+  const std::string nokia = "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04T12:00:00Z\n";
   const std::string h = kHeader;
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XZZZ,1,7.25,2026-12-04\n", "x.csv:2: unknown market code 'XZZZ'");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XZZZ,1,7.25,2026-12-04T12:00:00Z\n", "x.csv:2: unknown market code 'XZZZ'");
   refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL\n", "x.csv:2: expected 10 fields");
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,,1,7.25,2026-12-04\n", "unknown market code ''");  // the mic is on every row
-  refused(h + "share,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04\n", "unknown kind 'share'");
-  refused(h + "company,,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04\n", "cannot be empty");
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,,XHEL,1,7.25,2026-12-04\n", "has no ISIN");  // only a currency is without
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000680,XHEL,1,7.25,2026-12-04\n", "not a valid ISIN");  // a wrong check digit
-  refused(h + nokia + "company,NOKIA2,EUR,Nokia,NOKIA.HE,DE0007164600,XETR,1,7.25,2026-12-04\n", "x.csv:3: ticker 'NOKIA.HE' is on an earlier row");
-  refused(h + nokia + "company,NOKIA3,EUR,Nokia,NOKIA3.HE,FI0009000681,XHEL,1,7.25,2026-12-04\n", "x.csv:3: FI0009000681 is on market XHEL");
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,0,2026-12-04\n", "price '0' is not a positive number");
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,-3,2026-12-04\n", "price '-3'");
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,abc,2026-12-04\n", "price 'abc'");
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.2x,2026-12-04\n", "price '7.2x'");
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,\n", "date '' is not a date");
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-02-31\n", "date '2026-02-31' is not a date");
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,20261204\n", "is not a date");
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,1970-01-01\n", "is not a date");  // its start would be time 0
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,-1,7.25,2026-12-04\n", "cap '-1'");
-  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,big,7.25,2026-12-04\n", "cap 'big'");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,,1,7.25,2026-12-04T12:00:00Z\n", "unknown market code ''");  // the mic is on every row
+  refused(h + "share,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04T12:00:00Z\n", "unknown kind 'share'");
+  refused(h + "company,,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04T12:00:00Z\n", "cannot be empty");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,,XHEL,1,7.25,2026-12-04T12:00:00Z\n", "has no ISIN");  // only a currency is without
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000680,XHEL,1,7.25,2026-12-04T12:00:00Z\n", "not a valid ISIN");  // a wrong check digit
+  refused(h + nokia + "company,NOKIA2,EUR,Nokia,NOKIA.HE,DE0007164600,XETR,1,7.25,2026-12-04T12:00:00Z\n", "x.csv:3: ticker 'NOKIA.HE' is on an earlier row");
+  refused(h + nokia + "company,NOKIA3,EUR,Nokia,NOKIA3.HE,FI0009000681,XHEL,1,7.25,2026-12-04T12:00:00Z\n", "x.csv:3: FI0009000681 is on market XHEL");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,0,2026-12-04T12:00:00Z\n", "price '0' is not a positive number");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,-3,2026-12-04T12:00:00Z\n", "price '-3'");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,abc,2026-12-04T12:00:00Z\n", "price 'abc'");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.2x,2026-12-04T12:00:00Z\n", "price '7.2x'");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,\n", "time '' is not a time");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-02-31T12:00:00Z\n", "time '2026-02-31T12:00:00Z' is not a time");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04\n", "is not a time");  // a day is not a time
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04T25:00:00Z\n", "is not a time");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04T12:00:00+02:00\n", "is not a time");  // UTC, written Z
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04T12:00:00.5Z\n", "is not a time");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,1970-01-01T00:00:00Z\n", "is not a time");  // time 0 is none
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,-1,7.25,2026-12-04T12:00:00Z\n", "cap '-1'");
+  refused(h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,big,7.25,2026-12-04T12:00:00Z\n", "cap 'big'");
   refused(h, "no instruments");
   refused("# market: M\n", "");  // a comment is a comment: nothing in the file
   // The ticker and the (ISIN, market) are one for all of the files.
   TempDirectory two;
   two.write("a.csv", h + nokia);
-  two.write("b.csv", h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XETR,1,7.25,2026-12-04\n");
+  two.write("b.csv", h + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XETR,1,7.25,2026-12-04T12:00:00Z\n");
   std::string error;
   CHECK(loadInstrumentLists(two.path, error).empty() && error.find("b.csv:2: ticker 'NOKIA.HE'") != std::string::npos);
 
   CHECK(loadInstrumentLists(fs::temp_directory_path() / "stocks_no_such_directory", error).empty() && !error.empty());
 }
 
-TEST(the_date_is_the_rows_own_and_the_files_time_is_never_read) {
+TEST(the_time_is_the_rows_own_and_the_files_time_is_never_read) {
   TempDirectory dir;
-  dir.write("x.csv", std::string(kHeader) + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04\n");
+  dir.write("x.csv", std::string(kHeader) + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,1,7.25,2026-12-04T12:00:00Z\n");
   std::string error;
   const InstrumentList before = loadInstrumentLists(dir.path, error);
   fs::last_write_time(dir.path / "x.csv", fs::file_time_type::clock::now() + std::chrono::hours(24 * 400));  // the file is touched: the data is not
   const InstrumentList touched = loadInstrumentLists(dir.path, error);
-  CHECK(before.size() == 1 && touched.size() == 1 && before[0].day == touched[0].day && before[0].day == dayNumber(2026, 12, 4));
+  CHECK(before.size() == 1 && touched.size() == 1 && before[0].time == touched[0].time && before[0].time == instantOf(2026, 12, 4));
 }
 
 TEST(onlyMarkets_keeps_the_entries_of_the_named_markets_in_order) {
@@ -148,8 +152,8 @@ TEST(the_list_directory_is_the_one_given_else_the_default_ones) {
 TEST(a_spec_names_the_lists_to_load_and_the_markets_to_keep) {
   TempDirectory dir;
   dir.write("a.csv", std::string(kHeader) +
-                         "company,A,EUR,A,A.HE,FI0009000681,XHEL,1,7.25,2026-12-04\ncompany,B,EUR,B,B.HE,FI0009007132,XHEL,1,7.25,2026-12-04\n");
-  dir.write("b.csv", "commodity,XAU,USD,Gold,GC=F,XC0009655157,XXXX,0,2650,2026-12-04\n");
+                         "company,A,EUR,A,A.HE,FI0009000681,XHEL,1,7.25,2026-12-04T12:00:00Z\ncompany,B,EUR,B,B.HE,FI0009007132,XHEL,1,7.25,2026-12-04T12:00:00Z\n");
+  dir.write("b.csv", "commodity,XAU,USD,Gold,GC=F,XC0009655157,XXXX,0,2650,2026-12-04T12:00:00Z\n");
   std::string error;
   InstrumentList all = resolveList({dir.path.string(), {}}, error);
   CHECK(error.empty() && all.size() == 3);
@@ -170,7 +174,7 @@ TEST(the_list_on_disk_is_consistent) {
   double previous = -1;
   for (const ListEntry & e : u) {
     CHECK(!e.name.empty() && !e.base.empty() && !e.quote.empty() && !e.yahoo.empty());
-    CHECK(e.price > 0 && e.day > dayNumber(2020, 1, 1) && e.cap >= 0);
+    CHECK(e.price > 0 && e.time > instantOf(2020, 1, 1) && e.cap >= 0);
     if (!e.isin.empty()) {
       auto [it, inserted] = byIsin.insert({e.isin, {e.kind, e.name, e.base}});
       CHECK(inserted || it->second == std::make_tuple(e.kind, e.name, e.base));

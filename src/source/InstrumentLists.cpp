@@ -67,6 +67,17 @@ struct Seen {
 };
 
 // A number written whole ("12.5", "1e9"), else none.
+// An instant as the file writes it: 2026-12-04T15:29:58Z.
+std::string isoTimestampOf(Timestamp t) {
+  const int64_t days = t >= 0 ? t / 86400 : -((-t + 86399) / 86400);
+  const int64_t rest = t - days * 86400;
+  const Date d = civilFromUnixDays(days);
+  char text[40];
+  std::snprintf(text, sizeof text, "%04d-%02u-%02uT%02d:%02d:%02dZ", d.year, d.month, d.day, static_cast<int>(rest / 3600), static_cast<int>(rest % 3600 / 60),
+                static_cast<int>(rest % 60));
+  return text;
+}
+
 std::optional<double> parseNumber(const std::string & text) {
   if (text.empty()) return std::nullopt;
   char * end = nullptr;
@@ -91,7 +102,7 @@ bool loadFile(const std::filesystem::path & path, InstrumentList & out, Seen & s
     std::vector<std::string> f = fields(line);
     if (f.size() == 10 && f[0] == "kind" && f[1] == "base") continue;  // the header
     if (f.size() != 10) {
-      error = where + "expected 10 fields (kind,base,quote,name,yahoo,isin,mic,cap,price,date), found " + std::to_string(f.size());
+      error = where + "expected 10 fields (kind,base,quote,name,yahoo,isin,mic,cap,price,time), found " + std::to_string(f.size());
       return false;
     }
     ListEntry e;
@@ -136,14 +147,13 @@ bool loadFile(const std::filesystem::path & path, InstrumentList & out, Seen & s
       return false;
     }
     e.price = *price;
-    const auto day = dayNumberOfIsoDate(f[9]);
-    const Date date = day ? dateOfDayNumber(*day) : Date{};
-    // A real date (2026-02-31 is not one), after the first day of 1970: its start in UTC is a time that is not zero.
-    if (!day || *day <= kUnixEpochDayNumber || f[9] != std::to_string(date.year) + (date.month < 10 ? "-0" : "-") + std::to_string(date.month) + (date.day < 10 ? "-0" : "-") + std::to_string(date.day)) {
-      error = where + "date '" + f[9] + "' is not a date (YYYY-MM-DD)";
+    // A real instant (2026-02-31 is not one), in UTC and written in full, after the first moment of 1970: a time that is not zero.
+    const auto time = f[9].size() == 20 && f[9].back() == 'Z' ? instantOfIsoTimestamp(f[9]) : std::nullopt;
+    if (!time || *time <= 0 || isoTimestampOf(*time) != f[9]) {
+      error = where + "time '" + f[9] + "' is not a time (YYYY-MM-DDTHH:MM:SSZ, UTC)";
       return false;
     }
-    e.day = *day;
+    e.time = *time;
     if (auto [it, inserted] = seen.tickers.emplace(e.yahoo, where); !inserted) {
       error = where + "ticker '" + e.yahoo + "' is on an earlier row too (" + it->second + ")";
       return false;

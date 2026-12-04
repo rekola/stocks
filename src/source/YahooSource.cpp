@@ -29,10 +29,6 @@ std::optional<EdgeKey> edgeOf(const Snapshot & s, const ListEntry & e) {
   return EdgeKey{*base, *quote, *market, DatasetId{dataset->value}};
 }
 
-// The start of a day, in UTC seconds: the time of a placeholder quote. Never zero (a quote with no time is not subject to the store's "newest says" rule),
-// and never the end of the day, which would beat a real quote earlier that day.
-Timestamp startOfDay(int64_t day) { return (day - kUnixEpochDayNumber) * 86400; }
-
 }  // namespace
 
 bool YahooSource::parse(const std::string & body, const ListEntry & e, Store & store, std::string & error) {
@@ -82,14 +78,14 @@ void YahooSource::prime(Store & store, const InstrumentList & list, SourceListen
       const MarketId market = b.addMarket(e.mic, e.market);
       const InstrumentId base = baseOf(b, e);
       const InstrumentId quote = quoteNode(b, e.quote);
-      if (!market.valid() || !base.valid() || !quote.valid() || !dataset.valid() || !(e.price > 0) || e.day <= kUnixEpochDayNumber) {
+      if (!market.valid() || !base.valid() || !quote.valid() || !dataset.valid() || !(e.price > 0) || e.time <= 0) {
         leftOut.add(!e.isin.empty() ? e.isin : e.yahoo);
         session_->missing(e.yahoo);
         continue;
       }
       const EdgeKey edge{base, quote, market, dataset};
       b.setListing(listingOf(edge, e));
-      b.setQuote(edge, Quote{e.price, kUndefined, kUndefined, startOfDay(e.day)});
+      b.setQuote(edge, Quote{e.price, kUndefined, kUndefined, e.time});
     }
   });
   leftOut.say(listener, "yahoo: ", "entry", "entries");

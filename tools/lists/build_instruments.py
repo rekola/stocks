@@ -20,7 +20,7 @@ Each ISIN is looked up by Yahoo's search endpoint, which answers an ISIN with it
 mapped to its ISO 10383 code (MIC) by EXCHANGE_MIC below; an exchange that is not in it is left out and counted. Each listing's ticker is
 checked against the chart (five daily bars): one with no price in the last two weeks is left out, and the last price and the day it is
 the price of (the chart's last bar) are taken from that answer and kept in the row. The currency pairs and the indices are not from the
-stock list: they are the rows below, given the price and the date of the chart check in the same way.
+stock list: they are the rows below, given the price and the time of the chart check in the same way.
 
 THE MARKET CAPITALISATION (`cap`) is only an order, for the order the adapter fills its rows in: US dollars (the list's number in the
 currency of its row, at the rate of the day the run began, the pairs' charts), the largest of the markets an instrument is listed on;
@@ -93,7 +93,7 @@ INDICES = [  # base, name, Yahoo's ticker, ISIN
 
 
 def fixed_rows():
-    """[(key, row without price and date, ticker)]: the currency pairs and the indices, which are kept as they are."""
+    """[(key, row without price and time, ticker)]: the currency pairs and the indices, which are kept as they are."""
     pairs = [(a, b) for i, a in enumerate(MAJORS) for b in MAJORS[i + 1:]]
     pairs += [("USD", o) for o in OTHERS]
     pairs += [("EUR", o) for o in OTHERS if o in ("PLN", "CZK", "HUF", "RON", "TRY", "ZAR", "CNY", "BGN", "ISK")]
@@ -165,7 +165,8 @@ def search(isin):
 
 
 def chart(ticker):
-    """What the chart says of `ticker`: {currency, price, date (YYYY-MM-DD), age (days)} of its last bar, or None where it has no price."""
+    """What the chart says of `ticker`: {currency, price, time (UTC, YYYY-MM-DDTHH:MM:SSZ), age (days)} of its last price, the one the adapter
+    reads as its first real answer (regularMarketPrice at regularMarketTime), or of its last bar where the chart has none; None where it has no price."""
     doc = get_json("/v8/finance/chart/%s?range=5d&interval=1d" % urllib.parse.quote(ticker, safe=""))
     result = ((doc or {}).get("chart") or {}).get("result")
     if not result:
@@ -176,9 +177,10 @@ def chart(ticker):
     if not bars or not meta.get("currency"):
         return None
     t, price = bars[-1]
-    day = (t + int(meta.get("gmtoffset") or 0)) // 86400    # the trading date in the exchange's own time
+    if (meta.get("regularMarketPrice") or 0) > 0 and (meta.get("regularMarketTime") or 0) >= t:
+        t, price = meta["regularMarketTime"], meta["regularMarketPrice"]
     age = (time.time() - t) / 86400
-    return {"currency": meta["currency"], "price": price, "date": time.strftime("%Y-%m-%d", time.gmtime(day * 86400)), "age": age}
+    return {"currency": meta["currency"], "price": price, "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t)), "age": age}
 
 
 # ---- The stock list ----
@@ -263,6 +265,27 @@ def append(path, rec):
         f.flush()
 
 
+def upgrade(done, path):
+    """A record of an earlier run has the day of its price and not the time: its listings are asked for their charts again (one request each)."""
+    old = [rec for rec in done.values() if any("time" not in x for x in rec["rows"])]
+    for n, rec in enumerate(old, 1):
+        rows = []
+        for x in rec["rows"]:
+            info = chart(x["ticker"]) if "time" not in x else None
+            if "time" in x:
+                rows.append(x)
+            elif info and info["age"] <= FRESH_DAYS:
+                rows.append({**x, "quote": info["currency"], "price": info["price"], "time": info["time"]})
+                x.pop("date", None)
+        new = {"key": rec["key"], "rows": rows, "left": rec["left"]}
+        for x in new["rows"]:
+            x.pop("date", None)
+        append(path, new)
+        done[rec["key"]] = new
+        if n % 100 == 0:
+            print("  times of %d of %d earlier records" % (n, len(old)), flush=True)
+
+
 def look_up(item):
     """The record of one instrument: its rows (a listing each) and what was left out of it."""
     listings = search(item["isin"])
@@ -281,7 +304,7 @@ def look_up(item):
             left["no recent price"] = left.get("no recent price", 0) + 1
             continue
         taken.add(mic)
-        rows.append({"ticker": ticker, "mic": mic, "quote": info["currency"], "price": info["price"], "date": info["date"]})
+        rows.append({"ticker": ticker, "mic": mic, "quote": info["currency"], "price": info["price"], "time": info["time"]})
     return {"key": item["isin"], "rows": rows, "left": left}
 
 
@@ -289,7 +312,7 @@ def look_up_fixed(key, row):
     info = chart(row[4])
     if not info or info["age"] > FRESH_DAYS:
         return {"key": key, "rows": [], "left": {"no recent price": 1}}
-    return {"key": key, "rows": [{"ticker": row[4], "mic": "XXXX", "quote": row[2], "price": info["price"], "date": info["date"]}], "left": {}}
+    return {"key": key, "rows": [{"ticker": row[4], "mic": "XXXX", "quote": row[2], "price": info["price"], "time": info["time"]}], "left": {}}
 
 
 # ---- The list ----
@@ -315,9 +338,9 @@ def write_list(output, items, done, fx):
     rows, tickers, pairs = [], set(), set()
     for key, row in [(k, r) for k, r in fixed_rows()]:
         rec = done.get(key)
-        if rec and rec["rows"]:
+        if rec and rec["rows"] and "time" in rec["rows"][0]:
             x = rec["rows"][0]
-            rows.append((0, len(rows), row[:7] + [0, number(x["price"]), x["date"]]))
+            rows.append((0, len(rows), row[:7] + [0, number(x["price"]), x["time"]]))
     fixed = len(rows)
     for item in items:
         rec = done.get(item["isin"])
@@ -326,23 +349,23 @@ def write_list(output, items, done, fx):
         cap = usd_cap(item, fx)
         base = rec["rows"][0]["ticker"]
         for x in rec["rows"]:
-            if x["ticker"] in tickers or (item["isin"], x["mic"]) in pairs:
+            if "time" not in x or x["ticker"] in tickers or (item["isin"], x["mic"]) in pairs:
                 continue
             tickers.add(x["ticker"])
             pairs.add((item["isin"], x["mic"]))
             rows.append((cap, len(rows), [item["kind"], base, x["quote"], item["name"], x["ticker"], item["isin"], x["mic"], cap,
-                                          number(x["price"]), x["date"]]))
+                                          number(x["price"]), x["time"]]))
     for r in rows[:fixed]:
         tickers.add(r[2][4])
     rows.sort(key=lambda r: (-r[0], r[1]))
     tmp = output + ".tmp"
     with open(tmp, "w", newline="", encoding="utf-8") as f:
         f.write("# Every instrument the Yahoo adapter knows, one row for each (ISIN, market), the largest by market value first: tools/lists/build_instruments.py\n")
-        f.write("# kind,base,quote,name,yahoo,isin,mic,cap,price,date: what one unit of `base` costs in `quote`; `yahoo` is Yahoo's ticker; `mic` is the ISO 10383 code of the market\n")
+        f.write("# kind,base,quote,name,yahoo,isin,mic,cap,price,time: what one unit of `base` costs in `quote`; `yahoo` is Yahoo's ticker; `mic` is the ISO 10383 code of the market\n")
         f.write("# (XXXX: none, for a currency pair or an index); `cap` is the market value in US dollars, only an order (0: not known); `price` is the last price\n")
-        f.write("# in `quote` and `date` the day it is the price of (YYYY-MM-DD): what a row shows until Yahoo has been asked, so a row is never without a price\n")
+        f.write("# in `quote` and `time` the instant it is the price of (UTC, YYYY-MM-DDTHH:MM:SSZ): what a row shows until Yahoo has been asked, so a row is never without a price\n")
         w = csv.writer(f, lineterminator="\n")
-        w.writerow(["kind", "base", "quote", "name", "yahoo", "isin", "mic", "cap", "price", "date"])
+        w.writerow(["kind", "base", "quote", "name", "yahoo", "isin", "mic", "cap", "price", "time"])
         w.writerows(r[2] for r in rows)
     os.replace(tmp, output)
     return len(rows)
@@ -388,6 +411,7 @@ def main():
     items.sort(key=lambda i: (-usd_cap(i, fx), i["isin"]))
 
     if not args.write_only:
+        upgrade(done, args.checkpoint)
         queue = [("fixed", k, row) for k, row in fixed_rows() if k not in done] + [("item", i["isin"], i) for i in items if i["isin"] not in done]
         total, started, count = len(queue), time.time(), 0
         print("%d to ask about (%d of %d done)" % (total, len(done), len(done) + total), flush=True)

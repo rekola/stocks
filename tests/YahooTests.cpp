@@ -37,19 +37,18 @@ std::string fixture(const std::string & name) {
 }
 
 // What the chart fixtures say is of 20 November 2026; the list's prices are older.
-const int64_t kOldDay = dayNumber(2026, 11, 1);
-const Timestamp kOldTime = (kOldDay - kUnixEpochDayNumber) * 86400;
+const Timestamp kOldTime = (dayNumber(2026, 11, 1) - kUnixEpochDayNumber) * 86400 + 15 * 3600 + 1800;  // not midnight
 
 constexpr const char * kNokia = "FI0009000681", * kFortum = "FI0009007132", * kSampo = "FI4000552500";
 
 // Nokia is the largest, then Sampo, then Fortum; the gold and the pair have no market value. In this order of the list the fill must not go.
 InstrumentList theList() {
   return {
-      {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE", InstrumentKind::Company, kFortum, "XHEL", 10e9, 15.0, kOldDay},
-      {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE", InstrumentKind::Company, kNokia, "XHEL", 40e9, 7.0, kOldDay},
-      {"Commodities", "XAU", "USD", "Gold", "GC=F", InstrumentKind::Commodity, "XC0009655157", "XXXX", 0, 2600.0, kOldDay},
-      {"Nasdaq Helsinki", "SAMPO", "EUR", "Sampo", "SAMPO.HE", InstrumentKind::Company, kSampo, "XHEL", 20e9, 12.0, kOldDay},
-      {"Currencies", "EUR", "USD", "Euro", "EURUSD=X", InstrumentKind::Currency, "", "XXXX", 0, 1.16, kOldDay},
+      {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE", InstrumentKind::Company, kFortum, "XHEL", 10e9, 15.0, kOldTime},
+      {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE", InstrumentKind::Company, kNokia, "XHEL", 40e9, 7.0, kOldTime},
+      {"Commodities", "XAU", "USD", "Gold", "GC=F", InstrumentKind::Commodity, "XC0009655157", "XXXX", 0, 2600.0, kOldTime},
+      {"Nasdaq Helsinki", "SAMPO", "EUR", "Sampo", "SAMPO.HE", InstrumentKind::Company, kSampo, "XHEL", 20e9, 12.0, kOldTime},
+      {"Currencies", "EUR", "USD", "Euro", "EURUSD=X", InstrumentKind::Currency, "", "XXXX", 0, 1.16, kOldTime},
   };
 }
 

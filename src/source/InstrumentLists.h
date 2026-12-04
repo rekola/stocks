@@ -15,21 +15,21 @@ struct ListEntry {
   std::string isin;  // of the base: what the instrument is (empty only for a currency, which is its code)
   std::string mic = kNoMarket;  // the market's ISO 10383 code (XXXX where the row has none: an index, a currency pair)
   double cap = 0;     // the market value, one number in one unit (the file says which): only an order; 0 where not known
-  double price = 0;   // the last price in `quote`, and the day it is the price of (a day number, Dates.h): an old price, to start from
-  int64_t day = 0;    // (0 only in an entry made by hand, which has none)
+  double price = 0;   // the last price in `quote`, and the instant it is the price of (UTC seconds): an old price, to start from
+  Timestamp time = 0;  // (0 only in an entry made by hand, which has none)
 };
 using InstrumentList = std::vector<ListEntry>;
 
 // Reads every *.csv in `directory`, in file name order, as one list. A line starting with # is a comment.
-//   kind,base,quote,name,yahoo,isin,mic,cap,price,date     the header (optional)
-//   company,NOKIA,EUR,Nokia Oyj,NOKIA.HE,FI0009000681,XHEL,41479998087,7.252,2026-12-04
+//   kind,base,quote,name,yahoo,isin,mic,cap,price,time     the header (optional)
+//   company,NOKIA,EUR,Nokia Oyj,NOKIA.HE,FI0009000681,XHEL,41479998087,7.252,2026-12-04T15:29:58Z
 // `mic` is on every row: the market's code (KnownMarkets names it; one that is not known is refused), XXXX for a currency pair or an index.
 // A currency has no ISIN and is its code; anything else must have a valid one. An index is quoted in `pts`, index points. `kind` is company,
 // currency, commodity, index, etf, certificate, fund, crypto or other; a field with a comma is in double quotes. `cap` is a number that is
-// not negative (0: not known); `price` a number above zero; `date` a real date, YYYY-MM-DD, after 1970-01-01. Refused, with the file and the
+// not negative (0: not known); `price` a number above zero; `time` the instant of the price, in UTC, written YYYY-MM-DDTHH:MM:SSZ (exactly that), after 1970-01-01. Refused, with the file and the
 // line: a row with another number of fields, an unknown kind or market, a wrong ISIN, a ticker that is on an earlier row, the same
-// (ISIN, market) twice (the same ISIN on two markets is right), a price that is not a positive number, a date that is not a date. Returns
-// nothing, with `error` set, if the directory or a file is wrong. Nothing reads a file's time: the date is each row's own.
+// (ISIN, market) twice (the same ISIN on two markets is right), a price that is not a positive number, a time that is not a time. Returns
+// nothing, with `error` set, if the directory or a file is wrong. Nothing reads a file's time: the time is each row's own.
 InstrumentList loadInstrumentLists(const std::filesystem::path & directory, std::string & error);
 
 // The entries of `list` whose market is one of `markets`, each given by its code or its name (all of them if `markets` is empty), in the same order.

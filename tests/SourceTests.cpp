@@ -54,23 +54,23 @@ YahooPace fast() {
   return p;
 }
 constexpr double kOldPrice = 100.0;
-const int64_t kOldDay = dayNumber(2026, 11, 1);  // before the fixtures' real quotes (20 November)
+const Timestamp kOldTime = (dayNumber(2026, 11, 1) - kUnixEpochDayNumber) * 86400 + 15 * 3600 + 1800;  // before the fixtures' real quotes (20 November)
 
 // A small list of its own, so the tests do not depend on what the lists on disk hold.
 const InstrumentList & testList() {
   static const InstrumentList u = {
       {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE",
-       InstrumentKind::Company, "FI0009000681", "XHEL", 40e9, 7.0, kOldDay},
+       InstrumentKind::Company, "FI0009000681", "XHEL", 40e9, 7.0, kOldTime},
       {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE",
-       InstrumentKind::Company, "FI0009007132", "XHEL", 10e9, 15.0, kOldDay},
+       InstrumentKind::Company, "FI0009007132", "XHEL", 10e9, 15.0, kOldTime},
       {"Nasdaq Helsinki", "SAMPO", "EUR", "Sampo", "SAMPO.HE",
-       InstrumentKind::Company, "FI4000552500", "XHEL", 20e9, 12.0, kOldDay},
+       InstrumentKind::Company, "FI4000552500", "XHEL", 20e9, 12.0, kOldTime},
       {"Commodities", "XAU", "USD", "Gold", "GC=F", InstrumentKind::Commodity,
-       "XC0009655157", "XXXX", 0, 2600.0, kOldDay},
+       "XC0009655157", "XXXX", 0, 2600.0, kOldTime},
       {"Commodities", "XAG", "USD", "Silver", "SI=F", InstrumentKind::Commodity,
-       "XC0009653103", "XXXX", 0, 30.0, kOldDay},
+       "XC0009653103", "XXXX", 0, 30.0, kOldTime},
       {"Currencies", "EUR", "USD", "Euro", "EURUSD=X", InstrumentKind::Currency,
-       "", "XXXX", 0, 1.16, kOldDay},
+       "", "XXXX", 0, 1.16, kOldTime},
   };
   return u;
 }
@@ -97,8 +97,8 @@ TEST(a_yahoo_entry_whose_list_gives_an_invalid_isin_is_left_out_and_the_next_one
   const std::string bad = "FI0009000680";
   CHECK(!isValidIsin(bad));
   const InstrumentList list = {
-      {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE", InstrumentKind::Company, bad, "XHEL", 0, 7.0, kOldDay},
-      {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE", InstrumentKind::Company, "FI0009007132", "XHEL", 0, 15.0, kOldDay},
+      {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE", InstrumentKind::Company, bad, "XHEL", 0, 7.0, kOldTime},
+      {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE", InstrumentKind::Company, "FI0009007132", "XHEL", 0, 15.0, kOldTime},
   };
   auto store = makeMemoryStore();
   FakeHttp http;
@@ -118,8 +118,8 @@ TEST(a_yahoo_entry_whose_list_gives_an_invalid_isin_is_left_out_and_the_next_one
 TEST(a_synthetic_entry_that_cannot_be_named_is_left_out_and_the_rest_are_filled) {
   const std::string bad = "FI0009000680";  // a wrong check digit
   const InstrumentList list = {
-      {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE", InstrumentKind::Company, bad, "XHEL", 0, 7.0, kOldDay},
-      {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE", InstrumentKind::Company, "FI0009007132", "XHEL", 0, 15.0, kOldDay},
+      {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE", InstrumentKind::Company, bad, "XHEL", 0, 7.0, kOldTime},
+      {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE", InstrumentKind::Company, "FI0009007132", "XHEL", 0, 15.0, kOldTime},
   };
   auto store = makeMemoryStore();
   FakeHttp http;
