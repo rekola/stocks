@@ -396,6 +396,7 @@ size_t NordnetSource::loadIndicators(const List & list, Store & store, Http & ht
                                        {kInstrumentIdPredicate, row.instrumentId}};
         if (kind != InstrumentKind::Other) rest.push_back({predicate::kind, kindName(kind)});
         base = b.resolveInstrument(identifying, rest);
+        if (base.valid()) sayTicker(b, base, isin);
         // An index is in points. The answer gives a commodity no currency; the owner's table has them all in dollars.
         quote = row.type == "INDEX" ? quoteNode(b, kPointsUnit) : currencyNode(b, "USD");
       }

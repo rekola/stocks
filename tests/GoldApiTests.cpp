@@ -93,6 +93,7 @@ TEST(every_symbol_is_priced_in_euros_and_in_dollars_as_edges_of_the_dataset) {
   const DatasetId data = *s->findDataset(kGoldApiDataset);
   CHECK(s->name(NodeRef(data)) == "gold-api.com" && s->edges(none).size() == 14);
   const InstrumentId gold = *s->findInstrument("XAU");
+  CHECK(s->ticker(gold) == "XAU" && s->ticker(*s->findInstrument("BTC")) == "BTC");  // the universal ticker, said beside the ISIN
   // A live price is a quote and no bar: the bars are history's, and this API has none.
   const auto inEuros = s->quote({gold, eur, none, data}), inDollars = s->quote({gold, usd, none, data});
   CHECK(inEuros && inDollars);

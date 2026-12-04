@@ -169,6 +169,12 @@ std::string Snapshot::said(NodeRef n, const std::string & predicate) const {
 }
 std::string Snapshot::symbol(InstrumentId id) const { return said(NodeRef(id), predicate::symbol); }
 InstrumentKind Snapshot::kind(InstrumentId id) const { return kindOfName(said(NodeRef(id), predicate::kind)); }
+std::string Snapshot::ticker(InstrumentId id) const {
+  if (kind(id) == InstrumentKind::Currency) return symbol(id);
+  if (std::string t = said(NodeRef(id), predicate::ticker); !t.empty()) return t;
+  const std::string i = isin(id);
+  return i.empty() ? symbol(id) : i;  // a unit (pts, pct) has no ISIN: its own symbol
+}
 std::string Snapshot::isin(InstrumentId id) const { return NodeKey{id.value}.kind() == NodeKind::Instrument ? text(NodeKey{id.value}) : std::string(); }
 std::string Snapshot::name(NodeRef n) const {
   const auto * attrs = attributes_.find(n);

@@ -172,6 +172,7 @@ EdgeKey addNokia(Store & store) {
   EdgeKey key{nokia, eur, helsinki, data};
   store.appendCandles(key, Resolution::Day, {{dayNumber(2026, 1, 2), 1, 1, 1, 4.2, 1}, {dayNumber(2026, 1, 5), 1, 1, 1, 4.3, 1}});
   store.setListing({key, "NOKIA", "1234", "5678", "STOCK", "Nokia"});
+  store.setAttribute(nokia, {predicate::ticker, "NOKIA"});
   store.setAttributes(nokia, {{"market-cap", 12345.675}, {"report-day", dayNumber(2026, 3, 5)}, {"owners", int64_t{250000}}});
   return key;
 }
@@ -850,6 +851,10 @@ TEST(a_currency_pair_shows_its_first_currency_as_the_base_and_not_the_listing_sy
   f.store->appendCandles(onHel, Resolution::Day, {{0, 1, 1, 1, 1.0, 1}});
   f.store->setListing({onHel, "XAIX", "", "", "UETF", "Fund"});
   f.app->execute("show-nasdaq-helsinki");
+  // A dataset's symbol is not the row's: the instrument has no universal ticker, so its ISIN is.
+  CHECK(t.model()->text(0, Quotes::BASE) == "IE00BGV5VN51");
+  f.store->setAttribute(fund, {predicate::ticker, "XAIX"});
+  f.app->widgets().postToRoot(StoreChanged{});
   CHECK(t.model()->text(0, Quotes::BASE) == "XAIX");
 }
 
@@ -1656,6 +1661,8 @@ Holdings addHoldings(Store & store) {
   bars(h.nokia, 4, 5);
   bars(h.apple, 150, 200);
   bars({h.eur, h.usd, none, data}, 1.25, 1.25);
+  store.setAttribute(nokia, {predicate::ticker, "NOKIA"});
+  store.setAttribute(apple, {predicate::ticker, "AAPL"});
   store.setListing({h.nokia, "NOKIA", "", "", "STOCK", "Nokia"});
   store.setListing({h.apple, "AAPL", "", "", "STOCK", "Apple"});
   h.retirement = PortfolioId{portfolioKey(1)->value};
@@ -1916,6 +1923,9 @@ Untradables addUntradables(Store & store, const Holdings & h) {
   u.rate = {euribor, pct, none, data};
   u.fund = {fund, h.eur, off, data};
   for (const EdgeKey & k : {u.index, u.rate, u.fund}) store.appendCandles(k, Resolution::Day, {{kNow - 1, 1, 1, 1, 10, 1}, {kNow, 1, 1, 1, 11, 1}});
+  store.setAttribute(omx, {predicate::ticker, "OMXH25"});
+  store.setAttribute(euribor, {predicate::ticker, "EURIBOR12"});
+  store.setAttribute(fund, {predicate::ticker, "AFUND"});
   store.setListing({u.index, "OMXH25", "", "", "INDEX", "OMX Helsinki 25"});
   store.setListing({u.rate, "EURIBOR12", "", "", "RATE", "Euribor 12m"});
   store.setListing({u.fund, "AFUND", "", "", "FUND", "A fund"});
@@ -2590,6 +2600,7 @@ TEST(the_physical_preset_has_what_is_held_in_hand_and_not_the_funds_or_the_spot)
   addUntradables(*f.store, h);  // the fund is on XOFF too, and the index and the rate on XXXX
   InstrumentId gold = f.store->addInstrument("GOLDCOIN", "Gold coin (1 oz fine)", InstrumentKind::Commodity);
   InstrumentId spot = f.store->addInstrument("GOLD", "Gold", InstrumentKind::Commodity, known_isin::kGold);
+  f.store->setAttribute(gold, {predicate::ticker, "GOLDCOIN"});
   MarketId off = *f.store->snapshot()->findMarket(kOffExchange), none = *f.store->snapshot()->findMarket(kNoMarket);
   DatasetId data = f.store->addDataset(kPhysicalDataset, "Estimate");
   for (const EdgeKey & k : {EdgeKey{gold, h.usd, off, data}, EdgeKey{spot, h.usd, none, h.user}})
@@ -2615,6 +2626,7 @@ TEST(the_commodities_preset_leaves_out_what_is_only_held_in_hand_and_the_physica
   MarketId none = f.store->addMarket("XXXX", "No market"), off = f.store->addMarket("XOFF", "Off exchange");
   DatasetId a = f.store->addDataset("providera");
   const std::vector<Candle> bars = {{0, 1, 1, 1, 1.0, 1}, {1000, 1, 1, 1, 1.1, 1}};
+  f.store->setAttribute(gold, {predicate::ticker, known_isin::tickerOf(known_isin::kGold)});
   f.store->appendCandles({gold, usd, none, a}, Resolution::Day, bars);
   f.store->appendCandles({bar, usd, off, a}, Resolution::Day, bars);
   f.app->execute("show-all");  // Commodities is the tag it starts on: another first, so that it is read again
@@ -2626,7 +2638,7 @@ TEST(the_commodities_preset_leaves_out_what_is_only_held_in_hand_and_the_physica
   CHECK(quotes->rowCount() == 1);
   f.app->execute("show-physical");
   quotes = std::dynamic_pointer_cast<Quotes>(f.browser->table().model());
-  CHECK(quotes->rowCount() == 1 && quotes->text(0, Quotes::BASE) == "GOLDBAR");
+  CHECK(quotes->rowCount() == 1 && quotes->text(0, Quotes::BASE) == known_isin::kGoldBar);
 }
 
 namespace {

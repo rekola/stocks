@@ -66,3 +66,18 @@ TEST(a_physical_item_with_no_isin_in_the_header_is_refused_with_what_to_do) {
   CHECK(parsePhysicalTable("spot,gold,XAU\nspot,platinum,XPT\nitem,gold,GOLDBAR,Gold bar,1,1,1\nitem,platinum,PLATBAR,Platinum bar,1,1,1\n", table, error));
   CHECK(table.items.size() == 2 && table.items[0].isin == known_isin::kGoldBar && table.items[1].isin == known_isin::kPlatinumBar);
 }
+
+TEST(a_row_is_called_by_its_currency_code_its_universal_ticker_or_its_isin_and_never_by_a_datasets_symbol) {
+  auto store = makeMemoryStore();
+  const InstrumentId eur = store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
+  const InstrumentId gold = store->addInstrument("GOLD", "Gold", InstrumentKind::Commodity, known_isin::kGold);  // a dataset's word for it
+  const InstrumentId zinc = store->addInstrument("ZINC", "Zinc", InstrumentKind::Commodity, known_isin::kZinc);  // has no universal ticker
+  const InstrumentId pts = store->addInstrument("pts", "Points", InstrumentKind::Unit);
+  CHECK(std::string(known_isin::tickerOf(known_isin::kGold)) == "XAU" && std::string(known_isin::tickerOf(known_isin::kBitcoin)) == "BTC");
+  CHECK(std::string(known_isin::tickerOf(known_isin::kZinc)).empty() && std::string(known_isin::tickerOf(known_isin::kGoldBar)).empty());
+  const auto before = store->snapshot();
+  CHECK(before->ticker(eur) == "EUR" && before->ticker(gold) == known_isin::kGold && before->ticker(zinc) == known_isin::kZinc);  // no ticker said: the ISIN
+  CHECK(before->ticker(pts) == "pts");                                                                                         // a unit has no ISIN
+  store->setAttribute(gold, {predicate::ticker, known_isin::tickerOf(known_isin::kGold)});
+  CHECK(store->snapshot()->ticker(gold) == "XAU" && store->snapshot()->ticker(zinc) == known_isin::kZinc);
+}

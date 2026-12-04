@@ -1,6 +1,7 @@
 #include "source/InstrumentLists.h"
 
 #include "source/DataDirectory.h"
+#include "source/KnownIsins.h"
 #include "source/KnownMarkets.h"
 
 #include <algorithm>
@@ -193,7 +194,13 @@ InstrumentId addInstrumentUnlessSaid(Batch & store, const std::string & symbol, 
       if (!store.view().said(NodeRef(*known), predicate::name).empty()) sayName.clear();
       if (!store.view().said(NodeRef(*known), predicate::type).empty()) sayType.clear();
     }
-  return store.addInstrument(symbol, sayName, kind, isin, sayType);
+  const InstrumentId id = store.addInstrument(symbol, sayName, kind, isin, sayType);
+  if (id.valid() && !isin.empty()) sayTicker(store, id, isin);
+  return id;
+}
+
+void sayTicker(Batch & store, InstrumentId id, const std::string & isin) {
+  if (const char * ticker = known_isin::tickerOf(known_isin::canonical(isin.c_str())); *ticker) store.setAttribute(NodeRef(id), {predicate::ticker, ticker});
 }
 
 InstrumentId quoteNode(Batch & store, const std::string & code) {

@@ -626,7 +626,7 @@ void Browser::showChart() {
       why = "No history over this period to chart";
       return std::nullopt;
     }
-    std::string label = snapshot->symbol(*found);
+    std::string label = snapshot->ticker(found->base);
     if (label.empty()) label = snapshot->name(found->base);
     const bool rate = view.rate;
     cellui::ChartData data;
@@ -726,7 +726,7 @@ void Browser::showInfo() {
   }
   const EdgeKey edge = *found;
   auto snapshot = store_->snapshot();
-  std::string label = snapshot->symbol(edge);
+  std::string label = snapshot->ticker(edge.base);
   if (label.empty()) label = snapshot->name(edge.base);
   std::string title = "Info: " + label;
   AttributeModal modal(app_.widgets(), app_.root(), app_.backend().eventLoop(), std::move(title), snapshot,
@@ -922,7 +922,7 @@ std::string Browser::rowLabel(int row) const {
   if (auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model())) {
     const auto snapshot = store_->snapshot();
     const EdgeKey & edge = quotes->edge(row);
-    const std::string symbol = snapshot->symbol(edge);
+    const std::string symbol = snapshot->ticker(edge.base);
     return symbol.empty() ? snapshot->name(NodeRef(edge.base)) : symbol;
   }
   if (auto positions = std::dynamic_pointer_cast<Positions>(table_.model())) return positions->text(row, Positions::SYMBOL);
