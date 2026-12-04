@@ -50,13 +50,20 @@ std::vector<PriceLine> priceLines(const Snapshot & snapshot, const Mix & mix, co
   std::vector<PriceLine> lines;
   for (const Member & m : mix.members) {
     lines.push_back({marketCode(m.edge.market) + " · " + snapshot.name(m.edge.dataset), kindText(m.timeliness), isDefined(m.price) ? text(m.price) : "",
-                     ageText(m.time, now), statusText(m.state)});
+                     ageText(m.time, now), statusText(m.state), m.state == MemberState::Used});
   }
   return lines;
 }
 
-cellui::TooltipTable::Cells priceTable(const std::vector<PriceLine> & lines) {
+std::unique_ptr<cellui::TooltipContent> priceTable(const std::vector<PriceLine> & lines) {
+  using cellui::TextAlign;
+  using cellui::TooltipInk;
   cellui::TooltipTable::Cells cells = {{"Dataset", "Kind", "Price", "Age", "Status"}};
-  for (const PriceLine & l : lines) cells.push_back({l.dataset, l.kind, l.price, l.time, l.status});
-  return cells;
+  std::vector<TooltipInk> ink = {TooltipInk::Quiet};  // the heading's, which a heading has whatever is said
+  for (const PriceLine & l : lines) {
+    cells.push_back({l.dataset, l.kind, l.price, l.time, l.status});
+    ink.push_back(l.used ? TooltipInk::Emphasis : TooltipInk::Quiet);
+  }
+  return std::make_unique<cellui::TooltipTable>(std::move(cells), 1, std::vector<TextAlign>{TextAlign::LEFT, TextAlign::LEFT, TextAlign::RIGHT, TextAlign::RIGHT, TextAlign::LEFT},
+                                                std::move(ink));
 }

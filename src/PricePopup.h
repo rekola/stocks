@@ -6,6 +6,7 @@
 #include <cellui/Tooltip.h>
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -18,11 +19,11 @@ struct PriceLine {
   std::string price;    // as the Price column writes a price; empty for none
   std::string time;     // how long ago it was said: now, 25s, 1m, 5m, 9h, 1d, 15mo, 5y; empty where not known
   std::string status;   // used, stale, behind, off, no price
+  bool used = false;    // it counts in the row's price: the popup sets it in the theme's emphasis, the others quiet
 };
 // `text` writes a price as the row's Price column does. `now` is what the age of a time is from.
 std::vector<PriceLine> priceLines(const Snapshot &, const Mix &, const std::function<std::string(double)> & text, Timestamp now);
 
-// The popup's table: a heading and a row for each dataset. The price and the age are set against the right edge of their columns (`kPriceAlign`).
-cellui::TooltipTable::Cells priceTable(const std::vector<PriceLine> &);
-inline const std::vector<cellui::TextAlign> kPriceAlign = {cellui::TextAlign::LEFT, cellui::TextAlign::LEFT, cellui::TextAlign::RIGHT, cellui::TextAlign::RIGHT,
-                                                           cellui::TextAlign::LEFT};
+// The popup's table: a heading and a row for each dataset, the rows that count in emphasis and the ones left out quiet. The price and the age are set
+// against the right edge of their columns.
+std::unique_ptr<cellui::TooltipContent> priceTable(const std::vector<PriceLine> &);
