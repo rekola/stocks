@@ -2995,3 +2995,8 @@
 {"key": "IE000RHYOR04", "rows": [], "left": {}}
 {"key": "IE00BCRY6557", "rows": [{"ticker": "ERN1.L", "mic": "XLON", "quote": "GBP", "price": 84.45, "time": "2026-12-04T13:17:56Z"}], "left": {}}
 {"key": "US2774321002", "rows": [{"ticker": "EMN", "mic": "XNYS", "quote": "USD", "price": 60.94, "time": "2026-12-04T18:38:58Z"}], "left": {}}
+{"key": "US61945C1036", "rows": [{"ticker": "MOS", "mic": "XNYS", "quote": "USD", "price": 21.56, "time": "2026-12-04T18:40:22Z"}], "left": {}}
+{"key": "NL0010801007", "rows": [{"ticker": "IMCD.AS", "mic": "XAMS", "quote": "EUR", "price": 107.4, "time": "2026-12-04T16:35:13Z"}], "left": {}}
+{"key": "LU1525418643", "rows": [{"ticker": "EBBB.PA", "mic": "XPAR", "quote": "EUR", "price": 55.3, "time": "2026-12-04T16:35:29Z"}], "left": {}}
+{"key": "GB0003718474", "rows": [{"ticker": "GAW.L", "mic": "XLON", "quote": "GBp", "price": 16570.0, "time": "2026-12-04T18:15:38Z"}], "left": {}}
+{"key": "US60744M1062", "rows": [{"ticker": "MBGL", "mic": "XNYS", "quote": "USD", "price": 24.595, "time": "2026-12-04T18:40:20Z"}], "left": {}}
