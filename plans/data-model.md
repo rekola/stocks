@@ -620,6 +620,24 @@ That much is arithmetic. What is not settled:
 - **Fees, tick size and hidden liquidity** are ignored in the plain walk;
   whether any belongs in the data layer or in the model.
 
+### The entries the instrument list left out
+
+To visit at the end of the Yahoo work: they may turn out to be useful.
+`tools/lists/build_instruments.py` prints the counts when it writes the list.
+
+- **Preferred shares** (806 of the stock list) and **over-the-counter shares**
+  (15): left out as shares of a second class, with the same ISIN-less or
+  foreign-class problems; a preferred share is a real instrument with its own
+  price and its own ISIN.
+- **Listings on exchanges with no MIC in the generator** (`EXCHANGE_MIC`; 110
+  so far, mostly the German regional ones: Stuttgart 66, Frankfurt 21,
+  Düsseldorf, Munich, Hanover, Hamburg, and a few on exchanges that are
+  already known under another code). The same ISIN on another market is a row
+  of its own, so these would add markets, not instruments.
+- **Funds and certificates**: not in the list at all, except the ETFs.
+- **The instruments not yet asked** (about 12,400 of 13,409 when the list was
+  committed): not left out, only not reached; the generator resumes.
+
 ### Smaller ones
 
 - **Time**: sessions, holidays and time zones are probably on the market.
