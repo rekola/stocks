@@ -249,12 +249,12 @@ void Browser::setColumns() {
     const auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
     // Three steps by the width of the display (Fit). There is no column for the market or the dataset: a row is what its markets and datasets say
     // together, and Show info says which.
-    //   narrow (80)   no Low and High columns (the table has 8): icon 2, Base 7, Quote 5, Price 9, Change 10, trace 10, menu 1 and 7 gaps
-    //                 leave the Name 28 cells at 80 columns (the scrollbar has the last one);
-    //   medium (110)  all 10: Base 8, Quote 6, Price 9, Change 11, Low 9, High 9, trace 12, menu 1 and 9 gaps leave the Name 33 at 110;
+    //   narrow (80)   no Low and High columns (the table has 8): icon 2, Base 12 (an ISIN), Quote 5, Price 9, Change 10, trace 10, menu 1 and 7 gaps
+    //                 leave the Name 23 cells at 80 columns (the scrollbar has the last one);
+    //   medium (110)  all 10: Base 12, Quote 6, Price 9, Change 11, Low 9, High 9, trace 12, menu 1 and 9 gaps leave the Name 29 at 110;
     //   wide (140)    trace 16, and Bid and Ask 9 each: the Name has about 35 at 140.
     std::vector<cellui::TableColumn> columns = {{.title = "", .width = 2, .sortable = false, .icon = true, .icon_fallback = true},
-                                                {.title = "Base", .width = fit_ == Fit::Narrow ? 7 : 8},
+                                                {.title = "Base", .width = 12},
                                                 {.title = "Quote", .width = fit_ == Fit::Narrow ? 5 : 6},
                                                 {.title = "Name", .width = 0},
                                                 {.title = "Price", .width = 9, .align = Align::RIGHT}};
@@ -278,7 +278,7 @@ void Browser::setColumns() {
   }
   const auto positions = std::dynamic_pointer_cast<Positions>(table_.model());
   table_.setColumns({{.title = "", .width = 2, .sortable = false, .icon = true, .icon_fallback = true},
-                     {.title = "Symbol", .width = 7},
+                     {.title = "Symbol", .width = 12},
                      {.title = "Name", .width = 0},
                      {.title = "Quantity", .width = 8, .align = Align::RIGHT},
                      {.title = "Avg cost", .width = 8, .align = Align::RIGHT},
@@ -418,7 +418,7 @@ void Browser::updatePricePopup(int row, int column) {
   const int line = (position - table_.firstVisiblePosition()) * table_.rowHeight();
   const auto snapshot = store_->snapshot();
   const auto lines = priceLines(*snapshot, mix, [&](double v) { return quotes->priceText(row, v); }, clock_ ? clock_() : systemNow());
-  price_popup_.show(table_.getPosition().first + 1 + line, table_.columnSpan(column).first, priceTable(lines), 1, kPriceAlign);
+  price_popup_.show(table_.getPosition().first + 1 + line, table_.columnSpan(column).first, std::make_unique<cellui::TooltipTable>(priceTable(lines), 1, kPriceAlign));
 }
 
 void Browser::refresh() {
@@ -626,7 +626,7 @@ void Browser::showChart() {
       why = "No history over this period to chart";
       return std::nullopt;
     }
-    std::string label = snapshot->symbol(*found);
+    std::string label = snapshot->ticker(found->base);
     if (label.empty()) label = snapshot->name(found->base);
     const bool rate = view.rate;
     cellui::ChartData data;
@@ -726,7 +726,7 @@ void Browser::showInfo() {
   }
   const EdgeKey edge = *found;
   auto snapshot = store_->snapshot();
-  std::string label = snapshot->symbol(edge);
+  std::string label = snapshot->ticker(edge.base);
   if (label.empty()) label = snapshot->name(edge.base);
   std::string title = "Info: " + label;
   AttributeModal modal(app_.widgets(), app_.root(), app_.backend().eventLoop(), std::move(title), snapshot,
@@ -922,7 +922,7 @@ std::string Browser::rowLabel(int row) const {
   if (auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model())) {
     const auto snapshot = store_->snapshot();
     const EdgeKey & edge = quotes->edge(row);
-    const std::string symbol = snapshot->symbol(edge);
+    const std::string symbol = snapshot->ticker(edge.base);
     return symbol.empty() ? snapshot->name(NodeRef(edge.base)) : symbol;
   }
   if (auto positions = std::dynamic_pointer_cast<Positions>(table_.model())) return positions->text(row, Positions::SYMBOL);
