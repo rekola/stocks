@@ -13,6 +13,7 @@
 #include "TransactionsView.h"
 #include "model/Dates.h"
 #include "source/NordnetHistory.h"
+#include "source/YahooSource.h"
 #include "source/Source.h"
 #include "source/InstrumentLists.h"
 
@@ -65,11 +66,11 @@ Rows periodWorld(Store & store) {
   return rows;
 }
 
-// The lists on disk, which the made-up data follows.
+// The tests' own list (tests/fixtures/lists), which the made-up data follows: the shipped one is as far as its generator has got.
 const InstrumentList & instrumentList() {
   static const InstrumentList u = [] {
     std::string error;
-    InstrumentList loaded = loadInstrumentLists(std::filesystem::path(STOCKS_DATA_DIR) / "lists", error);
+    InstrumentList loaded = loadInstrumentLists(std::filesystem::path(STOCKS_FIXTURES_DIR) / "lists", error);
     if (loaded.empty()) std::fprintf(stderr, "  lists: %s\n", error.c_str());
     return loaded;
   }();
@@ -735,6 +736,98 @@ TEST(the_rows_on_screen_have_their_history_loaded_and_the_table_follows) {
   app->present();
   history->waitIdle();
   CHECK(http.urls.size() == requested);
+}
+
+namespace {
+
+// Sixty shares on Helsinki as Yahoo's first start leaves them: a row each, with an old price and no bar. With `nordnet`, the other source's
+// edge beside each, with a bar of its own, so that a row is the two together.
+InstrumentList yahooShares(Store & store, bool nordnet) {
+  InstrumentList list;
+  for (int i = 0; i < 60; i++) {
+    ListEntry e{"Nasdaq Helsinki", "S" + std::to_string(i), "EUR", "Stock " + std::to_string(100 + i), "S" + std::to_string(i) + ".HE", InstrumentKind::Company,
+                testIsin(100000 + i), "XHEL", 1000.0 - i, 10.0, dayNumber(2026, 11, 1)};
+    list.push_back(e);
+  }
+  struct Quiet : SourceListener {} quiet;
+  YahooPace pace;
+  pace.passLimit = 0;
+  YahooSource(list, pace).prime(store, list, quiet);
+  if (nordnet) {
+    const DatasetId n = store.addDataset(kNordnetDataset);
+    const MarketId hel = store.addMarket("XHEL", "Nasdaq Helsinki");
+    const InstrumentId eur = store.addInstrument("EUR", "Euro", InstrumentKind::Currency);
+    for (int i = 0; i < 60; i++) {
+      const EdgeKey k{*store.snapshot()->findInstrumentByIsin(testIsin(100000 + i)), eur, hel, n};
+      store.appendCandles(k, Resolution::Day, {{dayNumber(2026, 12, 1), kUndefined, 1, 1, 1, kUndefined}});
+      store.setListing({k, "N" + std::to_string(i), "", "book-" + std::to_string(i), "ESH", "Stock " + std::to_string(100 + i)});
+    }
+  }
+  return list;
+}
+
+// Browses the shares on a screen of 24 rows with the history loader of the sources given; says how many requests each of the two providers got, and
+// whether every row on the screen has a Yahoo daily queue afterwards.
+struct YahooBrowse {
+  size_t yahoo = 0, nordnet = 0, visible = 0, withQueue = 0;
+};
+YahooBrowse browseYahooShares(bool nordnet) {
+  std::shared_ptr<Store> store = makeMemoryStore();
+  const InstrumentList list = yahooShares(*store, nordnet);
+  FakeHttp http;
+  http.answer = [](const std::string & url) {
+    const std::string dir = url.find("finance.yahoo.com") != std::string::npos ? "/yahoo/nokia.json" : "/nordnet/history-stock-day.json";
+    std::ifstream in(std::string(STOCKS_FIXTURES_DIR) + dir);
+    std::stringstream s;
+    s << in.rdbuf();
+    return ok(s.str());
+  };
+  struct Borrowed : Http {
+    FakeHttp * inner = nullptr;
+    HttpResult get(const std::string & url, const HttpHeaders & h) override { return inner->get(url, h); }
+  };
+  auto lend = std::make_unique<Borrowed>();
+  lend->inner = &http;
+  HistoryLoader::Options quick;
+  quick.pause = std::chrono::milliseconds(0);
+  auto history = std::make_shared<HistoryLoader>(store, std::move(lend), quick, [] {});
+  YahooPace pace;
+  pace.interval = pace.demandHold = std::chrono::milliseconds(0);
+  YahooSource source(list, pace);
+  history->addProvider(source.historyProvider());
+  if (nordnet) history->addProvider(std::make_shared<NordnetHistory>());
+
+  auto app = Application::adopt(std::make_unique<test::TestBackend>(24, 100));
+  Browser browser(*app, store, nullptr, history);
+  app->execute("show-nasdaq-helsinki");
+  app->present();  // a frame: the browser tells the loader what is on screen
+  history->waitIdle();
+  YahooBrowse out;
+  for (const std::string & u : http.urls) (u.find("finance.yahoo.com") != std::string::npos ? out.yahoo : out.nordnet)++;
+  const auto snapshot = store->snapshot();
+  auto * quotes = dynamic_cast<const Quotes *>(browser.table().model().get());
+  out.visible = static_cast<size_t>(browser.table().visibleRows());
+  for (int p = 0; quotes && p < static_cast<int>(out.visible); p++)
+    for (const EdgeKey & k : quotes->members(browser.table().rowAt(p)))
+      if (k.dataset == DatasetId{datasetKey(kYahooDataset)->value} && snapshot->coverage(k, Resolution::Day)) out.withQueue++;
+  return out;
+}
+
+}  // namespace
+
+TEST(with_yahoo_as_the_only_source_the_visible_rows_with_only_a_placeholder_cause_requests_for_their_edges) {
+  const YahooBrowse r = browseYahooShares(false);
+  CHECK(r.visible >= 15 && r.nordnet == 0);
+  CHECK(r.yahoo >= r.visible && r.yahoo < 60);  // the screen and a margin, not all of them
+  CHECK(r.withQueue == r.visible);              // every row on the screen has its daily bars
+}
+
+TEST(with_another_source_present_the_visible_rows_ask_for_their_yahoo_edges_as_well) {
+  const YahooBrowse r = browseYahooShares(true);
+  CHECK(r.visible >= 15);
+  CHECK(r.yahoo >= r.visible && r.yahoo < 60);  // the Yahoo edge of every row on the screen, beside the other source's
+  CHECK(r.nordnet >= r.visible);
+  CHECK(r.withQueue == r.visible);
 }
 
 TEST(a_sort_tells_the_history_loader_the_edges_it_brings_on_screen) {

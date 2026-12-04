@@ -46,21 +46,31 @@ std::string fixture(const std::string & name) {
   return s.str();
 }
 
+// No wait between requests: the pace of the real thing is tested with its own clock below.
+YahooPace fast() {
+  YahooPace p;
+  p.interval = std::chrono::milliseconds(0);
+  p.demandHold = std::chrono::milliseconds(0);
+  return p;
+}
+constexpr double kOldPrice = 100.0;
+const int64_t kOldDay = dayNumber(2026, 11, 1);  // before the fixtures' real quotes (20 November)
+
 // A small list of its own, so the tests do not depend on what the lists on disk hold.
 const InstrumentList & testList() {
   static const InstrumentList u = {
       {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE",
-       InstrumentKind::Company, "FI0009000681", "XHEL"},
+       InstrumentKind::Company, "FI0009000681", "XHEL", 40e9, 7.0, kOldDay},
       {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE",
-       InstrumentKind::Company, "FI0009007132", "XHEL"},
+       InstrumentKind::Company, "FI0009007132", "XHEL", 10e9, 15.0, kOldDay},
       {"Nasdaq Helsinki", "SAMPO", "EUR", "Sampo", "SAMPO.HE",
-       InstrumentKind::Company, "FI4000552500", "XHEL"},
+       InstrumentKind::Company, "FI4000552500", "XHEL", 20e9, 12.0, kOldDay},
       {"Commodities", "XAU", "USD", "Gold", "GC=F", InstrumentKind::Commodity,
-       "XC0009655157"},
+       "XC0009655157", "XXXX", 0, 2600.0, kOldDay},
       {"Commodities", "XAG", "USD", "Silver", "SI=F", InstrumentKind::Commodity,
-       "XC0009653103"},
+       "XC0009653103", "XXXX", 0, 30.0, kOldDay},
       {"Currencies", "EUR", "USD", "Euro", "EURUSD=X", InstrumentKind::Currency,
-       ""},
+       "", "XXXX", 0, 1.16, kOldDay},
   };
   return u;
 }
@@ -87,18 +97,18 @@ TEST(a_yahoo_entry_whose_list_gives_an_invalid_isin_is_left_out_and_the_next_one
   const std::string bad = "FI0009000680";
   CHECK(!isValidIsin(bad));
   const InstrumentList list = {
-      {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE", InstrumentKind::Company, bad, "XHEL"},
-      {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE", InstrumentKind::Company, "FI0009007132", "XHEL"},
+      {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE", InstrumentKind::Company, bad, "XHEL", 0, 7.0, kOldDay},
+      {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE", InstrumentKind::Company, "FI0009007132", "XHEL", 0, 15.0, kOldDay},
   };
   auto store = makeMemoryStore();
   FakeHttp http;
   http.answer = [](const std::string &) { return ok(fixture("nokia.json")); };
   Listener listener;
-  YahooSource(list, "1y", std::chrono::milliseconds(0)).load(*store, http, listener);  // does not throw
+  YahooSource(list, fast()).load(*store, http, listener);  // does not throw
   const auto s = store->snapshot();
-  CHECK(http.urls.size() == 2);
+  CHECK(http.urls.size() == 1);  // the one that cannot be named is left out at the first start, and not asked for
   CHECK(!s->findInstrumentByIsin(bad).has_value() && s->findInstrumentByIsin("FI0009007132").has_value());
-  CHECK(s->edges(*s->findMarket("XHEL")).size() == 1 && listener.changes == 1);
+  CHECK(s->edges(*s->findMarket("XHEL")).size() == 1 && listener.changes == 2);  // the first start's, and the fill's
   CHECK(listener.messages.size() == 1 && listener.messages[0].find("1 entry left out") != std::string::npos &&
         listener.messages[0].find(bad) != std::string::npos);
   std::string error;
@@ -108,8 +118,8 @@ TEST(a_yahoo_entry_whose_list_gives_an_invalid_isin_is_left_out_and_the_next_one
 TEST(a_synthetic_entry_that_cannot_be_named_is_left_out_and_the_rest_are_filled) {
   const std::string bad = "FI0009000680";  // a wrong check digit
   const InstrumentList list = {
-      {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE", InstrumentKind::Company, bad, "XHEL"},
-      {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE", InstrumentKind::Company, "FI0009007132", "XHEL"},
+      {"Nasdaq Helsinki", "NOKIA", "EUR", "Nokia", "NOKIA.HE", InstrumentKind::Company, bad, "XHEL", 0, 7.0, kOldDay},
+      {"Nasdaq Helsinki", "FORTUM", "EUR", "Fortum", "FORTUM.HE", InstrumentKind::Company, "FI0009007132", "XHEL", 0, 15.0, kOldDay},
   };
   auto store = makeMemoryStore();
   FakeHttp http;
@@ -229,9 +239,9 @@ TEST(a_response_that_holds_no_data_is_refused_and_changes_nothing) {
   CHECK(error == "No data found");
 }
 
-TEST(loading_asks_for_every_instrument_and_reports_the_ones_that_fail) {
+TEST(the_fill_asks_for_every_instrument_in_decreasing_cap_and_remembers_the_ones_it_has_no_data_for) {
   auto store = makeMemoryStore();
-    FakeHttp http;
+  FakeHttp http;
   http.answer = [](const std::string & url) {
     if (url.find("/NOKIA.HE?") != std::string::npos) return ok(fixture("nokia.json"));
     if (url.find("/GC=F?") != std::string::npos) return ok(fixture("gold.json"));
@@ -240,21 +250,20 @@ TEST(loading_asks_for_every_instrument_and_reports_the_ones_that_fail) {
     return failed(404);
   };
   Listener listener;
-  YahooSource yahoo(testList(), "1y", std::chrono::milliseconds(0));
+  YahooSource yahoo(testList(), fast());
   yahoo.load(*store, http, listener);
-  CHECK(listener.changes == 3);
-  CHECK(listener.messages.size() == testList().size() - 3);
-  bool fortum = false, notFound = false;
-  for (const std::string & m : listener.messages) {
-    fortum = fortum || m == "yahoo: FORTUM.HE: not a chart response";
-    notFound = notFound || m == "yahoo: SAMPO.HE: HTTP 404";
-  }
-  CHECK(fortum && notFound);
+  CHECK(listener.changes == 4);  // the first start's, and three loaded
+  // The largest first: Nokia (40), Sampo (20), Fortum (10), then the ones with none in the order of the list.
+  CHECK(http.urls.size() == 6);
+  const char * order[] = {"/NOKIA.HE?", "/SAMPO.HE?", "/FORTUM.HE?", "/GC=F?", "/SI=F?", "/EURUSD=X?"};
+  for (size_t i = 0; i < 6; i++) CHECK(http.urls[i].find(order[i]) != std::string::npos);
+  CHECK(listener.messages.size() == 1 && listener.messages[0] == "yahoo: 3 tickers it has no data for, not asked again");
   CHECK(http.urls.front().find("https://query1.finance.yahoo.com/v8/finance/chart/") == 0);
   CHECK(http.urls.front().find("range=1y&interval=1d&events=div%7Csplit") != std::string::npos);
-  CHECK(
-      store->snapshot()->edges(*store->snapshot()->findMarket("XHEL")).size() ==
-      1);
+  // A second pass asks for none of them again: three are loaded and fresh, three have nothing (the session remembers).
+  const size_t before = http.urls.size();
+  yahoo.load(*store, http, listener);
+  CHECK(http.urls.size() == before);
 }
 
 TEST(loading_tries_the_second_host_when_the_first_does_not_answer) {
@@ -265,8 +274,8 @@ TEST(loading_tries_the_second_host_when_the_first_does_not_answer) {
     return url.find("/NOKIA.HE?") != std::string::npos ? ok(fixture("nokia.json")) : failed(404);
   };
   Listener listener;
-  YahooSource(testList(), "1y", std::chrono::milliseconds(0)).load(*store, http, listener);
-  CHECK(listener.changes == 1);
+  YahooSource(testList(), fast()).load(*store, http, listener);
+  CHECK(listener.changes == 2);  // the first start's, and Nokia
   bool second = false;
   for (const std::string & u : http.urls) second = second || (u.find("query2") != std::string::npos && u.find("NOKIA.HE") != std::string::npos);
   CHECK(second);
@@ -277,8 +286,8 @@ TEST(a_rate_limit_stops_the_load) {
   FakeHttp http;
   http.answer = [](const std::string &) { return failed(429); };
   Listener listener;
-  YahooSource(testList(), "1y", std::chrono::milliseconds(0)).load(*store, http, listener);
-  CHECK(http.urls.size() == 1 && listener.messages.size() == 1 && listener.changes == 0);
+  YahooSource(testList(), fast()).load(*store, http, listener);
+  CHECK(http.urls.size() == 1 && listener.messages.size() == 1 && listener.changes == 1);  // the first start's, and none loaded
 }
 
 TEST(a_refusal_stops_the_load_as_a_rate_limit_does) {
@@ -286,20 +295,22 @@ TEST(a_refusal_stops_the_load_as_a_rate_limit_does) {
   FakeHttp http;
   http.answer = [](const std::string &) { return failed(403); };
   Listener listener;
-  YahooSource(testList(), "1y", std::chrono::milliseconds(0)).load(*store, http, listener);
-  CHECK(http.urls.size() == 1 && listener.messages.size() == 1 && listener.changes == 0);
+  YahooSource(testList(), fast()).load(*store, http, listener);
+  CHECK(http.urls.size() == 1 && listener.messages.size() == 1 && listener.changes == 1);  // the first start's, and none loaded
   CHECK(listener.messages[0] == "yahoo: refused, stopping");
 }
 
 TEST(a_cancelled_load_stops_between_requests) {
   auto store = makeMemoryStore();
-    FakeHttp http;
+  FakeHttp http;
   http.answer = [](const std::string &) { return failed(404); };
   struct Cancelling : Listener {
-    bool cancelled() const override { return !messages.empty(); }
-  } listener;
-  YahooSource(testList(), "1y", std::chrono::milliseconds(0)).load(*store, http, listener);
-  CHECK(http.urls.size() == 2 && listener.messages.size() == 1);  // both hosts for the first instrument, then stop
+    FakeHttp & http;
+    explicit Cancelling(FakeHttp & h) : http(h) {}
+    bool cancelled() const override { return !http.urls.empty(); }
+  } listener(http);
+  YahooSource(testList(), fast()).load(*store, http, listener);
+  CHECK(http.urls.size() == 1);  // the first request, then stop
 }
 
 TEST(the_runner_runs_the_sources_on_its_own_thread_and_reports_changes) {
@@ -332,7 +343,7 @@ TEST(the_sources_read_the_lists_on_disk_when_they_load) {
   FakeHttp http;
   http.answer = [](const std::string &) { return failed(404); };
   Listener listener;
-  YahooSource(ListSpec{"", {"XXXX"}}, "1y", std::chrono::milliseconds(0))
+  YahooSource(ListSpec{"", {"XXXX"}}, fast())
       .load(*store, http, listener);
   CHECK(http.urls.size() >= 80 && http.urls[0].find("=X") != std::string::npos);  // the currency pairs, one request each
   auto store2 = makeMemoryStore();
@@ -629,8 +640,10 @@ TEST(a_source_returns_when_its_pause_is_cut_short) {
       return false;
     }
   } listener;
-  YahooSource(testList(), "1y", std::chrono::hours(1)).load(*store, http, listener);
-  CHECK(listener.pauses == 1 && http.urls.size() == 2);  // the first instrument (both hosts), then the pause said stop
+  YahooPace pace;
+  pace.clock = [] { return int64_t(1000); };  // a clock that does not move: the second request has to wait
+  YahooSource(testList(), pace).load(*store, http, listener);
+  CHECK(listener.pauses == 1 && http.urls.size() == 1);  // the first one asked at once, then the wait said stop
 }
 
 namespace {
@@ -800,7 +813,7 @@ TEST(an_etf_is_an_etf_from_either_provider) {
 TEST(a_source_is_named_by_the_dataset_it_writes) {
   std::vector<std::unique_ptr<Source>> sources;
   sources.push_back(std::make_unique<NordnetSource>());
-  sources.push_back(std::make_unique<YahooSource>(testList(), "1y", std::chrono::milliseconds(0)));
+  sources.push_back(std::make_unique<YahooSource>(testList(), fast()));
   sources.push_back(std::make_unique<SyntheticSource>(testList()));
   sources.push_back(std::make_unique<SuomenPankkiSource>());
   sources.push_back(std::make_unique<EcbSource>());
@@ -824,12 +837,12 @@ TEST(a_source_is_named_by_the_dataset_it_writes) {
   }
 }
 
-TEST(yahoo_history_loads_ten_years_of_weekly_bars_for_the_long_periods_only) {
+TEST(yahoo_history_loads_ten_years_of_weekly_bars_for_the_long_periods_once_the_daily_bars_are_there) {
   auto store = makeMemoryStore();
   FakeHttp http;
   http.answer = [](const std::string &) { return ok(fixture("nokia.json")); };
   Listener listener;
-  YahooSource yahoo(testList(), "1y", std::chrono::milliseconds(0));
+  YahooSource yahoo(testList(), fast());
   yahoo.load(*store, http, listener);
   const auto snapshot = store->snapshot();
   const EdgeKey edge = snapshot->edges(*snapshot->findMarket("XHEL")).at(0);
@@ -837,7 +850,8 @@ TEST(yahoo_history_loads_ten_years_of_weekly_bars_for_the_long_periods_only) {
   auto history = yahoo.historyProvider();
   CHECK(history != nullptr);
   CHECK(history->dataset() == kYahooDataset);
-  CHECK(!history->need(*snapshot, edge, Period::Year));  // the list's daily bars are those
+  const auto daily = history->need(*snapshot, edge, Period::Year);  // the daily bars (the fill has loaded them) are what the other periods need
+  CHECK(daily && daily->request == YahooHistory::kDaily && daily->stored);
   const auto need = history->need(*snapshot, edge, Period::Year10);
   CHECK(need && !need->stored);
   CHECK(history->need(*snapshot, edge, Period::Year3));
@@ -862,8 +876,10 @@ TEST(yahoo_history_loads_ten_years_of_weekly_bars_for_the_long_periods_only) {
 
   http.answer = [](const std::string &) { return failed(429); };
   CHECK(history->load(*store, http, edge, 0, [] { return true; }) == HistoryProvider::Outcome::Refused);
+  YahooHistory another;  // a refusal stops the session: this is another one
   http.answer = [](const std::string &) { return failed(404); };
-  CHECK(history->load(*store, http, edge, 0, [] { return true; }) == HistoryProvider::Outcome::Missing);
+  CHECK(another.load(*store, http, edge, 0, [] { return true; }) == HistoryProvider::Outcome::Missing);
+  CHECK(history->load(*store, http, edge, 0, [] { return true; }) == HistoryProvider::Outcome::Refused);  // and the refusal stands
 }
 
 namespace {

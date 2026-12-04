@@ -34,7 +34,7 @@ To build it too, add `-DSTOCKS_BUILD_SERVER=ON` (not on Windows).
 
     build/stocks                      # default UI and data sources
     build/stocks --ui terminal        # or --ui window
-    build/stocks --market XHEL        # load only one market (repeatable)
+    build/stocks --market XHEL        # keep only one market of the instrument list (repeatable)
 
 Common keys:
 

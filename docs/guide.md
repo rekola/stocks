@@ -156,13 +156,14 @@ An item is identified by its dataset and the dataset's own id: two datasets with
 
 ## Data sources
 
-Each source runs on a thread of its own. With no `--source`, these run: `auto`, `spfb`, `ecb`, `goldprice`,
+Each source runs on a thread of its own. With no `--source`, these run: `nordnet`, `yahoo`, `spfb`, `ecb`, `goldprice`,
 `gold-api`, `physical`, `sifter`, a `funds:NAME` for every schema in `data/funds` and a `metals:NAME` for every schema in `data/metals`. `--source` chooses instead: one
 name, or several separated by commas.
 
 | source | what it gives |
 |---|---|
-| `auto` | the market data: shares, indices, currencies and more. If the first provider gives nothing (no network, a refusal), it falls back to another, which uses the [instrument lists](#instrument-lists), for the rest of the session |
+| `nordnet` | the market data: shares, ETFs, funds, certificates, indices, currencies and more, with their own discovery |
+| `yahoo` | daily candles, dividends and splits for the [instrument list](#instrument-lists). It runs beside the others as a dataset of its own (not a fallback): its rows appear at once on the first start, and it loads the data of the rows on the screen first and the rest slowly |
 | `spfb` | daily Euribor rates from the Bank of Finland |
 | `ecb` | the euro short-term rate (€STR) from the ECB |
 | `goldprice` | [spot prices](#spot-prices-of-metals) of gold, silver and copper |
@@ -175,29 +176,41 @@ name, or several separated by commas.
 
 ### Instrument lists
 
-Some instruments come from lists on disk, `data/lists/*.csv`: Finland's shares and the largest of 16 other countries
-(the US, Canada, the UK, Germany, France, Sweden, Switzerland, Spain, Italy and more: about 1,350 shares), the
-currency pairs and a few indices. They are not complete; Asia-Pacific and Latin America are not covered (there is no
-source of their ISINs yet).
+The Yahoo source has no discovery, so its instruments are one list on disk, `data/lists/instruments.csv`: the ordinary shares and ETFs of
+the stock list the program was built from (certificates, funds, preferred and over-the-counter shares are left out), the currency pairs and a
+few indices. There is one row for each (ISIN, market): an instrument that trades on several exchanges has a row, and an edge, on each. The
+list is sorted by market value, the largest first, and is only as long as its last build got (see below).
 
-Each row has seven fields:
+Each row has ten fields:
 
 1. `kind`
 2. `base`
 3. `quote`: what one unit of `base` costs in `quote`
 4. `name`
-5. the ticker the source uses
+5. the ticker Yahoo uses
 6. the ISIN (only a currency may lack one)
-7. the market's code (ISO 10383, such as `XLON`), which puts the row on the market the other sources made for it.
-   A row with no code is on no market (`XXXX`: an index, a currency pair).
+7. the market's code (ISO 10383, such as `XLON`), on every row; `XXXX` (no market) for an index or a currency pair
+8. `cap`: the market value in US dollars, only an order (0: not known; for an ETF the fund's assets)
+9. `price`: the last price in `quote` when the list was made
+10. `date`: the day that price is of, `YYYY-MM-DD`
 
-The fallback asks for one instrument at a time, so loading all of them takes about a quarter of an hour and some
-40 MB. `--market MIC` (repeatable) loads one market only. `--lists DIR` reads
+The price and its date are the row's own and say how old the price is; nothing reads the file's time. A list the loader finds wrong is
+refused with the file and the line: an unknown market, a wrong ISIN, a ticker or an (ISIN, market) twice, a price that is not a positive
+number, a date that is not a date.
+
+**How the Yahoo source uses it.** On the first start (the store has no Yahoo edge once its summary files have been read) every row
+becomes an edge at once, with its old price as the price and the start of its day as the time: a row with an old price, and no request. After
+that the store has them, and the other sources' prices win over an old one. The rows on the screen (and the screen after and before) are
+loaded first, one request each, and then the whole list slowly, the largest first, about four requests a second in all and at most 2,000 a
+pass, a pass every six hours; a row is loaded again a day after it was. A refusal (403, 429) stops it for the session, and a ticker Yahoo has
+nothing for is not asked again that session. `--market MIC|NAME` (repeatable) keeps only that market's rows and `--lists DIR` reads
 another directory.
 
-The scripts under `tools/lists` rebuild the files: the Finnish list and the currency pairs from their candidate
-lists, the other countries from the largest companies of a stock list that has ISINs (each found by its ISIN, so the
-ticker is certainly the same company).
+`tools/lists/build_instruments.py` makes the file. It takes the instruments from a stock list that has ISINs and market values, finds each
+ISIN's Yahoo listings by Yahoo's search, maps each exchange to its code (a table in the script; an exchange not in it is left out and
+counted in the report), checks the ticker against the chart (one with no price in the last two weeks is left out) and takes the price and its date
+from that answer. The run takes hours and can be stopped and started again with the same command: it keeps its work in
+`~/.cache/stocks/instruments.jsonl` (`--checkpoint FILE`) and writes the list every 200 instruments and at the end.
 
 ### ISINs
 
@@ -274,7 +287,7 @@ form is yours to change. A dealer's real bid and ask list is planned ([plans/quo
 | `--ui` | the terminal or a window (the window needs cellui built with GTK) |
 | `--theme` | the colour theme |
 | `--source` | the data sources (see [Data sources](#data-sources)) |
-| `--market MIC` | load only this market from the instrument lists; repeatable |
+| `--market MIC\|NAME` | load only this market from the instrument list, by its code or its name; repeatable |
 | `--lists DIR` | read the instrument lists from another directory |
 | `--market-server URL` | where the `market-server` source finds the server (default `http://127.0.0.1:8080`; else the environment variable `STOCKS_MARKET_SERVER`) |
 | `--facts FILE`, `--no-facts` | another facts file, or none |

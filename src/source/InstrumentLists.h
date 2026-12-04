@@ -6,36 +6,33 @@
 #include <string>
 #include <vector>
 
-// One instrument a preset shows: what one unit of `base` costs in `quote`, on `market`, with the symbol each provider
-// uses for it. These are the instrument lists of the Yahoo adapter (Yahoo has no discovery), which stand in until every
-// adapter finds its own instruments. They are files (data/lists/*.csv), not code.
+// One instrument of the list: what one unit of `base` costs in `quote`, on `market`, with the ticker the Yahoo adapter asks for it by. The list
+// (data/lists/instruments.csv) is the instruments of the Yahoo adapter (Yahoo has no discovery): a file, not code. One row for each
+// (ISIN, market): an instrument that trades on several markets has a row on each.
 struct ListEntry {
   std::string market, base, quote, name, yahoo;
   InstrumentKind kind = InstrumentKind::Other;  // of the base
   std::string isin;  // of the base: what the instrument is (empty only for a currency, which is its code)
-  std::string mic =
-      kNoMarket; // the market's ISO 10383 code (XXXX where the row has none: an
-                 // index, a spot price, a currency pair)
+  std::string mic = kNoMarket;  // the market's ISO 10383 code (XXXX where the row has none: an index, a currency pair)
+  double cap = 0;     // the market value, one number in one unit (the file says which): only an order; 0 where not known
+  double price = 0;   // the last price in `quote`, and the day it is the price of (a day number, Dates.h): an old price, to start from
+  int64_t day = 0;    // (0 only in an entry made by hand, which has none)
 };
 using InstrumentList = std::vector<ListEntry>;
 
-// Reads every *.csv in `directory`, in file name order. A row is on a market,
-// given by its code (a seventh field); a row with none is on no market (XXXX:
-// an index, a spot price, a currency pair). A line starting with # is a
-// comment.
-//   kind,base,quote,name,yahoo,isin,mic   the header (optional; the last field
-//   may be left out of a row) company,NOKIA,EUR,Nokia
-//   Oyj,NOKIA.HE,FI0009000681,XHEL
-// The code is the market (KnownMarkets names it); a code not known is refused.
-// A currency has no ISIN and is its code; anything else must have one (Yahoo
-// gives none, so the data does). An index is quoted in `pts`, index points.
-// `kind` is company, currency, commodity, index, etf, certificate or other; a
-// field with a comma is in double quotes. Returns nothing, with `error` set, if
-// the directory or a file is wrong.
+// Reads every *.csv in `directory`, in file name order, as one list. A line starting with # is a comment.
+//   kind,base,quote,name,yahoo,isin,mic,cap,price,date     the header (optional)
+//   company,NOKIA,EUR,Nokia Oyj,NOKIA.HE,FI0009000681,XHEL,41479998087,7.252,2026-12-04
+// `mic` is on every row: the market's code (KnownMarkets names it; one that is not known is refused), XXXX for a currency pair or an index.
+// A currency has no ISIN and is its code; anything else must have a valid one. An index is quoted in `pts`, index points. `kind` is company,
+// currency, commodity, index, etf, certificate, fund, crypto or other; a field with a comma is in double quotes. `cap` is a number that is
+// not negative (0: not known); `price` a number above zero; `date` a real date, YYYY-MM-DD, after 1970-01-01. Refused, with the file and the
+// line: a row with another number of fields, an unknown kind or market, a wrong ISIN, a ticker that is on an earlier row, the same
+// (ISIN, market) twice (the same ISIN on two markets is right), a price that is not a positive number, a date that is not a date. Returns
+// nothing, with `error` set, if the directory or a file is wrong. Nothing reads a file's time: the date is each row's own.
 InstrumentList loadInstrumentLists(const std::filesystem::path & directory, std::string & error);
 
-// The entries of `list` whose market code is one of `markets` (all of them if
-// `markets` is empty), in the same order.
+// The entries of `list` whose market is one of `markets`, each given by its code or its name (all of them if `markets` is empty), in the same order.
 InstrumentList onlyMarkets(const InstrumentList & list, const std::vector<std::string> & markets);
 
 // Where the lists are: `given` if it is not empty, else the data/lists of findDataDirectory. Empty if none is.
