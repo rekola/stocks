@@ -74,8 +74,7 @@ std::optional<cellui::Color> Positions::iconFallbackColor(int r, int c) const {
 }
 
 std::string Positions::symbolOf(int r) const {
-  if (const auto edge = priceEdge(r)) return snapshot_->symbol(*edge);
-  return snapshot_->symbol(row(r).position.instrument);
+  return snapshot_->ticker(row(r).position.instrument);
 }
 
 std::vector<EdgeKey> Positions::members(int r) const {

@@ -9,14 +9,9 @@
 
 namespace {
 
-// A currency is its code ("EUR" of EUR/USD); anything else what the market calls it.
-std::string baseOf(const Snapshot & snapshot, const EdgeKey & key) {
-  // Two facts and no view of the instrument: this is read for every row, and to put them in order.
-  const auto kind = snapshot.attribute(key.base, predicate::kind);
-  if (kind && asText(*kind).value_or("") == kindName(InstrumentKind::Currency))
-    return asText(snapshot.attribute(key.base, predicate::symbol).value_or(Value{})).value_or("");
-  return snapshot.symbol(key);
-}
+// A currency is its code ("EUR" of EUR/USD); anything else its universal ticker, else its ISIN: what a market or dataset calls it is not
+// the row's, since the row is of all of them.
+std::string baseOf(const Snapshot & snapshot, const EdgeKey & key) { return snapshot.ticker(key.base); }
 
 // What the dataset calls it on that market: "EUR/USD" rather than the euro on every row of a base, and the name each market
 // gives an instrument listed on several; the instrument's own where there is none.
