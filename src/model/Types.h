@@ -105,7 +105,6 @@ namespace predicate {
 inline constexpr const char * name = "name";
 inline constexpr const char * symbol = "symbol";
 inline constexpr const char * isin = "isin";
-inline constexpr const char * ticker = "ticker";  // an instrument's universal ticker (XAU, BTC): one for the instrument on every market and dataset, said only where it is known; a listing's own symbol is not one
 inline constexpr const char * kind = "kind";
 inline constexpr const char * type = "type";  // the provider's own type
 inline constexpr const char * country = "country";  // a market's country (ISO 3166 alpha-2)

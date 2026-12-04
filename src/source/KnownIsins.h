@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include "model/Tickers.h"
+
 #include <string>
 
 // The ISINs the adapters supply themselves, where their source gives none or the thing has none: each is a name here, and an adapter names
@@ -64,20 +66,6 @@ inline constexpr Commodity kCommodities[] = {
     {kAluminium, "Aluminium", "tonne"},    {kNickel, "Nickel", "tonne"},           {kBrent, "Brent crude oil", "barrel"},
     {kWti, "WTI crude oil", "barrel"}, {kRhodium, "Rhodium", "troy oz"}};
 
-// ---- Universal tickers: the one symbol an instrument goes by on every market and in every dataset (the codes the metals and the coins have
-// worldwide, and the usual ones of the big indices). Only where there is one: the symbol a dataset gives for a thing is its own (Yahoo's ^GSPC,
-// Nordnet's GOLD) and says nothing across datasets, and a thing that has no universal ticker is shown by its ISIN. An adapter says the ticker
-// beside the ISIN (`predicate::ticker`), and a row shows that.
-struct Ticker {
-  const char * isin;
-  const char * ticker;
-};
-inline constexpr Ticker kTickers[] = {
-    {kGold, "XAU"},       {kSilver, "XAG"},  {kPlatinum, "XPT"},  {kPalladium, "XPD"}, {kCopper, "XCU"},    {kRhodium, "XRH"},
-    {kBitcoin, "BTC"},    {kEthereum, "ETH"}, {kWti, "WTI"},      {kBrent, "BRENT"},
-    {kSp500, "SPX"},      {kNasdaq100, "NDX"}, {kDax, "DAX"},     {kCac40, "CAC"},     {kEuroStoxx50, "SX5E"}, {kFtse100, "UKX"},
-    {kNikkei225, "N225"}, {kHangSeng, "HSI"}, {kAsx200, "AS51"}, {kUsDollarIndex, "DXY"}};
-
 // Nordnet numbers its copper XC0009656965, another number for the metal per tonne that is kCopper here: one instrument, so the row is read as that.
 inline constexpr const char * kNordnetCopper = "XC0009656965";
 
@@ -110,13 +98,6 @@ constexpr const char * unitOf(const char * isin) {
 constexpr const char * englishName(const char * isin) {
   for (const Commodity & c : kCommodities)
     if (same(c.isin, isin)) return c.name;
-  return "";
-}
-
-// The universal ticker of the thing, or "" where it has none (its ISIN is then what a row shows).
-constexpr const char * tickerOf(const char * isin) {
-  for (const Ticker & t : kTickers)
-    if (same(t.isin, isin)) return t.ticker;
   return "";
 }
 
@@ -194,16 +175,20 @@ static_assert(allValid(kReal), "an ISIN in kReal is not valid: the check digit, 
 static_assert(allValid(kPrivate), "an ISIN in kPrivate is not valid: the check digit, the length or the letters");
 static_assert(allDifferent(kReal, kPrivate), "an ISIN is in the list twice");
 static_assert(valid(kNordnetCopper) && !same(kNordnetCopper, kCopper), "Nordnet's copper is a valid ISIN of its own");
-// A ticker names one thing, and the ISINs it is said beside are ones the program has.
-constexpr bool tickersDistinct() {
-  for (size_t i = 0; i < sizeof(kTickers) / sizeof(kTickers[0]); i++) {
-    if (!valid(kTickers[i].isin) || length(kTickers[i].ticker) == 0) return false;
-    for (size_t j = i + 1; j < sizeof(kTickers) / sizeof(kTickers[0]); j++)
-      if (same(kTickers[i].ticker, kTickers[j].ticker) || same(kTickers[i].isin, kTickers[j].isin)) return false;
+// Every ticker is said of an ISIN that is here (a real one: a private one is ours and has no worldwide ticker), and none is said twice.
+constexpr bool tickersAreOfRealIsins() {
+  constexpr size_t n = sizeof(known_ticker::kTickers) / sizeof(known_ticker::kTickers[0]);
+  for (size_t i = 0; i < n; i++) {
+    const known_ticker::Entry & t = known_ticker::kTickers[i];
+    bool found = false;
+    for (const char * isin : kReal) found = found || same(isin, t.isin);
+    if (!found || length(t.ticker) == 0) return false;
+    for (size_t j = i + 1; j < n; j++)
+      if (same(t.isin, known_ticker::kTickers[j].isin) || same(t.ticker, known_ticker::kTickers[j].ticker)) return false;
   }
   return true;
 }
-static_assert(tickersDistinct(), "a universal ticker or the ISIN beside it is in the list twice, or an ISIN is not valid");
+static_assert(tickersAreOfRealIsins(), "model/Tickers.h says a ticker of an ISIN that is not in kReal, an empty one, or one twice");
 static_assert(numbered(kPrivate), "the private ISINs are ZZ and the numbers 1, 2, 3 ... in order, with none left out");
 
 }  // namespace known_isin

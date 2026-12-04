@@ -206,11 +206,11 @@ An instrument whose source gives no ISIN (zinc, lead, some indices, the coins, t
 says how to add one, and it does not compile with an invalid or repeated ISIN. A row with no ISIN is not kept, and
 the status line says so.
 
-The first column of a row (the **Base**) is the instrument's name for itself, never a market's or a dataset's symbol: a thing listed on
-several markets or given by several sources has one symbol for each, so the symbol of a listing says nothing of the row. It is the
-currency's code, else the **universal ticker** (`XAU`, `BTC`, `SPX`: the `ticker` fact, which an adapter says beside the ISIN from
-the table in `KnownIsins.h`, only where there is one worldwide), else the ISIN. A share has no universal ticker, so it shows its ISIN;
-the listing's symbol is in **Show info**, member by member.
+The first column of a row (the **Base**) is never a market's or a dataset's symbol: a thing listed on several markets or given by
+several sources has one symbol for each, every adapter takes its own for universal, and none can know. It is the instrument's
+**universal ticker** (`XAU`, `BTC`, `SPX`) where the program knows one, else the instrument's key: the ISIN, or a currency's code. The
+tickers are one table of ISINs in `src/model/Tickers.h`, kept by hand; no adapter says one. A share has no universal ticker, so it shows
+its ISIN; the listing's symbols are in **Show info**, member by member.
 
 ### Spot prices of metals
 

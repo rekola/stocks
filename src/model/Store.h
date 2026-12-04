@@ -38,8 +38,8 @@ class Snapshot {
   std::string said(NodeRef, const std::string & predicate) const;
   std::string symbol(InstrumentId) const;  // the symbol said of the instrument itself (a currency's code); the ones markets give are on edges
   InstrumentKind kind(InstrumentId) const;
-  // What an instrument is called in a table, whatever dataset it is read from: a currency its code, else its universal ticker where it has one,
-  // else its ISIN. Never a dataset's symbol: the markets and datasets of one instrument say it differently, so a row of them is not one of them.
+  // What an instrument is called in a table, whatever dataset it is read from: its universal ticker where the program knows one (model/Tickers.h),
+  // else its key (the ISIN, or a currency's code). Never a dataset's symbol: each one says its own, so a row of several is not any of them.
   std::string ticker(InstrumentId) const;
   std::string isin(InstrumentId) const;  // an instrument with an ISIN is that ISIN; empty for a currency or a unit
   // By a symbol said of the instrument itself (a currency's code).

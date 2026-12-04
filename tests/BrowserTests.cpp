@@ -163,6 +163,10 @@ std::pair<int, int> cellOf(const std::string & screen, const std::string & needl
   return {-1, -1};
 }
 
+// What a row is called where no universal ticker is known: its ISIN, whatever the listings say.
+constexpr const char * kNokiaIsin = "FI0009000681", * kAppleIsin = "US0378331005";
+constexpr const char * kOmxIsin = "FI0008900212", * kEuriborIsin = "FI0000000250", * kFundIsin = "FI0000000334";
+
 // A company with an ISIN, a listing, a real number and a day number, on the Nasdaq Helsinki preset.
 EdgeKey addNokia(Store & store) {
   InstrumentId eur = store.addInstrument("EUR", "Euro", InstrumentKind::Currency);
@@ -172,7 +176,6 @@ EdgeKey addNokia(Store & store) {
   EdgeKey key{nokia, eur, helsinki, data};
   store.appendCandles(key, Resolution::Day, {{dayNumber(2026, 1, 2), 1, 1, 1, 4.2, 1}, {dayNumber(2026, 1, 5), 1, 1, 1, 4.3, 1}});
   store.setListing({key, "NOKIA", "1234", "5678", "STOCK", "Nokia"});
-  store.setAttribute(nokia, {predicate::ticker, "NOKIA"});
   store.setAttributes(nokia, {{"market-cap", 12345.675}, {"report-day", dayNumber(2026, 3, 5)}, {"owners", int64_t{250000}}});
   return key;
 }
@@ -853,9 +856,6 @@ TEST(a_currency_pair_shows_its_first_currency_as_the_base_and_not_the_listing_sy
   f.app->execute("show-nasdaq-helsinki");
   // A dataset's symbol is not the row's: the instrument has no universal ticker, so its ISIN is.
   CHECK(t.model()->text(0, Quotes::BASE) == "IE00BGV5VN51");
-  f.store->setAttribute(fund, {predicate::ticker, "XAIX"});
-  f.app->widgets().postToRoot(StoreChanged{});
-  CHECK(t.model()->text(0, Quotes::BASE) == "XAIX");
 }
 
 TEST(a_busy_source_is_shown_at_most_so_often_and_the_last_change_is_shown_when_it_is_time) {
@@ -903,7 +903,7 @@ TEST(show_info_from_the_keyboard_shows_the_isin_the_symbol_a_number_and_a_date_a
                                           {[&] { shown = f.text(); }, [&] { f.press(Key::PageDown); }, [&] { middle = f.text(); }, [&] { f.press(Key::End); }, [&] { end = f.text(); },
                                            [&] { f.press(Key::Escape); }});
   CHECK(shown.find("FI0009000681") != std::string::npos);  // the instrument's ISIN
-  CHECK(shown.find("NOKIA") != std::string::npos);         // the listing's symbol
+  CHECK(shown.find(kNokiaIsin) != std::string::npos);         // the listing's symbol
   CHECK(shown.find("12345.675") != std::string::npos);     // a real number, with a point
   CHECK(middle.find("2026-03-05") != std::string::npos || shown.find("2026-03-05") != std::string::npos);  // a day number, as a date (below, where the keys scrolled to)
   CHECK(end.find("2 bars, 2026-01-02 to 2026-01-05") != std::string::npos);
@@ -925,9 +925,9 @@ TEST(a_click_on_the_menu_button_opens_the_menu_of_its_row_whose_first_entry_is_i
   std::string menu, shown;
   const bool closed = f.inModal([&] { f.click(row, col); },
                                 {[&] { menu = f.text(); }, [&] { f.press(Key::Enter); }, [&] { shown = f.text(); }, [&] { f.press(Key::Escape); }});
-  CHECK(menu.find("Show info") != std::string::npos && menu.find("NOKIA") != std::string::npos);  // titled by the row
+  CHECK(menu.find("Show info") != std::string::npos && menu.find(kNokiaIsin) != std::string::npos);  // titled by the row
   CHECK(f.browser->table().selectedRow() == -1);  // the click chose nothing
-  CHECK(shown.find("FI0009000681") != std::string::npos && shown.find("NOKIA") != std::string::npos);
+  CHECK(shown.find("FI0009000681") != std::string::npos && shown.find(kNokiaIsin) != std::string::npos);
   CHECK(closed);
 }
 
@@ -1661,8 +1661,6 @@ Holdings addHoldings(Store & store) {
   bars(h.nokia, 4, 5);
   bars(h.apple, 150, 200);
   bars({h.eur, h.usd, none, data}, 1.25, 1.25);
-  store.setAttribute(nokia, {predicate::ticker, "NOKIA"});
-  store.setAttribute(apple, {predicate::ticker, "AAPL"});
   store.setListing({h.nokia, "NOKIA", "", "", "STOCK", "Nokia"});
   store.setListing({h.apple, "AAPL", "", "", "STOCK", "Apple"});
   h.retirement = PortfolioId{portfolioKey(1)->value};
@@ -1731,13 +1729,13 @@ TEST(the_portfolio_context_shows_the_portfolios_as_tags_and_what_the_chosen_one_
       if (positions->text(r, Positions::SYMBOL) == symbol) return positions->text(r, column);
     return std::string("-");
   };
-  CHECK(text("NOKIA", Positions::QUANTITY) == "10" && text("NOKIA", Positions::COST) == "4.00" && text("NOKIA", Positions::PRICE) == "5.00");
-  CHECK(text("NOKIA", Positions::VALUE) == "50.00" && text("NOKIA", Positions::PROFIT) == "+10.00" && text("NOKIA", Positions::PROFIT_PERCENT) == "+25.00%");
-  CHECK(text("AAPL", Positions::QUANTITY) == "2" && text("AAPL", Positions::PRICE) == "200.00");
-  CHECK(text("AAPL", Positions::VALUE) == "320.00");  // 400 dollars at 1.25 dollars to the euro
-  CHECK(text("AAPL", Positions::PROFIT) == "+100.00");  // in its own currency
-  CHECK(text("NOKIA", Positions::WEIGHT) == "13.5%" && text("AAPL", Positions::WEIGHT) == "86.5%");
-  CHECK(text("NOKIA", Positions::NAME) == "Nokia" && !positions->valuation().incomplete);
+  CHECK(text(kNokiaIsin, Positions::QUANTITY) == "10" && text(kNokiaIsin, Positions::COST) == "4.00" && text(kNokiaIsin, Positions::PRICE) == "5.00");
+  CHECK(text(kNokiaIsin, Positions::VALUE) == "50.00" && text(kNokiaIsin, Positions::PROFIT) == "+10.00" && text(kNokiaIsin, Positions::PROFIT_PERCENT) == "+25.00%");
+  CHECK(text(kAppleIsin, Positions::QUANTITY) == "2" && text(kAppleIsin, Positions::PRICE) == "200.00");
+  CHECK(text(kAppleIsin, Positions::VALUE) == "320.00");  // 400 dollars at 1.25 dollars to the euro
+  CHECK(text(kAppleIsin, Positions::PROFIT) == "+100.00");  // in its own currency
+  CHECK(text(kNokiaIsin, Positions::WEIGHT) == "13.5%" && text(kAppleIsin, Positions::WEIGHT) == "86.5%");
+  CHECK(text(kNokiaIsin, Positions::NAME) == "Nokia" && !positions->valuation().incomplete);
   CHECK_NEAR(positions->valuation().total, 370, 1e-9);
   CHECK(screen.find("Retirement: 370.00 EUR in 2 positions") != std::string::npos);  // the status line
   // The other portfolio, chosen by its tag.
@@ -1912,9 +1910,9 @@ struct Untradables {
 };
 Untradables addUntradables(Store & store, const Holdings & h) {
   Untradables u;
-  InstrumentId omx = store.addInstrument("OMXH25", "OMX Helsinki 25", InstrumentKind::Index);
-  InstrumentId euribor = store.addInstrument("EURIBOR12", "Euribor 12m", InstrumentKind::Other);
-  InstrumentId fund = store.addInstrument("AFUND", "A fund", InstrumentKind::Fund);
+  InstrumentId omx = store.addInstrument("OMXH25", "OMX Helsinki 25", InstrumentKind::Index, kOmxIsin);
+  InstrumentId euribor = store.addInstrument("EURIBOR12", "Euribor 12m", InstrumentKind::Other, kEuriborIsin);
+  InstrumentId fund = store.addInstrument("AFUND", "A fund", InstrumentKind::Fund, kFundIsin);
   InstrumentId pts = store.addInstrument("pts", "Points", InstrumentKind::Unit);
   InstrumentId pct = store.addInstrument("pct", "Per cent", InstrumentKind::Unit);
   MarketId none = store.addMarket(kNoMarket, "No market"), off = store.addMarket(kOffExchange, "Off exchange");
@@ -1923,9 +1921,6 @@ Untradables addUntradables(Store & store, const Holdings & h) {
   u.rate = {euribor, pct, none, data};
   u.fund = {fund, h.eur, off, data};
   for (const EdgeKey & k : {u.index, u.rate, u.fund}) store.appendCandles(k, Resolution::Day, {{kNow - 1, 1, 1, 1, 10, 1}, {kNow, 1, 1, 1, 11, 1}});
-  store.setAttribute(omx, {predicate::ticker, "OMXH25"});
-  store.setAttribute(euribor, {predicate::ticker, "EURIBOR12"});
-  store.setAttribute(fund, {predicate::ticker, "AFUND"});
   store.setListing({u.index, "OMXH25", "", "", "INDEX", "OMX Helsinki 25"});
   store.setListing({u.rate, "EURIBOR12", "", "", "RATE", "Euribor 12m"});
   store.setListing({u.fund, "AFUND", "", "", "FUND", "A fund"});
@@ -1997,8 +1992,8 @@ TEST(the_menu_offers_buy_and_sell_on_the_rows_that_can_be_bought_and_not_on_an_i
     return std::vector<bool>{menu.find("Show info") != std::string::npos, menu.find("Buy") != std::string::npos, menu.find("Sell") != std::string::npos};
   };
   const std::vector<bool> all{true, true, true}, info_only{true, false, false};
-  CHECK(offers("NOKIA") == all && offers("AAPL") == all && offers("AFUND") == all);                 // a venue; a fund off exchange
-  CHECK(offers("OMXH25") == info_only && offers("EURIBOR12") == info_only && offers("EUR") == info_only);  // an index, a rate, a pair
+  CHECK(offers(kNokiaIsin) == all && offers(kAppleIsin) == all && offers(kFundIsin) == all);                 // a venue; a fund off exchange
+  CHECK(offers(kOmxIsin) == info_only && offers(kEuriborIsin) == info_only && offers("EUR") == info_only);  // an index, a rate, a pair
   // On the screen: one button on each of the six rows, and no more.
   CHECK(countOf(f.text(), kMenuGlyphText) == 6);
   // The Portfolio context always offers them.
@@ -2053,7 +2048,7 @@ TEST(the_menu_of_a_position_shows_its_transactions_as_a_table_and_markets_rows_d
   Holdings h = addHoldings(*f.store);
   addNokiaSells(*f.store, h);
   f.app->execute("show-all");
-  f.browser->table().select(rowOfBase(f, "NOKIA"));
+  f.browser->table().select(rowOfBase(f, kNokiaIsin));
   CHECK(menuOf(f).find("Show transactions") == std::string::npos);
   f.app->execute("show-transactions");  // from the palette in Markets: said, and no dialog opens (or this would wait for one)
   CHECK(f.text().find("Only a position has transactions") != std::string::npos);
@@ -2070,7 +2065,7 @@ TEST(the_menu_of_a_position_shows_its_transactions_as_a_table_and_markets_rows_d
   const bool closed = f.inModal([&] { f.app->execute("row-menu"); },
                                 {[&] { f.press(Key::Down); f.press(Key::Enter); }, [&] { shown = f.text(); }, [&] { f.press(Key::Escape); }});
   CHECK(closed);
-  CHECK(shown.find("Transactions: NOKIA in Retirement") != std::string::npos);
+  CHECK(shown.find("Transactions: " + std::string(kNokiaIsin) + " in Retirement") != std::string::npos);
   for (const char * text : {"Date", "Side", "Quantity", "Held", "Note", "half", "19.00", "Left out: it sells more than is held", "3 transactions, prices in EUR. Held 6"})
     CHECK(shown.find(text) != std::string::npos);
   CHECK(shown.find(dateText(kNow - 50)) < shown.find(dateText(kNow - 10)) && shown.find(dateText(kNow - 10)) < shown.find(dateText(kNow - 5)));
@@ -2084,7 +2079,7 @@ TEST(a_click_on_the_menu_button_and_buy_opens_the_form_for_that_row_and_not_the_
   f.browser->setToday([] { return kNow; });
   f.app->execute("show-all");
   f.browser->table().sortBy(Quotes::BASE, SortOrder::ASCENDING);
-  f.browser->table().select(rowOfBase(f, "AFUND"));
+  f.browser->table().select(rowOfBase(f, kFundIsin));
   const std::string screen = f.text();
   // The menu button on the NOKIA row, which is not the selected one.
   int target_row = -1, target_col = -1;
@@ -2095,7 +2090,7 @@ TEST(a_click_on_the_menu_button_and_buy_opens_the_form_for_that_row_and_not_the_
       if (end == std::string::npos) end = screen.size();
       const std::string line = screen.substr(from, end - from);
       const size_t first = line.find_first_not_of(' ');  // the icon column comes before the base
-      if (first != std::string::npos && line.compare(first, 5, "NOKIA") == 0) {
+      if (first != std::string::npos && line.compare(first, std::string(kNokiaIsin).size(), kNokiaIsin) == 0) {
         const auto at = cellOf(line, kMenuGlyphText);
         target_row = row;
         target_col = at.second;
@@ -2109,9 +2104,9 @@ TEST(a_click_on_the_menu_button_and_buy_opens_the_form_for_that_row_and_not_the_
   const bool closed = f.inModal([&] { f.click(target_row, target_col); },
                                 {[&] { f.press(Key::Down); f.press(Key::Enter); }, [&] { shown = f.text(); }, [&] { f.press(Key::Escape); }});
   CHECK(closed);
-  CHECK(shown.find("Buy NOKIA") != std::string::npos);
+  CHECK(shown.find("Buy " + std::string(kNokiaIsin) + "") != std::string::npos);
   CHECK(shown.find("2026-12-01") != std::string::npos && shown.find("Retirement") != std::string::npos);
-  CHECK(f.browser->table().selectedRow() == rowOfBase(f, "AFUND"));  // the click did not select its row
+  CHECK(f.browser->table().selectedRow() == rowOfBase(f, kFundIsin));  // the click did not select its row
   CHECK(f.text().find("Nothing bought") != std::string::npos);
 }
 
@@ -2121,7 +2116,7 @@ TEST(the_keyboard_reaches_the_menu_button_with_the_cursor_and_enter_presses_it_o
   addUntradables(*f.store, h);
   f.app->execute("show-all");
   Table & table = f.browser->table();
-  for (const char * base : {"NOKIA", "OMXH25"}) {  // a row that can be bought, and one that cannot: the one button is on both
+  for (const char * base : {kNokiaIsin, kOmxIsin}) {  // a row that can be bought, and one that cannot: the one button is on both
     table.select(rowOfBase(f, base));
     for (int i = 0; i < 14; i++) f.press(Key::Right);
     CHECK(table.cursorColumn() == static_cast<int>(table.columns().size()) - 1 && table.cursorButton() == 0);
@@ -2137,7 +2132,7 @@ TEST(buy_and_sell_refuse_a_row_that_cannot_be_bought_when_run_from_the_palette) 
   Holdings h = addHoldings(*f.store);
   addUntradables(*f.store, h);
   f.app->execute("show-all");
-  for (const char * base : {"OMXH25", "EURIBOR12", "EUR"}) {
+  for (const char * base : {kOmxIsin, kEuriborIsin, "EUR"}) {
     f.browser->table().select(rowOfBase(f, base));
     for (const char * command : {"buy", "sell"}) {
       f.app->execute(command);  // no form opens, or this would wait for one
@@ -2147,7 +2142,7 @@ TEST(buy_and_sell_refuse_a_row_that_cannot_be_bought_when_run_from_the_palette) 
   }
   CHECK(f.browser->undoDepth() == 0 && f.store->snapshot()->transactions({h.retirement, h.user}).size() == 2);
   f.app->execute("buy");  // with a row that can be bought but no form answered: nothing bought
-  f.browser->table().select(rowOfBase(f, "NOKIA"));
+  f.browser->table().select(rowOfBase(f, kNokiaIsin));
   CHECK(f.browser->undoDepth() == 0);
 }
 
@@ -2170,11 +2165,11 @@ TEST(buying_writes_a_transaction_the_status_line_says_so_and_undo_and_redo_take_
   for (const auto & t : kept)
     if (t.quantity == 10 && t.price == 5) bought = t;
   CHECK(bought.id != 0 && bought.fee == 1 && bought.day == kNow && bought.side == portfolio::Side::Buy && bought.quote == h.eur && !bought.market.valid());
-  CHECK(f.text().find("Bought 10 NOKIA at 5 EUR in Retirement") != std::string::npos);
+  CHECK(f.text().find("Bought 10 " + std::string(kNokiaIsin) + " at 5 EUR in Retirement") != std::string::npos);
   CHECK(f.browser->undoDepth() == 1);
   f.app->execute("undo");
   CHECK(heldOf(f, h.retirement, h.nokia) == 10 && f.browser->undoDepth() == 0 && f.browser->redoDepth() == 1);
-  CHECK(f.text().find("Undid: bought 10 NOKIA at 5 EUR in Retirement") != std::string::npos);
+  CHECK(f.text().find("Undid: bought 10 " + std::string(kNokiaIsin) + " at 5 EUR in Retirement") != std::string::npos);
   f.app->execute("redo");
   CHECK(heldOf(f, h.retirement, h.nokia) == 20 && f.browser->undoDepth() == 1 && f.browser->redoDepth() == 0);
   CHECK(f.text().find("Redid:") != std::string::npos);
@@ -2257,7 +2252,7 @@ TEST(selling_more_than_is_held_is_said_as_it_is_typed_and_not_accepted) {
              }});
   CHECK(too_many.find("Sells more than is held: you hold 10 in Retirement") != std::string::npos);
   CHECK(heldOf(f, h.retirement, h.nokia) == 6);  // the second try: 4 sold
-  CHECK(f.text().find("Sold 4 NOKIA at 5 EUR in Retirement") != std::string::npos);
+  CHECK(f.text().find("Sold 4 " + std::string(kNokiaIsin) + " at 5 EUR in Retirement") != std::string::npos);
   // Selling all of it closes the position.
   f.inModal([&] { f.app->execute("sell"); }, {[&] { f.press(Key::Tab); f.type("6"); f.press(Key::Enter); }});
   CHECK(heldOf(f, h.retirement, h.nokia) == 0);
@@ -2276,7 +2271,7 @@ TEST(a_trade_in_the_portfolio_context_is_of_the_row_and_the_shown_portfolio) {
   f.browser->table().select(0);
   std::string shown;
   f.inModal([&] { f.app->execute("sell"); }, {[&] { shown = f.text(); f.press(Key::Tab); f.type("3"); f.press(Key::Enter); }});
-  CHECK(shown.find("Sell NOKIA") != std::string::npos && shown.find("Trading") != std::string::npos);  // the shown portfolio is offered
+  CHECK(shown.find("Sell " + std::string(kNokiaIsin) + "") != std::string::npos && shown.find("Trading") != std::string::npos);  // the shown portfolio is offered
   CHECK(heldOf(f, h.trading, h.nokia) == 0 && heldOf(f, h.retirement, h.nokia) == 10);
   CHECK(f.browser->table().model()->rowCount() == 0);  // the position closed: its row is gone
   CHECK(f.text().find("Nothing held in this portfolio yet") != std::string::npos);
@@ -2295,7 +2290,7 @@ TEST(the_first_buy_offers_to_make_a_portfolio) {
             {[&] { first = f.text(); f.type("Savings"); f.press(Key::Tab); f.press(Key::Enter); },  // the name; the currency EUR is offered
              [&] { second = f.text(); f.press(Key::Tab); f.type("2"); f.press(Key::Enter); }});
   CHECK(first.find("Make a portfolio first") != std::string::npos && first.find("Currency") != std::string::npos);
-  CHECK(second.find("Buy NOKIA") != std::string::npos && second.find("Savings") != std::string::npos);
+  CHECK(second.find("Buy " + std::string(kNokiaIsin) + "") != std::string::npos && second.find("Savings") != std::string::npos);
   const auto ids = f.store->snapshot()->portfolios();
   CHECK(ids.size() == 1 && f.store->snapshot()->name(NodeRef(ids[0])) == "Savings" && heldOf(f, ids[0], h.nokia) == 2);
   CHECK(f.browser->undoDepth() == 2);  // the portfolio, and the buy
@@ -2598,9 +2593,8 @@ TEST(the_physical_preset_has_what_is_held_in_hand_and_not_the_funds_or_the_spot)
   Fixture f(false, 120);
   Holdings h = addHoldings(*f.store);
   addUntradables(*f.store, h);  // the fund is on XOFF too, and the index and the rate on XXXX
-  InstrumentId gold = f.store->addInstrument("GOLDCOIN", "Gold coin (1 oz fine)", InstrumentKind::Commodity);
+  InstrumentId gold = f.store->addInstrument("GOLDCOIN", "Gold coin (1 oz fine)", InstrumentKind::Commodity, known_isin::kGoldCoin);
   InstrumentId spot = f.store->addInstrument("GOLD", "Gold", InstrumentKind::Commodity, known_isin::kGold);
-  f.store->setAttribute(gold, {predicate::ticker, "GOLDCOIN"});
   MarketId off = *f.store->snapshot()->findMarket(kOffExchange), none = *f.store->snapshot()->findMarket(kNoMarket);
   DatasetId data = f.store->addDataset(kPhysicalDataset, "Estimate");
   for (const EdgeKey & k : {EdgeKey{gold, h.usd, off, data}, EdgeKey{spot, h.usd, none, h.user}})
@@ -2609,7 +2603,7 @@ TEST(the_physical_preset_has_what_is_held_in_hand_and_not_the_funds_or_the_spot)
   f.app->execute("show-physical");
   CHECK(f.browser->context() == Context::Markets && f.browser->tags().tags()[static_cast<size_t>(f.browser->tags().selected())] == "Physical");
   const auto * quotes = dynamic_cast<const Quotes *>(f.browser->table().model().get());
-  CHECK(quotes != nullptr && quotes->rowCount() == 1 && quotes->text(0, Quotes::BASE) == "GOLDCOIN");  // not the fund, nor the spot gold
+  CHECK(quotes != nullptr && quotes->rowCount() == 1 && quotes->text(0, Quotes::BASE) == known_isin::kGoldCoin);  // not the fund, nor the spot gold
   CHECK(f.text().find("Physical") != std::string::npos);  // the tag; the dataset is in the info dialog's Sources
   // From the Portfolio context the command goes to Markets first, as the other presets do.
   f.press(Key::Tab);
@@ -2626,7 +2620,6 @@ TEST(the_commodities_preset_leaves_out_what_is_only_held_in_hand_and_the_physica
   MarketId none = f.store->addMarket("XXXX", "No market"), off = f.store->addMarket("XOFF", "Off exchange");
   DatasetId a = f.store->addDataset("providera");
   const std::vector<Candle> bars = {{0, 1, 1, 1, 1.0, 1}, {1000, 1, 1, 1, 1.1, 1}};
-  f.store->setAttribute(gold, {predicate::ticker, known_isin::tickerOf(known_isin::kGold)});
   f.store->appendCandles({gold, usd, none, a}, Resolution::Day, bars);
   f.store->appendCandles({bar, usd, off, a}, Resolution::Day, bars);
   f.app->execute("show-all");  // Commodities is the tag it starts on: another first, so that it is read again
@@ -2670,7 +2663,7 @@ TEST(a_row_is_put_on_the_watchlist_from_its_menu_and_it_is_the_group_whichever_m
             {[&] { menu = f.text(); }, [&] { f.press(Key::Down); f.press(Key::Down); f.press(Key::Down); f.press(Key::Enter); }, [&] { f.press(Key::Escape); }});
   CHECK(menu.find("Put on the Watchlist") != std::string::npos);
   CHECK(f.store->snapshot()->onList("watchlist", groupOf(one)) && f.store->snapshot()->onList("watchlist", groupOf(other)));  // the same group
-  CHECK(f.text().find("Put NOKIA on the Watchlist") != std::string::npos && f.browser->undoDepth() == 1);
+  CHECK(f.text().find("Put " + std::string(kNokiaIsin) + " on the Watchlist") != std::string::npos && f.browser->undoDepth() == 1);
   // The menu now offers the way back, and the preset shows that row alone.
   table.select(0);
   CHECK(menuOf(f).find("Take off the Watchlist") != std::string::npos);

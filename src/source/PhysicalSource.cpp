@@ -2,7 +2,6 @@
 
 #include "model/Dates.h"
 #include "source/DataDirectory.h"
-#include "source/InstrumentLists.h"
 #include "source/KnownIsins.h"
 #include "source/KnownMarkets.h"
 
@@ -160,7 +159,6 @@ void PhysicalSource::load(Store & store, Http &, SourceListener & listener) {
                                                                {predicate::kind, kindName(InstrumentKind::Commodity)},
                                                                {predicate::type, "PHYSICAL"}});
       if (!instrument.valid()) continue;
-      sayTicker(b, instrument, item.isin);
       if (!item.symbol_icon.empty()) b.setAttribute(NodeRef(instrument), {predicate::iconSymbol, item.symbol_icon});
       const double scale = item.ounces * item.bid;  // an undefined open, high or low stays undefined
       // One edge for each currency the metal's spot is in: a price in euros for an item held in euros, and one in dollars.

@@ -49,9 +49,6 @@ const char * currencyName(const std::string & symbol);
 // Inside a batch it looks up what the batch has written, and outside one it is a batch of its own.
 InstrumentId currencyNode(Batch &, const std::string & symbol);
 InstrumentId currencyNode(Store &, const std::string & symbol);
-// Says the universal ticker of the instrument beside its ISIN, where the program knows one (source/KnownIsins.h); nothing where it does not.
-void sayTicker(Batch &, InstrumentId, const std::string & isin);
-
 // The instrument by its ISIN, saying its name and type only where none is said yet: for a source that is not the
 // instrument's own, whose word must not replace another's each time it loads. (Without an ISIN the name is what the
 // instrument is found by, so it is said as it is.)

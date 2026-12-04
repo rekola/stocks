@@ -67,17 +67,15 @@ TEST(a_physical_item_with_no_isin_in_the_header_is_refused_with_what_to_do) {
   CHECK(table.items.size() == 2 && table.items[0].isin == known_isin::kGoldBar && table.items[1].isin == known_isin::kPlatinumBar);
 }
 
-TEST(a_row_is_called_by_its_currency_code_its_universal_ticker_or_its_isin_and_never_by_a_datasets_symbol) {
+TEST(a_row_is_called_by_its_universal_ticker_else_its_key_and_never_by_a_datasets_symbol) {
   auto store = makeMemoryStore();
   const InstrumentId eur = store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
   const InstrumentId gold = store->addInstrument("GOLD", "Gold", InstrumentKind::Commodity, known_isin::kGold);  // a dataset's word for it
   const InstrumentId zinc = store->addInstrument("ZINC", "Zinc", InstrumentKind::Commodity, known_isin::kZinc);  // has no universal ticker
-  const InstrumentId pts = store->addInstrument("pts", "Points", InstrumentKind::Unit);
-  CHECK(std::string(known_isin::tickerOf(known_isin::kGold)) == "XAU" && std::string(known_isin::tickerOf(known_isin::kBitcoin)) == "BTC");
-  CHECK(std::string(known_isin::tickerOf(known_isin::kZinc)).empty() && std::string(known_isin::tickerOf(known_isin::kGoldBar)).empty());
-  const auto before = store->snapshot();
-  CHECK(before->ticker(eur) == "EUR" && before->ticker(gold) == known_isin::kGold && before->ticker(zinc) == known_isin::kZinc);  // no ticker said: the ISIN
-  CHECK(before->ticker(pts) == "pts");                                                                                         // a unit has no ISIN
-  store->setAttribute(gold, {predicate::ticker, known_isin::tickerOf(known_isin::kGold)});
-  CHECK(store->snapshot()->ticker(gold) == "XAU" && store->snapshot()->ticker(zinc) == known_isin::kZinc);
+  const InstrumentId bar = store->addInstrument("XAU", "A bar", InstrumentKind::Commodity, known_isin::kGoldBar);  // a dataset claiming the ticker
+  const auto s = store->snapshot();
+  CHECK(s->ticker(eur) == "EUR" && s->ticker(gold) == "XAU");
+  CHECK(s->ticker(zinc) == known_isin::kZinc && s->ticker(bar) == known_isin::kGoldBar);
+  // The table is of real ISINs the program knows (the compiler checks it); here the ones the adapters name.
+  CHECK(known_ticker::of(known_isin::kBitcoin) == "BTC" && known_ticker::of(known_isin::kGoldBar).empty() && known_ticker::of("US0378331005").empty());
 }

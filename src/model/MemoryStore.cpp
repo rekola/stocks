@@ -1,4 +1,5 @@
 #include "model/Store.h"
+#include "model/Tickers.h"
 
 #include "model/Dates.h"
 #include "model/Isin.h"
@@ -170,10 +171,9 @@ std::string Snapshot::said(NodeRef n, const std::string & predicate) const {
 std::string Snapshot::symbol(InstrumentId id) const { return said(NodeRef(id), predicate::symbol); }
 InstrumentKind Snapshot::kind(InstrumentId id) const { return kindOfName(said(NodeRef(id), predicate::kind)); }
 std::string Snapshot::ticker(InstrumentId id) const {
-  if (kind(id) == InstrumentKind::Currency) return symbol(id);
-  if (std::string t = said(NodeRef(id), predicate::ticker); !t.empty()) return t;
-  const std::string i = isin(id);
-  return i.empty() ? symbol(id) : i;  // a unit (pts, pct) has no ISIN: its own symbol
+  const std::string key = text(NodeKey{id.value});  // the ISIN, or a currency's code
+  const std::string t = known_ticker::of(key);
+  return t.empty() ? key : t;
 }
 std::string Snapshot::isin(InstrumentId id) const { return NodeKey{id.value}.kind() == NodeKind::Instrument ? text(NodeKey{id.value}) : std::string(); }
 std::string Snapshot::name(NodeRef n) const {
