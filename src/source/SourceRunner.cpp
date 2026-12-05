@@ -44,10 +44,12 @@ SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique
       }
     }
   }
+  for (const std::unique_ptr<Source> & source : sources) status_.push_back({source->name(), source->datasetCodes(), std::nullopt, {}});
   // A source of its own thread each, with an Http of its own: one that is slow or waits between requests does not hold up the others.
+  size_t index = 0;
   for (std::unique_ptr<Source> & owned : sources) {
     https_.push_back(makeHttp());
-    threads_.emplace_back([this, store, source = std::move(owned), http = https_.back().get(), onChanged, onMessage, realtimePeriod]() {
+    threads_.emplace_back([this, index = index++, store, source = std::move(owned), http = https_.back().get(), onChanged, onMessage, realtimePeriod]() {
       using Clock = std::chrono::steady_clock;
       Listener listener(stop_, mutex_, wake_, onChanged, onMessage);
       // When the source is loaded again, and when it is asked for another batch of its details; max: not again.
@@ -62,12 +64,19 @@ SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique
         if (loadDue <= Clock::now()) {
           // A load that throws (a write the store refuses: data with no market) is said, and the schedule goes on: the
           // next load, the details.
+          std::string thrown;
           try {
             source->load(*store, *http, listener);
           } catch (const std::exception & e) {
-            listener.message(source->name() + ": " + e.what());
+            thrown = e.what();
           } catch (...) {
-            listener.message(source->name() + ": failed");
+            thrown = "failed";
+          }
+          if (!thrown.empty()) listener.message(source->name() + ": " + thrown);
+          if (!stop_) {  // a load that a stop cut short says nothing of the source
+            std::lock_guard status_lock(status_mutex_);
+            if (thrown.empty()) status_[index].last_load = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            status_[index].error = thrown;
           }
           const auto interval = source->refreshInterval();
           if (source->timeliness() == Timeliness::Realtime && realtimePeriod.count() > 0) {
@@ -94,6 +103,11 @@ SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique
       }
     });
   }
+}
+
+std::vector<SourceRunner::Status> SourceRunner::status() const {
+  std::lock_guard lock(status_mutex_);
+  return status_;
 }
 
 void SourceRunner::wait() {

@@ -1,13 +1,21 @@
 #pragma once
 
+#include <optional>
 #include <string>
+#include <vector>
 
 // The settings of the market-data programs, from one JSON file (market.example.json at the top of the repository is a model):
 //
 //   { "database": { "type": "mariadb", "host": "localhost", "port": 3306, "socket": "", "user": "market", "password": "", "name": "market" },
 //                    or { "type": "sqlite", "path": "market-data" } },
 //     "datasets": { "histdata": { "cache_dir": "cache/histdata" } },
-//     "server":   { "listen": "127.0.0.1", "port": 8080 } }
+//     "server":   { "listen": "127.0.0.1", "port": 8080, "queue_budget_mb": 2048 },
+//     "sources":  ["nordnet", "yahoo", "funds:op"] }
+//
+// "sources" names the sources the server runs (src/Sources.h; the names are the application's `--source`): absent, the whole server set (every
+// source but the ones that are not for a server); an empty list, none (the server only serves what its database holds). `--sources a,b,c`
+// on the command line replaces it. "queue_budget_mb" is how much memory the queues of the edges may take (the API answers from the queues
+// in memory): about 35 KB for each edge a source gives its history of.
 //
 // A port is 0 to 65535 (0: any free one, for a server); anything else is refused. A relative path is relative to the directory of the file. The environment variable MARKET_DB_PASSWORD, when set, replaces the
 // database password, so that the file need not hold it.
@@ -29,6 +37,8 @@ struct Config {
   std::string histdataCacheDir = "cache/histdata";
   std::string listen = "127.0.0.1";  // there is no authentication: only the local machine can reach it unless this says otherwise
   int port = 8080;
+  std::optional<std::vector<std::string>> sources;  // none: the whole server set
+  int queueBudgetMb = 2048;
 };
 
 // Reads the file; false, with `error`, where it cannot be read or holds something else than the above.

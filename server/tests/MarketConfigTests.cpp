@@ -40,3 +40,16 @@ TEST(market_config_refuses_ports_that_are_none) {
   CHECK(errorOf(R"({"database": {"port": 70000}})").find("database.port") != std::string::npos);
   CHECK(errorOf(R"({"server": {"port": "80"}})").find("server.port") != std::string::npos);  // a number, not text
 }
+
+TEST(market_config_reads_the_sources_and_the_queue_budget) {
+  Config read;
+  CHECK(errorOf("{}", &read).empty() && !read.sources && read.queueBudgetMb == 2048);  // absent: the whole server set
+  CHECK(errorOf(R"({"sources": ["nordnet", "funds:op"], "server": {"queue_budget_mb": 512}})", &read).empty());
+  CHECK(read.sources && *read.sources == (std::vector<std::string>{"nordnet", "funds:op"}) && read.queueBudgetMb == 512);
+  CHECK(errorOf(R"({"sources": []})", &read).empty() && read.sources && read.sources->empty());  // none
+  CHECK(errorOf(R"({"sources": "nordnet"})").find("sources") != std::string::npos);
+  CHECK(errorOf(R"({"sources": ["nordnet", 3]})").find("sources") != std::string::npos);
+  CHECK(errorOf(R"({"sources": [""]})").find("sources") != std::string::npos);
+  CHECK(errorOf(R"({"server": {"queue_budget_mb": 0}})").find("queue_budget_mb") != std::string::npos);
+  CHECK(errorOf(R"({"server": {"queue_budget_mb": "big"}})").find("queue_budget_mb") != std::string::npos);
+}

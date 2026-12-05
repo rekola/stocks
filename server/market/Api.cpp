@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <set>
@@ -190,7 +191,11 @@ std::vector<std::string> itemsOf(const std::string & list) {
 
 }  // namespace
 
-void loadQueues(Store & store, int timeoutSeconds) {
+void loadQueues(Store & store, int timeoutSeconds, const std::function<bool()> & cancelled) {
+  while (store.restoring()) {
+    if (cancelled && cancelled()) return;
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
   store.waitRestored();
   std::vector<SeriesKey> wanted;
   const auto snapshot = store.snapshot();
@@ -202,7 +207,7 @@ void loadQueues(Store & store, int timeoutSeconds) {
   for (;;) {
     const auto now = store.snapshot();
     const bool done = std::all_of(wanted.begin(), wanted.end(), [&](const SeriesKey & k) { return now->queueResident(k.edge, k.resolution); });
-    if (done || std::chrono::steady_clock::now() > until) return;
+    if (done || std::chrono::steady_clock::now() > until || (cancelled && cancelled())) return;
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
 }
@@ -268,9 +273,10 @@ ApiResponse handleApi(Store & store, const std::string & path, const std::map<st
 struct ApiServer::Impl {
   httplib::Server server;
   int port = 0;
+  std::atomic<bool> stopped{false};  // httplib's stop() is for once: a second one, while the first is ending the loop, asserts
 };
 
-ApiServer::ApiServer(std::function<std::shared_ptr<Store>()> current) : impl_(std::make_unique<Impl>()) {
+ApiServer::ApiServer(std::function<std::shared_ptr<Store>()> current, std::function<std::string()> health) : impl_(std::make_unique<Impl>()) {
   httplib::Server & s = impl_->server;
   // Read-only: any method but GET (and HEAD) is refused before it is routed.
   s.set_pre_routing_handler([](const httplib::Request & req, httplib::Response & res) {
@@ -280,7 +286,12 @@ ApiServer::ApiServer(std::function<std::shared_ptr<Store>()> current) : impl_(st
     res.set_content(json{{"error", "read-only: only GET"}}.dump(), "application/json");
     return httplib::Server::HandlerResponse::Handled;
   });
-  auto serve = [current](const httplib::Request & req, httplib::Response & res) {
+  auto serve = [current, health](const httplib::Request & req, httplib::Response & res) {
+    if (health && req.path == "/health" && req.params.empty()) {
+      res.status = 200;
+      res.set_content(health(), "application/json");
+      return;
+    }
     std::map<std::string, std::string> params;
     // A parameter given again is not dropped: its values are joined with commas (handleApi refuses that where a parameter takes one value).
     for (const auto & [key, value] : req.params) {
@@ -312,8 +323,13 @@ bool ApiServer::bind(const std::string & host, int port, std::string & error) {
   return true;
 }
 
-void ApiServer::serve() { impl_->server.listen_after_bind(); }
+void ApiServer::serve() {
+  if (impl_->stopped) return;  // stopped before it began (a signal that came early)
+  impl_->server.listen_after_bind();
+}
 int ApiServer::port() const { return impl_->port; }
-void ApiServer::stop() { impl_->server.stop(); }
+void ApiServer::stop() {
+  if (!impl_->stopped.exchange(true)) impl_->server.stop();
+}
 
 }  // namespace market

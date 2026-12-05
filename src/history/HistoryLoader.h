@@ -80,6 +80,9 @@ class HistoryLoader {
   bool refused() const;
   // Blocks until nothing is queued or being loaded (for tests).
   void waitIdle();
+  // The same, for at most `timeout`: whether it is idle. A program that must stop in time (the market-data server's history driver) waits in
+  // slices of this and looks at its own stop between them.
+  bool waitIdleFor(std::chrono::milliseconds timeout);
 
  private:
   void run();
