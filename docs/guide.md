@@ -211,6 +211,8 @@ ISIN's Yahoo listings by Yahoo's search, maps each exchange to its code (a table
 counted in the report), checks the ticker against the chart (one with no price in the last two weeks is left out) and takes the price and its time
 from that answer. The run takes hours and can be stopped and started again with the same command: it keeps its work in
 `~/.cache/stocks/instruments.jsonl` (`--checkpoint FILE`) and writes the list every 200 instruments and at the end.
+A run asks again for an instrument that had a listing left out for an exchange the table has by now. `--check-mics FILE` checks the table's market
+codes against the ISO 10383 database (a CSV) and against the markets the program knows.
 
 ### ISINs
 

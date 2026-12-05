@@ -47,20 +47,33 @@ SAVE_EVERY = 200
 USER_AGENT = "Mozilla/5.0 (compatible; stocks)"
 
 # What Yahoo calls an exchange (the `exchange` of a search answer) and the ISO 10383 code of the market, which the program knows by
-# (src/source/KnownMarkets.cpp: add a market there with its code and name before it is here). Only the main exchange of a country is
-# here, and the American ones: the regional floors of Germany (Frankfurt, Stuttgart, Berlin, ...) and the other multilateral venues
-# repeat the price of another listing and would double the requests of the adapter. A listing on an exchange that is not here is left out
-# of the list and counted in the report, with the exchange's code, which is how a missing one is found.
+# (src/source/KnownMarkets.cpp: add a market there with its code and name before it is here). `--check-mics FILE` checks every code here
+# against the ISO 10383 database (a CSV from iso20022.org) and says which is not an active MIC there. A listing on an exchange that is not
+# here is left out of the list and counted in the report, with the exchange's code, which is how a missing one is found; the next run
+# asks again for the instruments that had one left out for an exchange that is here by now.
+# Yahoo spells some exchanges two ways in its search answers: by its own short code (NYQ, EBS, BRU) and, it seems, now and then by
+# the MIC itself or by a longer name (NYSE, XSWX, XBRU, TSX, OSTO). Both are here.
 EXCHANGE_MIC = {
-    "NMS": "XNAS", "NGM": "XNAS", "NCM": "XNAS", "NAS": "XNAS", "NYQ": "XNYS", "NYS": "XNYS", "ASE": "XASE", "PCX": "ARCX",
-    "TOR": "XTSE", "VAN": "XTSX",
-    "LSE": "XLON", "GER": "XETR", "PAR": "XPAR", "AMS": "XAMS", "BRU": "XBRU", "LIS": "XLIS", "ISE": "XDUB", "MIL": "XMIL",
-    "MCE": "XMAD", "VIE": "XWBO", "EBS": "XSWX", "STO": "XSTO", "CPH": "XCSE", "OSL": "XOSL", "HEL": "XHEL", "ICE": "XICE",
+    # the main exchange of a country, and the American ones
+    "NMS": "XNAS", "NGM": "XNAS", "NCM": "XNAS", "NAS": "XNAS", "NYQ": "XNYS", "NYS": "XNYS", "NYSE": "XNYS", "ASE": "XASE", "PCX": "ARCX",
+    "TOR": "XTSE", "TSX": "XTSE", "VAN": "XTSX", "TSXV": "XTSX",
+    "LSE": "XLON", "GER": "XETR", "PAR": "XPAR", "XPAR": "XPAR", "AMS": "XAMS", "XAMS": "XAMS", "BRU": "XBRU", "XBRU": "XBRU", "LIS": "XLIS",
+    "ISE": "XDUB", "MIL": "XMIL", "MCE": "XMAD", "XMAD": "XMAD", "VIE": "XWBO", "EBS": "XSWX", "XSWX": "XSWX", "STO": "XSTO", "OSTO": "XSTO",
+    "CPH": "XCSE", "OSL": "XOSL", "HEL": "XHEL", "OHEL": "XHEL", "ICE": "XICE",
     "ATH": "XATH", "WSE": "XWAR", "BUD": "XBUD", "PRA": "XPRA", "TLV": "XTAE", "IST": "XIST",
     "JPX": "XTKS", "HKG": "XHKG", "ASX": "XASX", "NZE": "XNZE", "SES": "XSES", "KSC": "XKRX", "KOE": "XKOS", "TAI": "XTAI",
     "TWO": "ROCO", "SHH": "XSHG", "SHZ": "XSHE", "NSI": "XNSE", "BSE": "XBOM", "SAO": "BVMF", "MEX": "XMEX", "BUE": "XBUE",
-    "JNB": "XJSE", "SAU": "XSAU", "KLS": "XKLS", "JKT": "XIDX", "SET": "XBKK",
+    "JNB": "XJSE", "SAU": "XSAU", "KLS": "XKLS", "JKT": "XIDX", "SET": "XBKK", "BVC": "XBOG",
+    # the other venues: the German regional floors, the multilateral and the over-the-counter ones. Each reports a price of its own for a
+    # share that another market lists, and is a row of its own (the same ISIN on another market is right)
+    "STU": "XSTU", "FRA": "XFRA", "MUN": "XMUN", "DUS": "XDUS", "HAM": "XHAM", "HAN": "XHAN", "LUX": "XLUX",
+    "TEX": "TXSE", "CXE": "CHIX", "BTS": "BATS", "NEO": "NEOE", "CNQ": "XCNQ", "AQS": "AQXE",
+    "OQX": "OTCQ", "OQB": "OTCB", "PNK": "OTCM",
 }
+# Seen in a report and not mapped, because no MIC of the database is known to be theirs: IOB (the London international order book), LTS
+# and XTER. PNK, the whole of OTC Pink, is given the operating MIC of OTC Markets (OTCM), as the tiers of the database are narrower.
+# A new one is a line above, with its market in KnownMarkets.cpp.
+# Yahoo spells some exchanges two ways in its search answers (the same instrument came back as NYQ in one run and NYSE in another).
 QUOTE_TYPES = {"EQUITY", "ETF"}
 
 # What the stock list calls an ordinary share (the others, preferred shares and over-the-counter ones, are left out), and where it is.
@@ -386,6 +399,26 @@ def report(items, done, left_stock, output_rows):
     print("listings on exchanges not in EXCHANGE_MIC (%d): %s" % (sum(n for n, _ in exchanges), ", ".join("%s %d" % (r[9:], n) for n, r in exchanges[:30])), flush=True)
 
 
+def check_mics(path):
+    """Every market code of EXCHANGE_MIC must be an active MIC of the ISO 10383 database. Returns the number that is not."""
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        rows = {r["MIC"]: r for r in csv.DictReader(f)}
+    bad = 0
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "source", "KnownMarkets.cpp"), encoding="utf-8") as f:
+        known = f.read()
+    for mic in sorted(set(EXCHANGE_MIC.values())):
+        row = rows.get(mic)
+        status = row["STATUS"] if row else "not in the database"
+        if '"%s"' % mic not in known:
+            status += ", NOT IN KnownMarkets.cpp"
+            bad += 1
+        if row is None or row["STATUS"] not in ("ACTIVE", "UPDATED"):   # UPDATED: still valid, its record was changed
+            bad += 1
+        print("%-5s %-22s %s" % (mic, status, row["MARKET NAME-INSTITUTION DESCRIPTION"] if row else ""))
+    print("%d codes, %d not active" % (len(set(EXCHANGE_MIC.values())), bad))
+    return 1 if bad else 0
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -394,7 +427,10 @@ def main():
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--write-only", action="store_true")
     parser.add_argument("--refresh-candidates", action="store_true")
+    parser.add_argument("--check-mics", metavar="CSV", help="check the codes of EXCHANGE_MIC against the ISO 10383 database (a CSV) and exit")
     args = parser.parse_args()
+    if args.check_mics:
+        sys.exit(check_mics(args.check_mics))
     os.makedirs(os.path.dirname(os.path.abspath(args.checkpoint)), exist_ok=True)
     candidates_file = args.checkpoint + ".candidates.json"
 
@@ -408,6 +444,9 @@ def main():
         append(args.checkpoint, {"key": "rates", "rates": fx, "day": time.strftime("%Y-%m-%d")})
         print("rates: %d currencies" % len(fx), flush=True)
     fx = fx or {"USD": 1.0}
+    # An instrument that had a listing left out for an exchange that has a market by now is asked again (its other listings are asked too).
+    for key in [k for k, rec in done.items() if any(w.startswith("exchange ") and w[9:] in EXCHANGE_MIC for w in rec["left"])]:
+        del done[key]
     items.sort(key=lambda i: (-usd_cap(i, fx), i["isin"]))
 
     if not args.write_only:
