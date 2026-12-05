@@ -1,10 +1,16 @@
 #include "source/InstrumentLists.h"
 
+#include "model/Dates.h"
+#include "model/Isin.h"
 #include "source/DataDirectory.h"
 #include "source/KnownMarkets.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <fstream>
+#include <map>
+#include <optional>
 
 namespace {
 
@@ -55,7 +61,32 @@ bool parseKind(const std::string & s, InstrumentKind & kind) {
   return false;
 }
 
-bool loadFile(const std::filesystem::path & path, InstrumentList & out, std::string & error) {
+// What the rows of all the files have said so far: a ticker is on one row, and an (ISIN, market) is.
+struct Seen {
+  std::map<std::string, std::string> tickers, listings;  // to where they were said
+};
+
+// A number written whole ("12.5", "1e9"), else none.
+// An instant as the file writes it: 2026-12-04T15:29:58Z.
+std::string isoTimestampOf(Timestamp t) {
+  const int64_t days = t >= 0 ? t / 86400 : -((-t + 86399) / 86400);
+  const int64_t rest = t - days * 86400;
+  const Date d = civilFromUnixDays(days);
+  char text[40];
+  std::snprintf(text, sizeof text, "%04d-%02u-%02uT%02d:%02d:%02dZ", d.year, d.month, d.day, static_cast<int>(rest / 3600), static_cast<int>(rest % 3600 / 60),
+                static_cast<int>(rest % 60));
+  return text;
+}
+
+std::optional<double> parseNumber(const std::string & text) {
+  if (text.empty()) return std::nullopt;
+  char * end = nullptr;
+  const double v = std::strtod(text.c_str(), &end);
+  if (end != text.c_str() + text.size() || !std::isfinite(v)) return std::nullopt;
+  return v;
+}
+
+bool loadFile(const std::filesystem::path & path, InstrumentList & out, Seen & seen, std::string & error) {
   std::ifstream in(path);
   if (!in) {
     error = path.string() + ": cannot be read";
@@ -66,16 +97,12 @@ bool loadFile(const std::filesystem::path & path, InstrumentList & out, std::str
   while (std::getline(in, line)) {
     number++;
     line = trimmed(line);
-    if (line.empty()) continue;
+    if (line.empty() || line[0] == '#') continue;
     const std::string where = path.string() + ":" + std::to_string(number) + ": ";
-    if (line[0] == '#') {
-      std::string comment = trimmed(line.substr(1));
-      continue;
-    }
     std::vector<std::string> f = fields(line);
-    if ((f.size() == 6 || f.size() == 7) && f[0] == "kind" && f[1] == "base") continue;  // the header
-    if (f.size() != 6 && f.size() != 7) {
-      error = where + "expected 6 or 7 fields (kind,base,quote,name,yahoo,isin[,mic]), found " + std::to_string(f.size());
+    if (f.size() == 10 && f[0] == "kind" && f[1] == "base") continue;  // the header
+    if (f.size() != 10) {
+      error = where + "expected 10 fields (kind,base,quote,name,yahoo,isin,mic,cap,price,time), found " + std::to_string(f.size());
       return false;
     }
     ListEntry e;
@@ -88,19 +115,13 @@ bool loadFile(const std::filesystem::path & path, InstrumentList & out, std::str
       error = where + "base, quote and yahoo cannot be empty";
       return false;
     }
-    if (f.size() == 7) e.mic = f[6];
-    if (!e.mic.empty()) {
-      const char * name = marketNameOfMic(e.mic);
-      if (!name) {
-        error = where + "unknown market code '" + e.mic + "'";
-        return false;
-      }
-      e.market = name;
-    } else {
-      e.mic =
-          kNoMarket; // an index, a currency pair or a spot price: on no market
-      e.market = marketNameOfMic(e.mic);
+    const char * market = marketNameOfMic(f[6]);
+    if (!market) {
+      error = where + "unknown market code '" + f[6] + "'";
+      return false;
     }
+    e.mic = f[6];
+    e.market = market;
     e.base = f[1];
     e.quote = f[2];
     e.name = f[3];
@@ -110,6 +131,38 @@ bool loadFile(const std::filesystem::path & path, InstrumentList & out, std::str
       error = where + "'" + e.base + "' has no ISIN (only a currency is without)";
       return false;
     }
+    if (!e.isin.empty() && !isValidIsin(e.isin)) {
+      error = where + "'" + e.isin + "' is not a valid ISIN";
+      return false;
+    }
+    const auto cap = parseNumber(f[7]);
+    if (!cap || *cap < 0) {
+      error = where + "cap '" + f[7] + "' is not a number (0 or more)";
+      return false;
+    }
+    e.cap = *cap;
+    const auto price = parseNumber(f[8]);
+    if (!price || *price <= 0) {
+      error = where + "price '" + f[8] + "' is not a positive number";
+      return false;
+    }
+    e.price = *price;
+    // A real instant (2026-02-31 is not one), in UTC and written in full, after the first moment of 1970: a time that is not zero.
+    const auto time = f[9].size() == 20 && f[9].back() == 'Z' ? instantOfIsoTimestamp(f[9]) : std::nullopt;
+    if (!time || *time <= 0 || isoTimestampOf(*time) != f[9]) {
+      error = where + "time '" + f[9] + "' is not a time (YYYY-MM-DDTHH:MM:SSZ, UTC)";
+      return false;
+    }
+    e.time = *time;
+    if (auto [it, inserted] = seen.tickers.emplace(e.yahoo, where); !inserted) {
+      error = where + "ticker '" + e.yahoo + "' is on an earlier row too (" + it->second + ")";
+      return false;
+    }
+    if (!e.isin.empty())
+      if (auto [it, inserted] = seen.listings.emplace(e.isin + "|" + e.mic, where); !inserted) {
+        error = where + e.isin + " is on market " + e.mic + " on an earlier row too (" + it->second + ")";
+        return false;
+      }
     out.push_back(std::move(e));
   }
   return true;
@@ -128,8 +181,9 @@ InstrumentList loadInstrumentLists(const std::filesystem::path & directory, std:
     if (entry.is_regular_file() && entry.path().extension() == ".csv") files.push_back(entry.path());
   std::sort(files.begin(), files.end());
   InstrumentList all;
+  Seen seen;
   for (const auto & file : files) {
-    if (!loadFile(file, all, error)) return {};
+    if (!loadFile(file, all, seen, error)) return {};
   }
   if (all.empty()) error = directory.string() + ": no instruments (*.csv)";
   return all;
@@ -139,7 +193,7 @@ InstrumentList onlyMarkets(const InstrumentList & list, const std::vector<std::s
   if (markets.empty()) return list;
   InstrumentList out;
   for (const ListEntry & e : list)
-    if (std::find(markets.begin(), markets.end(), e.mic) != markets.end())
+    if (std::find(markets.begin(), markets.end(), e.mic) != markets.end() || std::find(markets.begin(), markets.end(), e.market) != markets.end())
       out.push_back(e);
   return out;
 }

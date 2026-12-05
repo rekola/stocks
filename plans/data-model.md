@@ -511,23 +511,41 @@ for a frame. The UI never waits on a source.
   the small `Http` interface, so tests give them canned responses. httpclient has
   no build system of its own, so `CMakeLists.txt` compiles the two backend
   sources it needs.
-- **Instrument lists** (`src/source/InstrumentLists.cpp`, `data/lists/*.csv`):
-  the candle source has no discovery, so its adapter has lists of its own, each row with
-  the source's ticker for the instrument and the code (ISO 10383) of its market, which finds
-  the market the other adapters made (a row with none is on the market its file names), and
-  reads them when it loads. They
-  stand in until every adapter finds its own instruments, and then they go; the synthetic
-  source follows them meanwhile. They are checked against the source by
-  `tools/lists/build_lists.py` and are not complete: about 100 Helsinki shares, 30
-  commodity futures, 88 currency pairs. No other part of the program knows them.
-- **Candle source** (its own dataset): one chart request per
-  instrument (a range, daily bars, dividend and split events), a second host as a
-  fallback, a pause between requests, a stop on rate limiting. Days without a
-  price are skipped; dividends and splits become corporate actions (a split is
-  new shares per old). Unofficial, no key, for personal use. Its history is
-  already adjusted for splits retroactively, so the series does not show a split's
-  jump; the action is stored beside it. Handling that adjustment is a necessary
-  feature (see server.md).
+- **Instrument list** (`src/source/InstrumentLists.cpp`, `data/lists/instruments.csv`): the candle source (Yahoo) has no
+  discovery, so it has one list of its own with every instrument the other sources know. Format
+  `kind,base,quote,name,yahoo,isin,mic,cap,price,time`, header line, `#` comments: one row for each (ISIN, market), the market
+  by its ISO 10383 code on every row (`XXXX`: a currency pair, an index), `cap` the market value in one unit (US dollars) that is
+  only an order (0: not known), and `price` and `time` the last price and the instant it is the price of (UTC, `YYYY-MM-DDTHH:MM:SSZ`), the row's own (nothing
+  reads the file's modification time). The loader refuses, with file and line, an unknown market, a wrong ISIN, a ticker twice,
+  the same (ISIN, market) twice, a price that is not a positive number and a time that is not a time; the same ISIN on two
+  markets is right. `ListEntry` has the cap, the price and the time (UTC seconds). `tools/lists/build_instruments.py` makes
+  it: from a stock list with ISINs and market values, each ISIN's listings by the provider's search, each exchange mapped to a
+  MIC by a table in the script, each ticker checked against the chart (which gives the price and its time); resumable
+  (a checkpoint outside the repository) and polite. No other part of the program knows the list; the synthetic source
+  follows it meanwhile.
+- **Candle source** (its own dataset, `src/source/Yahoo*`): runs beside the others, not as a fallback, and does three things.
+  (1) **The first start.** `load()` waits for the restore of the store to end (it is on the source's thread; the screen waits for
+  nothing) and asks whether the store has any edge of its dataset. None (the first start, or the summary files were deleted
+  or started over by a new schema, or the program runs with no summaries): in one batch, with no request and no bar, it writes for
+  every row of the list the base instrument (by ISIN; kind and name said only where none is said), the quote currency, the market
+  by its MIC, the listing and a **placeholder quote**: the row's price, at the row's own time (an instant, so no market's time zone can put a real quote of the same session before it; never zero: a quote with no time is not subject to the store's "newest says" rule). That is the edge ("an edge exists when it has a listing and a quote") and a row with an old price. Some edges: nothing
+  of the kind is written, so a restart makes none, and a row added to the list since is made by the fill's first answer. The
+  model is unchanged: the store already leaves out a quote older than the one it has, so a placeholder never replaces a later
+  quote, whatever order the writes come in, and the first real quote replaces it (the chart's own last price at its own time is
+  written as a quote, so one of the same day does too). A placeholder is not data: no queue, so `need()` does not take it for the
+  period. (2) **On demand** (`YahooHistory`, through the history loader): an edge on the screen or in its margin that has no daily
+  queue, or one older than its lifetime (24 hours, from the summary's `fetched`), is one request, a year of daily bars with
+  dividends and splits (request 1); the 3 and 10 years' weekly bars (request 0) are asked for once the daily ones are there. The
+  Browser asks the loader for every member of the visible rows (`Quotes::members`: those that count, left out for being behind
+  or stale included, and not the ones switched off), so a primed Yahoo edge is among them whatever other sources run. (3) **The
+  fill**, `load()`: goes through the list in decreasing market value and loads each row with no daily queue or an old one, at most
+  `kYahooPassLimit` requests a pass, a pass after `refreshInterval()` (`YahooSession.h` has the numbers). All the requests of
+  (2) and (3) share one pace, four a second in all, and one refusal (403, 429) stops both for the session; the screen's go
+  first (the fill holds off for a second after one). A ticker with no data (404, an answer with no data) is not asked again that
+  session. It is not kept on disk: that would take a fact or a column on the listing, which the summary files have no place for
+  yet. Unofficial, no key, for personal use. Days without a price are skipped; dividends and splits become corporate actions
+  (a split is new shares per old). Its history is already adjusted for splits retroactively, so the series does not show a
+  split's jump; the action is stored beside it. Handling that adjustment is a necessary feature (see server.md).
 - **Discovery source** (no key, no login): discovery from an unofficial instrument
   search. It loads every list it knows in the same way, with no category of its own for
   each: ETFs, certificates, funds, stocks and the indicator lists, a page at a time into
@@ -600,6 +618,30 @@ That much is arithmetic. What is not settled:
   bar, or keep them separate and let the model resample.
 - **Fees, tick size and hidden liquidity** are ignored in the plain walk;
   whether any belongs in the data layer or in the model.
+
+### The entries the instrument list left out
+
+To visit at the end of the Yahoo work: they may turn out to be useful. The list as built (the whole stock list asked, 13,409
+instruments; 11,988 have a listing that answered) has 12,101 rows: 10,206 companies, 1,803 ETFs, 87 currency pairs and 5 indices.
+`tools/lists/build_instruments.py` prints the counts when it writes the list. What it left out:
+
+- **Preferred shares** (806 of the stock list) and **over-the-counter shares** (15): left out as shares of a second class; a
+  preferred share is a real instrument with its own price and its own ISIN.
+- **Listings with no recent price** (6): the chart had no price in the last two weeks.
+- **Listings on exchanges with no MIC in the generator** (`EXCHANGE_MIC`; 1,302). The same ISIN on another market is a row of
+  its own, so these would add markets, not instruments:
+  - the German regional exchanges: Stuttgart `STU` 890, Frankfurt `FRA` 173, Munich `MUN` 30, Düsseldorf `DUS` 18, Hamburg `HAM`
+    10, Hanover `HAN` 2; Luxembourg `LUX` 25;
+  - over-the-counter and alternative venues: `PNK` 23, `OQB` 14, `OQX` 3, `IOB` 11, `CNQ` 7, `NEO` 5, `LTS` 1, `CXE` 1, `AQS` 1, `TEX` 8 (not looked up),
+    `BTS` 2;
+  - exchanges of markets that are in the list, under another code than the one the generator maps: `NYSE` 21, `XSWX` 7, `XTER`
+    4, `TSX` 4, `TSXV` 21, `XBRU` 3, `XAMS` 3, `OSTO` 9, `OHEL` 2, `XPAR` 1, `XMAD` 1 (these are a table entry each, and
+    would add rows of markets the list already has);
+  - `BVC` 1 (Colombia): a market the program does not know yet.
+- **Funds and certificates**: not in the list at all, except the ETFs.
+
+The generator's checkpoint is not kept in the repository; `~/.cache/stocks/instruments.jsonl` (`--checkpoint FILE`) is what a run
+resumes from, and a new run can start from none.
 
 ### Smaller ones
 

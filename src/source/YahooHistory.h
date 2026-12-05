@@ -2,30 +2,34 @@
 
 #include "history/HistoryProvider.h"
 #include "model/Period.h"
+#include "source/YahooSession.h"
 
 #include <chrono>
+#include <memory>
 #include <string>
 #include <vector>
 
-// Yahoo Finance's longer history, from the same chart endpoint as YahooSource: the one place that knows how to ask it for weekly bars.
-// The daily bars of the last year come with the list (YahooSource); the 3 and 10 years are one request here, `range=10y&interval=1wk`
-// (about 520 weekly bars, 20-30 KB), that feeds both, asked for when one of those periods is on the screen and never for the others
-// (they have no need of it). The ticker is the listing's symbol. A 404 (any other 4xx) is Missing, a refusal (403, 429) Refused, and no
-// answer or a 5xx Offline.
+// Yahoo Finance's history for the edges that are wanted (the screen and its margin), from the same chart endpoint as YahooSource: the one place that
+// knows how to ask it for them, through the session the adapter's fill shares, so that the two keep one pace (YahooSession.h). Two requests:
+//  - the DAILY one (request 1): a year of daily bars with dividends and splits, for an edge that has no daily queue (or one older than its lifetime), whatever the
+//    period. A placeholder quote is not a queue: an edge that has only that has none. It is also the first answer for the edge of an entry that has no edge.
+//  - the WEEKLY one (request 0), `range=10y&interval=1wk` (about 520 weekly bars, 20-30 KB), for the 3 and 10 years, once the edge has its daily queue.
+// The ticker is the listing's symbol. A 404 (any other 4xx) is Missing, a refusal (403, 429) Refused, and no answer or a 5xx Offline.
 class YahooHistory : public HistoryProvider {
  public:
-  explicit YahooHistory(std::chrono::milliseconds lifetime = std::chrono::hours(24)) : lifetime_(lifetime) {}
+  static constexpr int kWeekly = 0, kDaily = 1;
+  explicit YahooHistory(std::shared_ptr<YahooSession> session = std::make_shared<YahooSession>()) : session_(std::move(session)) {}
 
   std::string dataset() const override;
   std::optional<Need> need(const Snapshot &, const EdgeKey &, Period) const override;
-  std::chrono::milliseconds lifetime(int) const override { return lifetime_; }
+  std::chrono::milliseconds lifetime(int) const override { return session_->pace().lifetime; }
   Outcome load(Store &, Http &, const EdgeKey &, int request, const Wait &) override;
-  std::chrono::milliseconds pause() const override { return std::chrono::milliseconds(100); }
+  // No pause of its own: the session paces every request, and the loader's own pause comes on top.
 
   // The weekly bars of one chart response, oldest first, each keyed by the first day of its week. False, with `error` set, when the
   // body is not a chart with candles.
   static bool parse(const std::string & json, std::vector<Candle> & bars, std::string & error);
 
  private:
-  std::chrono::milliseconds lifetime_;
+  std::shared_ptr<YahooSession> session_;
 };

@@ -73,7 +73,7 @@ int main(int argc, char ** argv) {
               " [--ui auto|terminal|window] [--theme original|dark|light] "
               "[--source " +
               sources::kSourceNames +
-              "] [--facts FILE | --no-facts] [--portfolios FILE | --no-portfolios] [--summaries DIR | --no-summaries] [--lists DIR] [--market MIC]... [--market-server URL]");
+              "] [--facts FILE | --no-facts] [--portfolios FILE | --no-portfolios] [--summaries DIR | --no-summaries] [--lists DIR] [--market MIC|NAME]... [--market-server URL]");
     }
   }
   // One source, for now: the instrument lists are the yahoo source's own; it reads them when it loads.
