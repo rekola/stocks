@@ -620,21 +620,27 @@ That much is arithmetic. What is not settled:
 
 ### The entries the instrument list left out
 
-To visit at the end of the Yahoo work: they may turn out to be useful.
-`tools/lists/build_instruments.py` prints the counts when it writes the list.
+To visit at the end of the Yahoo work: they may turn out to be useful. The list as built (the whole stock list asked, 13,409
+instruments; 11,988 have a listing that answered) has 12,101 rows: 10,206 companies, 1,803 ETFs, 87 currency pairs and 5 indices.
+`tools/lists/build_instruments.py` prints the counts when it writes the list. What it left out:
 
-- **Preferred shares** (806 of the stock list) and **over-the-counter shares**
-  (15): left out as shares of a second class, with the same ISIN-less or
-  foreign-class problems; a preferred share is a real instrument with its own
-  price and its own ISIN.
-- **Listings on exchanges with no MIC in the generator** (`EXCHANGE_MIC`; 110
-  so far, mostly the German regional ones: Stuttgart 66, Frankfurt 21,
-  Düsseldorf, Munich, Hanover, Hamburg, and a few on exchanges that are
-  already known under another code). The same ISIN on another market is a row
-  of its own, so these would add markets, not instruments.
+- **Preferred shares** (806 of the stock list) and **over-the-counter shares** (15): left out as shares of a second class; a
+  preferred share is a real instrument with its own price and its own ISIN.
+- **Listings with no recent price** (6): the chart had no price in the last two weeks.
+- **Listings on exchanges with no MIC in the generator** (`EXCHANGE_MIC`; 1,302). The same ISIN on another market is a row of
+  its own, so these would add markets, not instruments:
+  - the German regional exchanges: Stuttgart `STU` 890, Frankfurt `FRA` 173, Munich `MUN` 30, Düsseldorf `DUS` 18, Hamburg `HAM`
+    10, Hanover `HAN` 2, Tradegate-like `TEX` 8; Luxembourg `LUX` 25;
+  - over-the-counter and alternative venues: `PNK` 23, `OQB` 14, `OQX` 3, `IOB` 11, `CNQ` 7, `NEO` 5, `LTS` 1, `CXE` 1, `AQS` 1,
+    `BTS` 2;
+  - exchanges of markets that are in the list, under another code than the one the generator maps: `NYSE` 21, `XSWX` 7, `XTER`
+    4, `TSX` 4, `TSXV` 21, `XBRU` 3, `XAMS` 3, `OSTO` 9, `OHEL` 2, `XPAR` 1, `XMAD` 1 (these are a table entry each, and
+    would add rows of markets the list already has);
+  - `BVC` 1 (Colombia): a market the program does not know yet.
 - **Funds and certificates**: not in the list at all, except the ETFs.
-- **The instruments not yet asked** (about 12,400 of 13,409 when the list was
-  committed): not left out, only not reached; the generator resumes.
+
+The generator's checkpoint is not kept in the repository; `~/.cache/stocks/instruments.jsonl` (`--checkpoint FILE`) is what a run
+resumes from, and a new run can start from none.
 
 ### Smaller ones
 
