@@ -71,6 +71,21 @@ TEST(one_isin_on_two_markets_is_two_rows_and_the_order_of_the_file_is_kept) {
   CHECK(u[2].cap == 0);  // not known
 }
 
+TEST(the_venues_beyond_the_main_exchanges_are_markets_and_the_same_share_is_a_row_on_each) {
+  // The German regional floors, the multilateral venues and the over-the-counter tiers: each a market of its own (ISO 10383 codes).
+  TempDirectory dir;
+  std::string text = kHeader;
+  const char * mics[] = {"XETR", "XSTU", "XFRA", "XMUN", "XDUS", "XHAM", "XHAN", "XLUX", "TXSE", "CHIX", "BATS", "NEOE", "XCNQ", "AQXE", "XBOG", "OTCQ", "OTCB", "OTCM"};
+  int n = 0;
+  for (const char * mic : mics) text += "company,SAP,EUR,SAP,SAP." + std::to_string(n++) + ",DE0007164600," + mic + ",1,190,2026-12-04T12:00:00Z\n";
+  dir.write("x.csv", text);
+  std::string error;
+  const InstrumentList u = loadInstrumentLists(dir.path, error);
+  CHECK(error.empty() && u.size() == sizeof mics / sizeof *mics);
+  for (const ListEntry & e : u) CHECK(!e.market.empty());
+  CHECK(u.size() > 1 && u[1].market == "Boerse Stuttgart");
+}
+
 TEST(a_wrong_list_is_refused_with_where_it_is_wrong) {
   auto refused = [](const std::string & text, const std::string & message_part) {
     TempDirectory dir;

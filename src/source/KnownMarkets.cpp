@@ -64,6 +64,25 @@ constexpr KnownMarket kMarkets[] = {
     {0, "Indonesia Stock Exchange", "XIDX"},
     {0, "Stock Exchange of Thailand", "XBKK"},
     {0, "NYSE Arca", "ARCX"},
+    // From the ISO 10383 database, for the venues a listing is found on beyond the main exchange of a country. The German regional floors, the
+    // multilateral venues and the over-the-counter tiers each report a price of their own for a share another market lists.
+    {0, "Boerse Stuttgart", "XSTU"},
+    {0, "Frankfurt Stock Exchange", "XFRA"},
+    {0, "Boerse Muenchen", "XMUN"},
+    {0, "Boerse Duesseldorf", "XDUS"},
+    {0, "Hanseatische Wertpapierboerse Hamburg", "XHAM"},
+    {0, "Boerse Hannover", "XHAN"},
+    {0, "Luxembourg Stock Exchange", "XLUX"},
+    {0, "Texas Stock Exchange", "TXSE"},
+    {0, "Cboe Europe CXE", "CHIX"},
+    {0, "Cboe BZX", "BATS"},
+    {0, "Cboe Canada NEO", "NEOE"},
+    {0, "Canadian Securities Exchange", "XCNQ"},
+    {0, "Aquis Exchange", "AQXE"},
+    {0, "Bolsa de Valores de Colombia", "XBOG"},
+    {0, "OTCQX", "OTCQ"},
+    {0, "OTCQB", "OTCB"},
+    {0, "OTC Link (Pink)", "OTCM"},
     {0, "London Bullion Market", "XLBM"},  // the over-the-counter market of gold, silver, platinum and palladium, whose fixings are the daily prices
     {0, "No market", "XXXX"}, // indices, spot prices and currency pairs: what
                               // is quoted on no venue

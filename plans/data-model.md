@@ -628,16 +628,15 @@ instruments; 11,988 have a listing that answered) has 12,101 rows: 10,206 compan
 - **Preferred shares** (806 of the stock list) and **over-the-counter shares** (15): left out as shares of a second class; a
   preferred share is a real instrument with its own price and its own ISIN.
 - **Listings with no recent price** (6): the chart had no price in the last two weeks.
-- **Listings on exchanges with no MIC in the generator** (`EXCHANGE_MIC`; 1,302). The same ISIN on another market is a row of
-  its own, so these would add markets, not instruments:
-  - the German regional exchanges: Stuttgart `STU` 890, Frankfurt `FRA` 173, Munich `MUN` 30, Düsseldorf `DUS` 18, Hamburg `HAM`
-    10, Hanover `HAN` 2; Luxembourg `LUX` 25;
-  - over-the-counter and alternative venues: `PNK` 23, `OQB` 14, `OQX` 3, `IOB` 11, `CNQ` 7, `NEO` 5, `LTS` 1, `CXE` 1, `AQS` 1, `TEX` 8 (not looked up),
-    `BTS` 2;
-  - exchanges of markets that are in the list, under another code than the one the generator maps: `NYSE` 21, `XSWX` 7, `XTER`
-    4, `TSX` 4, `TSXV` 21, `XBRU` 3, `XAMS` 3, `OSTO` 9, `OHEL` 2, `XPAR` 1, `XMAD` 1 (these are a table entry each, and
-    would add rows of markets the list already has);
-  - `BVC` 1 (Colombia): a market the program does not know yet.
+- **Listings on exchanges with no market** (1,302 in the run that built the list). Taken from the ISO 10383 database, the German
+  regional floors (`STU` 890, `FRA` 173, `MUN` 30, `DUS` 18, `HAM` 10, `HAN` 2), `LUX`, the multilateral venues (`CXE`, `AQS`, `BTS`,
+  `NEO`, `CNQ`, `TEX` = the Texas Stock Exchange), the over-the-counter tiers (`PNK`, `OQB`, `OQX`) and `BVC` now have a market and a
+  line in `EXCHANGE_MIC`, and the main exchanges that Yahoo sometimes spells by MIC or by a longer name (`NYSE`, `XSWX`, `XBRU`,
+  `XAMS`, `XPAR`, `XMAD`, `TSX`, `TSXV`, `OSTO`, `OHEL`) have their lines too. Still without one, because the database has no code that
+  is theirs: `IOB` (the London international order book), `LTS` and `XTER`. `build_instruments.py --check-mics FILE` checks every code
+  of the table against the database, and a run asks again for the instruments that had a listing left out for an exchange that is in
+  the table by now. The list has these rows once that run has been made; each is a row of its own (the same ISIN on another market),
+  with the fill taking them in decreasing cap like the rest.
 - **Funds and certificates**: not in the list at all, except the ETFs.
 
 The generator's checkpoint is not kept in the repository; `~/.cache/stocks/instruments.jsonl` (`--checkpoint FILE`) is what a run
