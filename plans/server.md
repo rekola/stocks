@@ -904,13 +904,6 @@ when it outgrows the disk.
 ## Open questions
 
 - A graph of statements for the catalog: adopt it, and which predicates first.
-- The bar store (`BarStore`, SQLite and MariaDB) has `open` NOT NULL, so a bar with no open (a scalar queue's) fails the write of the batch it is in, which holds
-  the bars of every source written in that half second: on a server that runs the ECB's rates and the funds beside Nordnet that is a bar lost now and then
-  and a "writes to the database failed" in the log. The summaries keep such a bar; the bar store needs a nullable open (and a bumped schema).
-- A provider that refuses (403, 429) is stopped by the history loader for the session: on a server that runs for weeks it needs a time to try again.
-- `NordnetHistory::need` with `Depth::Full` takes an edge's history for stored from the bars of this run (`lastCandles`) and not from what the database restored
-  (`coverage`): after a restart the server asks for the whole history of every Nordnet edge again. One line in the provider (the coverage of the day queue has at
-  least six bars); not changed with the server's work, which leaves the providers alone.
 - Market keys: the catalog mints them; how a client's own are reconciled, and the merge of two markets that turn out to be one.
 - Whether the four-key bars order serves the research reads, measured with step 1.
 - Calendars: where they come from, and how weeks and months are cut for 24-hour markets.

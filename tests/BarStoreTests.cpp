@@ -165,3 +165,18 @@ TEST(a_store_counts_the_batches_its_bar_summary_and_fact_stores_throw_on) {
     CHECK(store->failedWrites() >= 1);
   }
 }
+
+TEST(a_bar_store_keeps_a_scalar_bar_whose_open_high_and_low_are_none) {
+  TempFile file;
+  auto store = openSqliteBarStore(file.path);
+  const EdgeKey e = someEdge();
+  BarBatch batch;
+  batch.series.push_back({e, Resolution::Day, {{10, kUndefined, kUndefined, kUndefined, 1.5, kUndefined}, {11, 2, 3, 1, 2.5, 5}}});
+  store->apply(batch);  // a bar with no open used to fail the whole batch
+  auto out = readAll(*store, e, Resolution::Day);
+  CHECK(out.size() == 2);
+  if (out.size() == 2) {
+    CHECK(!isDefined(out[0].open) && !isDefined(out[0].high) && !isDefined(out[0].low) && out[0].close == 1.5);
+    CHECK(out[1].open == 2 && out[1].high == 3 && out[1].low == 1 && out[1].close == 2.5);
+  }
+}

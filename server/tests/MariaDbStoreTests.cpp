@@ -171,10 +171,14 @@ void barCases(BarStore & store) {
   BarBatch again;
   again.series.push_back({edge(), Resolution::Min5, {{11, 20, 30, 15, 25, 7}, {12, 4, 5, 3, 4, 1}}});
   store.apply(again);
+  BarBatch scalar;
+  scalar.series.push_back({edge(), Resolution::Min5, {{13, kUndefined, kUndefined, kUndefined, 9, kUndefined}}});
+  store.apply(scalar);  // a scalar series' bar: no open, high or low
   std::vector<Candle> out;
   store.read(edge(), Resolution::Min5, 0, 1000, [&](const Candle & c) { out.push_back(c); });
-  CHECK(out.size() == 3);
-  CHECK(out.size() == 3 && out[1].open == 20 && out[1].volume == 7 && out[0].volume == 100);
+  CHECK(out.size() == 4);
+  CHECK(out.size() == 4 && out[1].open == 20 && out[1].volume == 7 && out[0].volume == 100);
+  CHECK(out.size() == 4 && !isDefined(out[3].open) && !isDefined(out[3].low) && out[3].close == 9);
   out.clear();
   store.read(edge(), Resolution::Min5, 11, 11, [&](const Candle & c) { out.push_back(c); });
   CHECK(out.size() == 1 && out[0].time == 11);

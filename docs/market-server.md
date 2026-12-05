@@ -143,17 +143,9 @@ session's proxy; the first full run was **not** completed, so the totals are ext
   thousands of daily bars each.
 - *Stopping:* SIGTERM while the history loaded: the server was gone in 1.7 seconds with its database flushed.
 
-**Known limits of this version** (each is in plans/server.md, "Open questions"):
-
-- After a restart the history of **Nordnet** is asked for again, for every edge, the ones that were loaded too: `NordnetHistory::need` (`Depth::Full`) says an edge's
-  history is stored only from the bars of the *current run* (`lastCandles`), not from the queues the database restored (`coverage`, as the other history
-  providers ask). It was found by a restart in the measurement above (the loader asked for the first edges again, at 40 an edge a minute, and wrote nothing new for
-  as long); the loaded history is not lost, and a one-line change in that provider (`snapshot.coverage(edge, Resolution::Day)->count >= 6`) fixes it. It is not in
-  this change, which leaves the providers' own code alone.
-- The bar store (`bars.sqlite`, and MariaDB's) refuses a bar with no open, which is what the scalar series have (the ECB's and the Bank of Finland's rates, a
-  fund's NAV, the gold prices): "cannot write ... NOT NULL constraint failed: bars.open" in the log, and the bars waiting with it are lost for the bar store, though
-  the summaries, which are what the API serves, have them.
-- A provider that refuses (403, 429) is stopped by the history loader until the server is restarted.
+**Refused providers.** A provider that refuses (403, 429) is left alone for an hour (`loader.refusal_pause`, set by the server) and is asked again then;
+the log says so when it stops. The bar store keeps bars with no open (a scalar series': rates, a fund's NAV): its open, high and low may be none (bars schema 2;
+an older file starts over).
 
 
 ## The ingest is run with the server stopped
@@ -335,7 +327,7 @@ and from another machine of the network:
 
 With a MariaDB on the machine nothing else is written outside `/var/lib/market`; with `"type": "sqlite"` the database directory (`"path"`) is under it too, and
 the unit as it is will not write it elsewhere. A service that restarts (`Restart=on-failure`) reads its database again and starts the sources and the
-history again from what it holds (Nordnet's history is asked for again after a restart: see "Known limits").
+history again from what it holds.
 
 **The ingest and the server.** `market-ingest` is run with the server stopped, as in step 6: `sudo systemctl stop market-server`, the ingest, then
 `sudo systemctl start market-server` (see "The ingest is run with the server stopped"). An ingest run that ends with an exit code other than 0 failed in something it says (a period it could not get, a write that was lost, no pair with data at all).

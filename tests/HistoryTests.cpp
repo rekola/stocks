@@ -678,3 +678,25 @@ TEST(a_batch_of_which_every_edge_has_no_answer_pauses_the_loader_as_before_and_o
   CHECK(p->batches[0].edges == (std::vector<EdgeKey>{edges[0], edges[1]}));
   CHECK(p->asked[edges[0]] == 2 && p->asked[edges[2]] == 1);
 }
+
+TEST(a_refusal_lasts_the_refusal_pause_and_the_provider_is_asked_again_after_it) {
+  World w;
+  EdgeKey a = w.edge(InstrumentKind::Fund, "", false);
+  FakeHttp http;
+  auto options = quickly();
+  options.refusal_pause = std::chrono::milliseconds(150);
+  HistoryLoader loader(w.store, borrow(http), options, [] {}, [](std::string) {});
+  auto p = provider(loader);
+  p->behave = [](Http &, const EdgeKey &, int) { return HistoryProvider::Outcome::Refused; };
+  loader.want({a});
+  loader.waitIdle();
+  CHECK(loader.refused() && p->loads == 1);
+  loader.want({a});
+  loader.waitIdle();
+  CHECK(p->loads == 1);  // still stopped
+  std::this_thread::sleep_for(std::chrono::milliseconds(250));
+  CHECK(!loader.refused());
+  loader.want({a});
+  loader.waitIdle();
+  CHECK(p->loads == 2);  // asked again
+}

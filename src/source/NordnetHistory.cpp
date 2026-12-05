@@ -143,8 +143,10 @@ std::optional<HistoryProvider::Need> NordnetHistory::need(const Snapshot & snaps
   auto listing = snapshot.listing(edge);
   if (!listing || listing->orderBook.empty()) return std::nullopt;
   if (options_.depth == Depth::Full) {
-    // More than today's bar: the bars are there already (loaded before, or from elsewhere).
-    return Need{Whole, snapshot.lastCandles(edge, Resolution::Day, 6).candles.size() >= 6, 0};
+    // More than today's bar: the bars are there already (loaded before, or from elsewhere). By the queue's coverage, which counts what the disk
+    // has too: the bars in memory are those of this run alone, so after a restart nothing would be stored and every edge asked for again.
+    const auto days = snapshot.coverage(edge, Resolution::Day);
+    return Need{Whole, days && days->count >= 6, 0};
   }
   const bool nav = snapshot.kind(edge.base) == InstrumentKind::Fund;
   const int request = requestOf(period, nav);
