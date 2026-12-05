@@ -36,7 +36,7 @@ struct std::hash<HistoryAsk> {
 
 // Loads price history on a thread of its own, for the edges that are wanted: a caller says which (want(): the rows on screen and a
 // margin, most wanted first) and the loader has the dataset's HistoryProvider load them, one request at a time with a pause between
-// them, the bars written to the store as they arrive. A provider that loads several edges in one request (HistoryProvider::batchSize) is
+// them, the bars written to the store as they arrive. A provider that loads several edges in one request (the offer's edgesPerRequest) is
 // given the next wanted edges of the same request together, in the order they are wanted, so the edges on the screen are in the first batch. The loader only queues, paces, retries and remembers; where the history is, how
 // much of it a period needs and what an answer looks like are the provider's (HistoryProvider.h), and it names none.
 //
