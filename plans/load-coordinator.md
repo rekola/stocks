@@ -1,6 +1,9 @@
 # The load coordinator
 
-Status: plan, nothing built.
+Status: step 1 is partly built. `src/load/` has `Offer.h`, `Need.h`, `Record.{h,cpp}` and `Planner.{h,cpp}` (the offers as data, the record with its
+marks, empty spans and tallies, and the pure planner with the four gap rules), tested alone in `tests/LoadPlannerTests.cpp`. Not yet done of step 1:
+the adapters declaring their offers, `HistoryLoader` asking the planner in place of `need()`/`lifetime()`, and keeping the record in the summary file
+(schema version bumped). Steps 2 to 7 are not started.
 
 What the program loads, and when, is decided in several places. This plan puts the decisions in one, a **load coordinator** that works with
 every adapter through what the adapter *declares* (what it can give, at which resolutions, over which spans, for which edges, how often, in what
