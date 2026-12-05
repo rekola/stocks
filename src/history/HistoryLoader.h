@@ -56,6 +56,9 @@ class HistoryLoader {
     // Before an edge that was answered "not ready" (Outcome::Later) is asked for again. Per edge: only that edge waits, and the others go on.
     // Long enough for a server to read a queue from its disk, short enough that the edge on the screen is not kept waiting.
     std::chrono::milliseconds later_pause{5000};
+    // How long a provider that refused (403, 429) stays stopped; zero (the default): for the session, as the application has it. A program that runs
+    // for weeks (the market-data server) lets it try again after this.
+    std::chrono::milliseconds refusal_pause{0};
     // The time a queue's `fetched` is measured against; the wall clock by default.
     std::function<TimestampMs()> clock;
   };
@@ -113,7 +116,8 @@ class HistoryLoader {
   std::unordered_set<Ask> loading_;  // the asks being loaded now: not yet done or failed, so want() must not queue them again
   std::vector<std::shared_ptr<HistoryProvider>> providers_;
   std::unordered_map<Ask, std::chrono::steady_clock::time_point> not_before_;  // the asks that wait for a time before they are asked again
-  std::unordered_set<std::string> blocked_;  // the datasets whose provider has refused
+  std::unordered_map<std::string, std::chrono::steady_clock::time_point> blocked_;  // the datasets whose provider has refused, and until when
+  bool blocked(const std::string & dataset) const;  // under the lock: refused, and not yet let go (Options::refusal_pause)
   std::chrono::milliseconds extra_pause_{0};  // a provider's own, after its request (the loader's thread only)
   bool busy_ = false, stop_ = false;
   std::chrono::steady_clock::time_point offline_until_{};

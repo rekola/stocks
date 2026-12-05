@@ -7,7 +7,7 @@
 
 namespace {
 
-constexpr int kBarsVersion = 1;
+constexpr int kBarsVersion = 2;  // 2: the open, high and low may be none (a scalar queue's bars have only a value)
 
 int64_t asInt(uint64_t v) { return static_cast<int64_t>(v); }
 
@@ -32,7 +32,7 @@ class SqliteBarStore : public BarStore {
       db_->exec(
           "CREATE TABLE IF NOT EXISTS bars ("
           "base INTEGER NOT NULL, quote INTEGER NOT NULL, market INTEGER NOT NULL, dataset INTEGER NOT NULL, resolution INTEGER NOT NULL, "
-          "time INTEGER NOT NULL, open REAL NOT NULL, high REAL NOT NULL, low REAL NOT NULL, close REAL NOT NULL, volume REAL, "
+          "time INTEGER NOT NULL, open REAL, high REAL, low REAL, close REAL NOT NULL, volume REAL, "
           "PRIMARY KEY (base, quote, market, dataset, resolution, time)) WITHOUT ROWID");
     } catch (const std::exception & e) {
       db_.reset();
@@ -58,9 +58,12 @@ class SqliteBarStore : public BarStore {
           put.bind(4, asInt(s.edge.dataset.value));
           put.bind(5, static_cast<int>(s.resolution));
           put.bind(6, c.time);
-          put.bind(7, c.open);
-          put.bind(8, c.high);
-          put.bind(9, c.low);
+          if (isDefined(c.open)) put.bind(7, c.open);
+          else put.bind(7);
+          if (isDefined(c.high)) put.bind(8, c.high);
+          else put.bind(8);
+          if (isDefined(c.low)) put.bind(9, c.low);
+          else put.bind(9);
           put.bind(10, c.close);
           if (isDefined(c.volume)) put.bind(11, c.volume);
           else put.bind(11);
@@ -90,9 +93,9 @@ class SqliteBarStore : public BarStore {
     while (q.executeStep()) {
       Candle c;
       c.time = q.getColumn(0).getInt64();
-      c.open = q.getColumn(1).getDouble();
-      c.high = q.getColumn(2).getDouble();
-      c.low = q.getColumn(3).getDouble();
+      c.open = q.getColumn(1).isNull() ? kUndefined : q.getColumn(1).getDouble();
+      c.high = q.getColumn(2).isNull() ? kUndefined : q.getColumn(2).getDouble();
+      c.low = q.getColumn(3).isNull() ? kUndefined : q.getColumn(3).getDouble();
       c.close = q.getColumn(4).getDouble();
       c.volume = q.getColumn(5).isNull() ? kUndefined : q.getColumn(5).getDouble();
       each(c);

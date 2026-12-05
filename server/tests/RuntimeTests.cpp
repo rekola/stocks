@@ -5,6 +5,8 @@
 #include "MarketTestSupport.h"
 #include "market/Bars.h"
 #include "market/Runtime.h"
+#include "source/DatasetCodes.h"
+#include "source/NordnetHistory.h"
 
 #include <nlohmann/json.hpp>
 
@@ -351,4 +353,53 @@ TEST(runtime_serve_returns_when_it_is_interrupted) {
   runtime.interrupt();
   serving.join();
   runtime.stop();
+}
+
+namespace {
+
+// A source that writes one edge with an order book and ten daily bars: what a discovery and a history load leave of a listed instrument.
+class ListedSource : public Source {
+ public:
+  std::string name() const override { return "listed"; }
+  std::string description() const override { return "a listed instrument"; }
+  std::vector<std::string> datasetCodes() const override { return {kNordnetDataset}; }
+  void load(Store & store, Http &, SourceListener & listener) override {
+    store.batch([&](Batch & b) {
+      const DatasetId dataset = b.addDataset(kNordnetDataset, "listed");
+      const MarketId market = b.addMarket("XHEL", "Helsinki");
+      const InstrumentId eur = b.addInstrument("EUR", "Euro", InstrumentKind::Currency);
+      const InstrumentId stock = b.addInstrument("", "A company", InstrumentKind::Company, "FI0009000681");
+      const EdgeKey edge{stock, eur, market, dataset};
+      b.setListing({edge, "COMP", "", "book-1", "STOCK", "A company"});
+      std::vector<Candle> bars;
+      for (int i = 0; i < 10; i++) bars.push_back({kDay - 10 + i, 1, 2, 0.5, 1.5, 100});
+      b.appendCandles(edge, Resolution::Day, bars);
+    });
+    listener.changed();
+  }
+};
+
+}  // namespace
+
+TEST(runtime_after_a_restart_the_full_history_of_an_edge_is_stored_by_what_the_disk_has) {
+  ScratchDb db("sqlite");
+  Lines lines;
+  {
+    std::vector<std::unique_ptr<Source>> sources;
+    sources.push_back(std::make_unique<ListedSource>());
+    Runtime first(storeOptionsOf(db.config, [](const std::string &) {}), std::move(sources), optionsOf(lines));
+    CHECK(eventually([&] { return first.store()->snapshot()->quoteRowCount() == 1; }));
+    first.stop();
+  }
+  Runtime second(storeOptionsOf(db.config, [](const std::string &) {}), {}, optionsOf(lines));
+  CHECK(eventually([&] { return second.ready(); }));
+  auto snapshot = second.store()->snapshot();
+  CHECK(snapshot->quoteRowCount() == 1);
+  if (snapshot->quoteRowCount() == 1) {
+    NordnetHistory::Options options;
+    options.depth = NordnetHistory::Depth::Full;
+    const auto need = NordnetHistory(options).need(*snapshot, snapshot->quoteRowsSince(0)[0], Period::Year10);
+    CHECK(need && need->stored);  // not asked for all over again
+  }
+  second.stop();
 }
