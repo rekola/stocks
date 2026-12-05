@@ -1,29 +1,52 @@
-// market-server: the read-only HTTP API of the market data, for the desktop app. No authentication: it listens on the loopback address unless the
-// config says otherwise. It reads the application's own Store, restored from the database the ingest writes (the node attributes, the summaries
-// of the edges and their queues) once, when it starts. The ingest is offline: it is run while the server is not, and what the server keeps up to date
-// afterwards it will write itself (from a realtime source, later).
+// market-server: the market-data server. It runs the sources itself (src/Sources.h: Nordnet, Yahoo, the central banks, the gold and metal prices, the
+// funds and the metals by schema), writes what they say into its own Store, which is kept in its database, loads the history of every instrument
+// it finds (market/HistoryDriver.h), and serves what the Store holds over a read-only HTTP API, from the live Store: no restart is needed for what the
+// sources say to be served. No authentication: it listens on the loopback address unless the config says otherwise. On SIGINT and SIGTERM it stops
+// the API and the sources, flushes the database and exits.
 //
-//   market-server [--config FILE] [--port N] [--listen ADDRESS]
+// The offline ingest (market-ingest) is a separate program that is run while this one is stopped.
 //
-//   GET /health   GET /instruments   GET /summary[?edge=ID,..&dataset=CODE&resolution=R,..]        (see market/Api.h)
-#include "market/Api.h"
+//   market-server [--config FILE] [--port N] [--listen ADDRESS] [--sources a,b,c]
+//
+//   GET /health   GET /instruments   GET /summary[?edge=ID,..&dataset=CODE&resolution=R,..]        (see market/Api.h, market/Runtime.h)
+#include "Sources.h"
 #include "market/Backends.h"
 #include "market/Config.h"
+#include "market/Runtime.h"
+#include "source/DataDirectory.h"
 
 #include <charconv>
+#include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace {
 
-market::ApiServer * g_server = nullptr;
+market::Runtime * g_runtime = nullptr;
+volatile std::sig_atomic_t g_interrupted = 0;
 void onSignal(int) {
-  if (g_server) g_server->stop();
+  g_interrupted = 1;
+  if (g_runtime) g_runtime->interrupt();
 }
+
+// A line of the server's, with the time (UTC) it was said.
+void say(const std::string & line) {
+  const std::time_t now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+  std::tm utc{};
+  gmtime_r(&now, &utc);
+  char time[32];
+  std::strftime(time, sizeof time, "%Y-%m-%d %H:%M:%SZ", &utc);
+  std::fprintf(stderr, "market-server: %s %s\n", time, line.c_str());
+}
+
+constexpr const char * kUsage = "usage: market-server [--config FILE] [--port N] [--listen ADDRESS] [--sources a,b,c]\n";
 
 }  // namespace
 
@@ -32,6 +55,7 @@ int main(int argc, char ** argv) {
   bool explicitConfig = false;
   int port = -1;
   std::string listen;
+  std::optional<std::string> sourceList;
   for (int i = 1; i < argc; i++) {
     const std::string arg = argv[i];
     if (arg == "--config" && i + 1 < argc) configPath = argv[++i], explicitConfig = true;
@@ -47,8 +71,10 @@ int main(int argc, char ** argv) {
       port = value;
     }
     else if (arg == "--listen" && i + 1 < argc) listen = argv[++i];
+    else if (arg == "--sources" && i + 1 < argc) sourceList = argv[++i];
+    else if (arg.rfind("--sources=", 0) == 0) sourceList = arg.substr(10);
     else {
-      std::fprintf(stderr, "usage: market-server [--config FILE] [--port N] [--listen ADDRESS]\n");
+      std::fprintf(stderr, "%s", kUsage);
       return arg == "--help" || arg == "-h" ? 0 : 2;
     }
   }
@@ -66,28 +92,44 @@ int main(int argc, char ** argv) {
   if (port >= 0) config.port = port;
   if (!listen.empty()) config.listen = listen;
 
-  const FactLog log = [](const std::string & line) { std::fprintf(stderr, "market-server: %s\n", line.c_str()); };
-  // A store as the database has it, with its queues in memory.
-  auto restore = [&]() {
-    StoreOptions options = market::storeOptionsOf(config.database, log);
-    auto store = std::shared_ptr<Store>(makeMemoryStore(std::move(options)));
-    market::loadQueues(*store);
-    return store;
-  };
+  // The sources: --sources, else the config's, else the whole server set. A name that does not exist, a source that is not for the server, two
+  // that write one dataset and one that supplies all data are refused here, as the application refuses them.
+  const std::vector<std::string> names = sourceList ? sources::splitNames(*sourceList) : config.sources ? *config.sources : sources::serverNames();
+  sources::Environment environment;
+  environment.mode = sources::Mode::Server;
+  std::vector<std::unique_ptr<Source>> chosen;
+  if (!sources::makeSources(names, environment, chosen, error)) {
+    std::fprintf(stderr, "market-server: %s\n", error.c_str());
+    return 2;
+  }
 
   try {
-    const std::shared_ptr<Store> current = restore();
-    market::ApiServer server([&] { return current; });
-    g_server = &server;
-    std::signal(SIGINT, onSignal);
-    std::signal(SIGTERM, onSignal);
-    if (!server.bind(config.listen, config.port, error)) {
+    StoreOptions store = market::storeOptionsOf(config.database, say);
+    store.queue_budget = static_cast<size_t>(config.queueBudgetMb) << 20;
+    market::RuntimeOptions options;
+    options.listen = config.listen;
+    options.port = config.port;
+    options.log = say;
+    options.loader.refusal_pause = std::chrono::hours(1);  // a provider that refused tries again after an hour, not at the next start
+    market::Runtime runtime(std::move(store), std::move(chosen), std::move(options));
+    if (!runtime.bind(error)) {
       std::fprintf(stderr, "market-server: %s\n", error.c_str());
       return 1;
     }
-    std::fprintf(stderr, "market-server: listening on %s:%d\n", config.listen.c_str(), server.port());
-    server.serve();
-    g_server = nullptr;
+    std::string list;
+    for (const std::string & name : names) list += (list.empty() ? "" : ",") + name;
+    say("listening on " + config.listen + ":" + std::to_string(runtime.port()) + ", sources: " + (list.empty() ? "none" : list));
+    for (const char * directory : {"lists", "funds", "metals"}) {
+      const std::filesystem::path found = findDataDirectory(directory);
+      say(std::string("data: ") + directory + " " + (found.empty() ? "not found" : found.string()));
+    }
+    g_runtime = &runtime;
+    std::signal(SIGINT, onSignal);
+    std::signal(SIGTERM, onSignal);
+    if (!g_interrupted) runtime.serve();
+    g_runtime = nullptr;
+    say("stopping");
+    runtime.stop();  // the sources and the loader, then the flush
     return 0;
   } catch (const std::exception & e) {
     std::fprintf(stderr, "market-server: %s\n", e.what());

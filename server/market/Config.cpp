@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -53,9 +54,24 @@ bool loadConfig(const std::string & path, Config & config, std::string & error) 
     if (auto it = datasets->find("histdata"); it != datasets->end() && it->is_object())
       if (!take(*it, "cache_dir", config.histdataCacheDir, error, "datasets.histdata.")) return false;
   if (const auto * server = section("server"))
-    if (!take(*server, "listen", config.listen, error, "server.") || !take(*server, "port", config.port, error, "server.")) return false;
+    if (!take(*server, "listen", config.listen, error, "server.") || !take(*server, "port", config.port, error, "server.") ||
+        !take(*server, "queue_budget_mb", config.queueBudgetMb, error, "server."))
+      return false;
+  if (const auto it = root.find("sources"); it != root.end()) {
+    std::vector<std::string> names;
+    if (!it->is_array() || !std::all_of(it->begin(), it->end(), [](const nlohmann::json & n) { return n.is_string() && !n.get<std::string>().empty(); })) {
+      error = "sources is a list of source names";
+      return false;
+    }
+    for (const auto & name : *it) names.push_back(name.get<std::string>());
+    config.sources = std::move(names);
+  }
   if (const char * password = std::getenv("MARKET_DB_PASSWORD")) config.database.password = password;
 
+  if (config.queueBudgetMb < 1 || config.queueBudgetMb > 1 << 20) {
+    error = "server.queue_budget_mb is 1 to 1048576, not " + std::to_string(config.queueBudgetMb);
+    return false;
+  }
   if (config.database.port < 0 || config.database.port > 65535) {
     error = "database.port is 0 to 65535, not " + std::to_string(config.database.port);
     return false;

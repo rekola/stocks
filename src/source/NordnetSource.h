@@ -74,11 +74,13 @@ class NordnetSource : public Source {
   // and the commodities.
   static std::vector<List> defaultLists();
 
-  // `pause` is the wait between requests; they are made one at a time.
+  // `pause` is the wait between requests; they are made one at a time. `history` is how its price history is loaded: the application's recent
+  // windows by default, the whole history with Depth::Full (src/Sources.h picks it by the program).
   explicit NordnetSource(std::vector<List> lists = defaultLists(),
                          std::chrono::milliseconds pause = std::chrono::milliseconds(500),
-                         std::chrono::milliseconds refresh = std::chrono::minutes(5))
-      : lists_(std::move(lists)), pause_(pause), refresh_(refresh) {}
+                         std::chrono::milliseconds refresh = std::chrono::minutes(5),
+                         NordnetHistory::Options history = {})
+      : lists_(std::move(lists)), pause_(pause), refresh_(refresh), history_(std::make_shared<NordnetHistory>(history)) {}
 
   std::string name() const override { return "nordnet"; }
   std::vector<std::string> datasetCodes() const override { return {kNordnetDataset, kMorningstarDataset}; }
@@ -125,7 +127,7 @@ class NordnetSource : public Source {
   std::vector<NordnetListing> listings_;
   std::vector<NordnetIndicator> indicators_;
   NordnetDetails details_;
-  std::shared_ptr<NordnetHistory> history_ = std::make_shared<NordnetHistory>();
+  std::shared_ptr<NordnetHistory> history_;
   size_t loadIndicators(const List &, Store &, Http &, SourceListener &, bool & stop);
   // The latest news: two pages the first time, one after. Each item says whom it is about (none for a general one).
   size_t loadNews(const List &, Store &, Http &, SourceListener &, bool & stop, bool first);

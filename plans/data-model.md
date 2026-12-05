@@ -13,9 +13,10 @@ The order book and a universal scraper are not built yet.
 - Prices belong to no currency: a price is the exchange rate between two
   instruments, so stocks, commodities, currencies and indices need no special
   cases.
-- In memory first. Later a server collects data and fills the same tables when
-  the application starts, so the model sits behind an interface (`Store`) that a
-  server-backed store can implement.
+- In memory first. A server (`market-server`, [server.md](server.md)) now runs the same
+  sources on the same `Store` and keeps it in its database, and the application can read
+  it over the API instead of loading anything itself, so the model sits behind an
+  interface (`Store`) that a server-backed store can implement.
 
 ## The graph
 

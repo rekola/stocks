@@ -29,7 +29,8 @@ One adapter per provider: only that adapter knows its endpoints, headers and for
 reads), history and details included (`HistoryProvider`, handed over by `Source::historyProvider()`). The sources that run beside the
 browser are in `src/source/`; the offline datasets that the market-data server loads on request (`market-ingest`) are in
 `server/market/offline/`, and are not added to the realtime sources. A loader, the store and the UI name no provider; the only place that
-lists the adapters is `main.cpp` (`market_ingest_main.cpp` for the offline datasets).
+lists the adapters is `src/Sources.cpp` (`makeSource`, `defaultNames`, `serverNames`: the application's `main.cpp` and `market-server` both
+build their sources there, `Mode::App` or `Mode::Server` where a source has something to say; `market_ingest_main.cpp` for the offline datasets).
 
 ## Git and sessions
 

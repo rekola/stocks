@@ -38,12 +38,24 @@ HistoryLoader::~HistoryLoader() {
 
 bool HistoryLoader::refused() const {
   std::lock_guard lock(mutex_);
-  return !blocked_.empty();
+  for (const auto & [code, until] : blocked_)
+    if (blocked(code)) return true;
+  return false;
+}
+
+bool HistoryLoader::blocked(const std::string & dataset) const {
+  const auto it = blocked_.find(dataset);
+  return it != blocked_.end() && (options_.refusal_pause.count() <= 0 || std::chrono::steady_clock::now() < it->second);
 }
 
 void HistoryLoader::waitIdle() {
   std::unique_lock lock(mutex_);
   idle_.wait(lock, [&] { return queue_.empty() && !busy_; });
+}
+
+bool HistoryLoader::waitIdleFor(std::chrono::milliseconds timeout) {
+  std::unique_lock lock(mutex_);
+  return idle_.wait_for(lock, timeout, [&] { return stop_ || (queue_.empty() && !busy_); });
 }
 
 void HistoryLoader::addProvider(std::shared_ptr<HistoryProvider> provider) {
@@ -99,7 +111,7 @@ void HistoryLoader::want(const std::vector<EdgeKey> & edges, Period period) {
     std::unordered_set<Ask> seen;
     for (const EdgeKey & k : edges) {
       const std::string dataset = datasetCode(k.dataset);  // a dataset is looked up by its code: its name is a fact that can change
-      if (dataset.empty() || blocked_.count(dataset)) continue;
+      if (dataset.empty() || blocked(dataset)) continue;
       auto provider = providerOf(dataset);
       if (!provider) continue;
       auto need = provider->need(*snapshot, k, period);
@@ -286,7 +298,7 @@ bool HistoryLoader::loadBatch(const std::vector<Ask> & wanted, bool & network, s
     for (const std::string & code : provider->datasets())
       if (const auto key = datasetKey(code)) stopped.insert(text(*key));
     stopped.insert(dataset);
-    for (const std::string & code : stopped) blocked_.insert(code);
+    for (const std::string & code : stopped) blocked_[code] = now + options_.refusal_pause;
     std::erase_if(queue_, [&](const Ask & a) { return stopped.count(datasetCode(a.edge.dataset)) > 0; });
     idle_.notify_all();
   }

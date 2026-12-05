@@ -1,22 +1,12 @@
 // The stock browser: cellui's Table, TagBar and trace chart over a store of candles that data sources fill on a thread of their own.
 #include "Browser.h"
+#include "Sources.h"
 #include "history/HistoryLoader.h"
 #include "icons/IconLoader.h"
 #include "model/SqliteFactStore.h"
 #include "model/SqliteSummaryStore.h"
 #include "source/SourceRunner.h"
-#include "source/NordnetSource.h"
-#include "source/FundSource.h"
-#include "source/EcbSource.h"
-#include "source/GoldApiSource.h"
-#include "source/GoldPriceSource.h"
 #include "source/MarketServerSource.h"
-#include "source/MetalSource.h"
-#include "source/SchemaFile.h"
-#include "source/PhysicalSource.h"
-#include "source/SifterSource.h"
-#include "source/SuomenPankkiSource.h"
-#include "source/YahooSource.h"
 #include "source/DataDirectory.h"
 
 #include <cellui/Application.h>
@@ -30,56 +20,6 @@
 #include <memory>
 #include <mutex>
 #include <string>
-
-namespace {
-
-// The loaders there are, by the name the user picks them with.
-// `funds:NAME` is the fund adapter with the schema NAME (data/funds/NAME.json) or the schema file NAME; `error` says what is wrong with a schema.
-std::unique_ptr<Source> makeSource(const std::string & name, const ListSpec & lists, const std::string & market_server_url, std::string & error) {
-  if (name.rfind("funds:", 0) == 0) {
-    FundSchema schema;
-    if (!FundSchema::load(name.substr(6), schema, error)) return nullptr;
-    return std::make_unique<FundSource>(std::move(schema));
-  }
-  if (name == "yahoo") return std::make_unique<YahooSource>(lists);
-  if (name == "nordnet") return std::make_unique<NordnetSource>();
-  if (name.rfind("metals:", 0) == 0) {
-    MetalSchema schema;
-    if (!MetalSchema::load(name.substr(7), schema, error)) return nullptr;
-    return std::make_unique<MetalSource>(std::move(schema));
-  }
-  if (name == "ecb") return std::make_unique<EcbSource>();
-  if (name == "gold-api") return std::make_unique<GoldApiSource>();
-  if (name == "goldprice") return std::make_unique<GoldPriceSource>();
-  if (name == "physical") {
-    PhysicalTable table;
-    if (!loadPhysicalTable(table, error)) {
-      error = "physical: " + error;
-      return nullptr;
-    }
-    return std::make_unique<PhysicalSource>(std::move(table));
-  }
-  if (name == "market-server") {
-    MarketServerSource::Options options;
-    options.url = market_server_url;
-    return std::make_unique<MarketServerSource>(std::move(options));
-  }
-  if (name == "sifter") return std::make_unique<SifterSource>();
-  if (name == "spfb") return std::make_unique<SuomenPankkiSource>();
-  return nullptr;
-}
-
-// What runs when no --source is given: every loader but the whole supply on its own (market-server).
-std::string defaultSources() {
-  std::string names = "nordnet,yahoo,spfb,ecb,goldprice,gold-api,physical,sifter";  // physical estimates the metals held in hand from the spot prices the others give
-  for (const std::string & name : schemaNames("funds")) names += ",funds:" + name;
-  for (const std::string & name : schemaNames("metals")) names += ",metals:" + name;
-  return names;
-}
-
-constexpr const char * kSourceNames = "nordnet, yahoo, spfb, ecb, goldprice, gold-api, physical, sifter, market-server, funds:SCHEMA, metals:SCHEMA";
-
-}  // namespace
 
 int main(int argc, char ** argv) {
   std::string error;
@@ -132,31 +72,22 @@ int main(int argc, char ** argv) {
           std::string("usage: ") + argv[0] +
               " [--ui auto|terminal|window] [--theme original|dark|light] "
               "[--source " +
-              kSourceNames +
+              sources::kSourceNames +
               "] [--facts FILE | --no-facts] [--portfolios FILE | --no-portfolios] [--summaries DIR | --no-summaries] [--lists DIR] [--market MIC|NAME]... [--market-server URL]");
     }
   }
   // One source, for now: the instrument lists are the yahoo source's own; it reads them when it loads.
-  if (source_name.empty()) source_name = defaultSources();
+  std::vector<std::string> source_names = source_name.empty() ? sources::defaultNames() : sources::splitNames(source_name);
   if (market_server_url.empty())
     if (const char * env = std::getenv("STOCKS_MARKET_SERVER"); env && *env) market_server_url = env;
   if (market_server_url.empty()) market_server_url = MarketServerSource::kDefaultUrl;
-  ListSpec lists{list_directory, market_names};
   // --source takes one name or several, separated by commas ("nordnet,funds:NAME"): they run at once, each on a thread of its own.
+  sources::Environment environment;
+  environment.mode = sources::Mode::App;
+  environment.lists = ListSpec{list_directory, market_names};
+  environment.market_server_url = market_server_url;
   std::vector<std::unique_ptr<Source>> sources;
-  for (size_t from = 0; from <= source_name.size();) {
-    size_t comma = source_name.find(',', from);
-    if (comma == std::string::npos) comma = source_name.size();
-    const std::string one = source_name.substr(from, comma - from);
-    std::string schema_error;
-    std::unique_ptr<Source> source = makeSource(one, lists, market_server_url, schema_error);
-    if (!source) return fail(2, "stocks: " + (schema_error.empty() ? "unknown --source " + one + " (there are " + std::string(kSourceNames) + ")" : schema_error));
-    sources.push_back(std::move(source));
-    from = comma + 1;
-  }
-  if (const std::string clash = datasetCodeClash(sources); !clash.empty()) return fail(2, "stocks: " + clash);
-  // The server supplies all data: where it is one of the sources it is the only one.
-  if (const std::string alone = suppliesAllDataClash(sources); !alone.empty()) return fail(2, "stocks: " + alone);
+  if (std::string why; !sources::makeSources(source_names, environment, sources, why)) return fail(2, "stocks: " + why);
 
   // What the sources said of the nodes is read from the file before they run. What goes wrong with the file is a message on
   // the status line once the display is up.

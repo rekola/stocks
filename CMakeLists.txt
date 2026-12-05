@@ -108,10 +108,16 @@ target_include_directories(stocks_nodes PUBLIC src)
 target_link_libraries(stocks_nodes PUBLIC stocks_model)
 target_compile_definitions(stocks_nodes PUBLIC STOCKS_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
-add_library(stocks_lib STATIC src/Browser.cpp src/BrowserPortfolio.cpp src/Positions.cpp src/News.cpp src/AttributeView.cpp src/TransactionsView.cpp src/Quotes.cpp src/PricePopup.cpp src/icons/IconLoader.cpp src/history/HistoryLoader.cpp src/source/NordnetHistory.cpp src/source/YahooSource.cpp src/source/YahooHistory.cpp src/source/YahooChart.cpp src/source/YahooSession.cpp src/source/NordnetSource.cpp src/source/SourceRunner.cpp src/source/DatasetCodes.cpp
+# The sources (the adapters of the providers, what runs them and what loads their history) and the one list that names them (src/Sources.h): apart from the
+# browser, so that the market-data server runs the very same adapters as the application. cellui is only its number parsing.
+add_library(stocks_sources STATIC src/Sources.cpp src/history/HistoryLoader.cpp src/source/NordnetHistory.cpp src/source/YahooSource.cpp src/source/YahooHistory.cpp src/source/YahooChart.cpp src/source/YahooSession.cpp src/source/NordnetSource.cpp src/source/SourceRunner.cpp src/source/DatasetCodes.cpp
   src/source/FundRows.cpp src/source/FundSource.cpp src/source/NordnetDetails.cpp src/source/Countries.cpp src/source/NordnetNews.cpp src/source/SuomenPankkiSource.cpp src/source/EcbSource.cpp src/source/PhysicalSource.cpp src/source/GoldApiSource.cpp src/source/GoldPriceSource.cpp src/source/GoldPriceHistory.cpp src/source/SeriesReader.cpp src/source/SchemaFile.cpp src/source/MetalSource.cpp src/source/SifterSource.cpp)
+target_include_directories(stocks_sources PUBLIC src)
+target_link_libraries(stocks_sources PUBLIC cellui stocks_model stocks_nodes stocks_http stocks_market_client httpclient::httpclient nlohmann_json::nlohmann_json pugixml::pugixml)
+
+add_library(stocks_lib STATIC src/Browser.cpp src/BrowserPortfolio.cpp src/Positions.cpp src/News.cpp src/AttributeView.cpp src/TransactionsView.cpp src/Quotes.cpp src/PricePopup.cpp src/icons/IconLoader.cpp)
 target_include_directories(stocks_lib PUBLIC src)
-target_link_libraries(stocks_lib PUBLIC cellui stocks_model stocks_nodes stocks_http stocks_market_client httpclient::httpclient nlohmann_json::nlohmann_json pugixml::pugixml)
+target_link_libraries(stocks_lib PUBLIC stocks_sources cellui stocks_model stocks_nodes stocks_http stocks_market_client httpclient::httpclient nlohmann_json::nlohmann_json pugixml::pugixml)
 target_compile_definitions(stocks_lib PUBLIC STOCKS_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
   STOCKS_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
@@ -203,7 +209,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
       endif()
     endforeach()
   endforeach()
-  foreach(t stocks_model stocks_market_client stocks_lib stocks stocks_frame_bench stocks_period_bench stocks_restore_bench stocks_tests)
+  foreach(t stocks_model stocks_market_client stocks_sources stocks_lib stocks stocks_frame_bench stocks_period_bench stocks_restore_bench stocks_tests)
     if(TARGET ${t})
       target_compile_options(${t} PRIVATE ${STOCKS_WARNING_FLAGS})
     endif()

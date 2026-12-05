@@ -525,7 +525,7 @@ class MariaDbSummaries : public SummaryStores {
 
 // ---- the bars ----
 
-constexpr int kBarsVersion = 1;
+constexpr int kBarsVersion = 2;  // 2: the open, high and low may be none (a scalar queue's bars have only a value)
 
 class MariaDbBarStore : public BarStore, private Base {
  public:
@@ -535,7 +535,7 @@ class MariaDbBarStore : public BarStore, private Base {
       writer().exec(
           "CREATE TABLE IF NOT EXISTS bars ("
           "base BIGINT NOT NULL, quote BIGINT NOT NULL, market BIGINT NOT NULL, dataset BIGINT NOT NULL, resolution INT NOT NULL, "
-          "time BIGINT NOT NULL, open DOUBLE NOT NULL, high DOUBLE NOT NULL, low DOUBLE NOT NULL, close DOUBLE NOT NULL, volume DOUBLE NULL, "
+          "time BIGINT NOT NULL, open DOUBLE NULL, high DOUBLE NULL, low DOUBLE NULL, close DOUBLE NOT NULL, volume DOUBLE NULL, "
           "PRIMARY KEY (base, quote, market, dataset, resolution, time)) ENGINE=InnoDB");
       usable_ = true;
     } catch (const std::exception & e) {
@@ -562,9 +562,12 @@ class MariaDbBarStore : public BarStore, private Base {
           put.bind(4, asInt(s.edge.dataset.value));
           put.bind(5, static_cast<int>(s.resolution));
           put.bind(6, c.time);
-          put.bind(7, c.open);
-          put.bind(8, c.high);
-          put.bind(9, c.low);
+          if (isDefined(c.open)) put.bind(7, c.open);
+          else put.bind(7);
+          if (isDefined(c.high)) put.bind(8, c.high);
+          else put.bind(8);
+          if (isDefined(c.low)) put.bind(9, c.low);
+          else put.bind(9);
           put.bind(10, c.close);
           if (isDefined(c.volume)) put.bind(11, c.volume);
           else put.bind(11);
@@ -595,9 +598,9 @@ class MariaDbBarStore : public BarStore, private Base {
       while (q.executeStep()) {
         Candle c;
         c.time = q.getColumn(0).getInt64();
-        c.open = q.getColumn(1).getDouble();
-        c.high = q.getColumn(2).getDouble();
-        c.low = q.getColumn(3).getDouble();
+        c.open = q.getColumn(1).isNull() ? kUndefined : q.getColumn(1).getDouble();
+        c.high = q.getColumn(2).isNull() ? kUndefined : q.getColumn(2).getDouble();
+        c.low = q.getColumn(3).isNull() ? kUndefined : q.getColumn(3).getDouble();
         c.close = q.getColumn(4).getDouble();
         c.volume = q.getColumn(5).isNull() ? kUndefined : q.getColumn(5).getDouble();
         each(c);

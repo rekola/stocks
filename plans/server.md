@@ -8,7 +8,7 @@ in [data-model.md](data-model.md); this is the other end of it.
 
 `market-ingest` and `market-server` (`server/market/`; the HistData adapter is in `server/market/offline/`, apart from the realtime sources of
 `src/source/`); how to run them is in docs/market-server.md. Both run on the application's own `Store` (`src/model`): the ingest is a source that runs on
-request. It makes its nodes with the helpers the sources use (`currencyNode`, `quoteNode`, `addInstrumentUnlessSaid`; ISINs from
+request (and the server, since it runs the sources itself: "The server runs the sources", below, as built). It makes its nodes with the helpers the sources use (`currencyNode`, `quoteNode`, `addInstrumentUnlessSaid`; ISINs from
 `source/KnownIsins.h`), sets a listing and writes `appendCandles`; the store derives the summaries (quote and queues, with the retention of each
 resolution), and hands what changed to its stores. The server restores a store from the same stores and answers from its snapshot.
 
@@ -34,6 +34,16 @@ resolution), and hands what changed to its stores. The server restores a store f
   edges on screen, one resolution at a time. Answers are gzip-compressed for a client that asks, where zlib was found.
 
 How to set it up (the database, the ingest, the server on the local network) is in [docs/market-server.md](../docs/market-server.md).
+
+**The server runs the sources, as built.** `market-server` is no longer a server of what the offline ingest wrote and nothing else: it runs the
+application's own sources (the one list, `src/Sources.cpp`; the server's set is the default set without `market-server` and `synthetic`; Nordnet's
+history is `Depth::Full` there, "as much as there is"), a `SourceRunner` and a `HistoryLoader` on the store it serves, so what a source says is served at
+once and kept in the database, and `store->flush()` on SIGINT and SIGTERM. The store is restored in the background and the API answers 503 until it is
+whole (`/health` says `restoring`). The history is wanted by a driver (`server/market/HistoryDriver.h`) that offers every edge to the loader, the largest
+`market-cap` first and for ever; it is what the load coordinator (`plans/load-coordinator.md`) replaces with the server's goal, "everything, then gapless".
+The offline ingest is unchanged and is run with the server stopped (the server does not read the database again after it starts). What is not done: the
+bar store cannot hold a bar with no open (a scalar queue's: the ECB's rates, a fund's NAV; the whole batch it is in is refused: see "Open"), and a provider
+that refuses (403, 429) stays stopped until the server is restarted.
 
 Where it differs from the plan above, and why:
 
@@ -556,9 +566,9 @@ according to one provider" and "its ticker is NOKIA.HE, according to another".
 
 ## Ingest
 
-- An adapter is the app's `Source`, with a different sink: the server's ingest
-  service instead of the in-memory store. Open: the exact interface, so one adapter
-  serves both.
+- An adapter is the app's `Source`, the same one: the server runs the sources of the application (`src/Sources.h`) on the store it serves, and
+  `Mode::Server` is how a source is built where the server differs from the app (Nordnet's history is the whole of it). The offline datasets
+  (`server/market/offline/`) are the ingest's alone.
 - A **backfill** (history, slow, once) and a **live** part (new data, often) per
   adapter; each remembers how far it got.
 - **Politeness per provider**: rate limits, pauses, a stop on refusals and bans.

@@ -1,7 +1,8 @@
 # Market-data server
 
-Two programs beside the desktop app: `market-ingest` loads external datasets (now HistData.com's 1-minute quotes) into
-a database, and `market-server` serves what it holds to the app. The design is in
+Two programs beside the desktop app: `market-server` runs the data sources itself (Nordnet, Yahoo, the central banks, the gold and
+metal prices, the funds and the metals), keeps what they say in a database and serves it to the app over a read-only HTTP API, and
+`market-ingest` loads offline datasets (now HistData.com's 1-minute quotes) into the same database. The design is in
 [plans/server.md](../plans/server.md).
 
 ## Overview
@@ -13,9 +14,9 @@ application's own `Store`: the ingest creates its instruments with the same call
 in the application are SQLite files and on a server MariaDB (a schema of its own; needs `libmariadb`,
 `sudo apt install libmariadb-dev`). `database.type` is `sqlite` or `mariadb`.
 
-    cp market.example.json market.json                             # database, raw file cache, listen address
-    build/market-ingest histdata eurusd usdjpy --level 5m          # or: histdata all
-    build/market-server --config market.json                       # GET /health, /instruments, /summary[?edge=ID,..&dataset=CODE&resolution=R,..]
+    cp market.example.json market.json                             # database, sources, raw file cache, listen address
+    build/market-ingest histdata eurusd usdjpy --level 5m          # offline datasets: with the server stopped (see below)
+    build/market-server --config market.json                       # runs the sources; GET /health, /instruments, /summary[?edge=ID,..&dataset=CODE&resolution=R,..]
 
 `market-ingest DATASET [CODE...|all] [--level 5m|1h|1d|1w|all] [--refresh] [--config FILE]` does everything for one
 dataset in one run: it finds the instruments, makes the missing nodes, gets the files (from the raw cache where they
@@ -41,6 +42,120 @@ they came in `cache_dir`, which is the only copy, and nothing deletes from it.
 
 The tests are `market_tests`; see [Tests](guide.md#tests) in the user guide.
 
+## What the server runs
+
+`market-server` is the application's sources without the screen. It builds the same adapters the app does, from the one list of them
+(`src/Sources.{h,cpp}`: the app's `--source` and the server's `"sources"` are the same names), writes what they say into its own
+`Store`, which is kept in its database (facts, summaries and bars, as above), and answers the API from that live `Store`: what a source
+says is served at once, with no restart.
+
+    nordnet yahoo spfb ecb goldprice gold-api physical sifter funds:NAME... metals:NAME...
+
+The server's set is the default set (everything the application runs with no `--source`: the whole of Nordnet's lists, Yahoo's, the Bank of
+Finland's and the ECB's rates, the gold and metal prices, and the funds and the metals by schema, one for each file of `data/funds` and
+`data/metals`) without the sources that are not for a server: `market-server`, which is the application's client of this very program, and
+`synthetic`, the made-up data of the tests. Each source is built for the program (`Mode::App` or `Mode::Server`) where it has something to
+say: Nordnet's history is the recent windows of the application's periods in the app and **as much as there is** on the server (the whole
+period, every resolution Nordnet answers with), which is the server's job; the others are the same in both.
+
+**Choosing them.** `"sources": ["nordnet", "yahoo", "funds:op"]` in `market.json` (absent: the server set; `[]`: none, the server only
+serves what its database holds) and `--sources a,b,c` on the command line, which replaces the file's (`--sources ""` is none).
+
+    build/market-server --config market.json --sources nordnet,ecb
+
+At start a name that does not exist, two sources that write one dataset (two schema files that say one `dataset`), a name given twice, a
+source that is not for the server and a source that supplies all data beside another are refused, as the application refuses them, and the
+server does not start (exit code 2, the reason on stderr). So is `yahoo` where there is no data directory with its lists.
+
+**Where the server finds its data.** The lists, the fund and metal schemas and the physical table are read from the data directories the
+application finds (`findDataDirectory`, `src/source/DataDirectory.h`), the first of these that has the directory:
+
+1. `data` in the **current directory** (a service's working directory too: keep an unrelated `data` out of it);
+2. `data` beside the program (a build directory has a copy: the build puts it there);
+3. `share/stocks` beside the program's own directory: a server installed in `/usr/local/bin` finds `/usr/local/share/stocks`;
+4. the source tree the program was built from.
+
+An installed server therefore needs the data copied once: `sudo install -d /usr/local/share/stocks && sudo cp -r data/. /usr/local/share/stocks/`
+(the directories `lists`, `funds`, `metals`, `physical`). The server says at start which of `lists`, `funds` and `metals` it found, and where.
+
+**What it says.** Each line on stderr is one line, with the time (UTC) in front, as `market-server:` lines are: what the store refused, what the
+sources and the history loader say (a failing source, a refusal, a list left out), each sweep of the history, `sources started` and `stopped`.
+Under systemd that is `journalctl -u market-server`.
+
+**`/health`** is a JSON object and answers even while the server starts:
+
+    {"status": "ok", "instruments": 14316, "restoring": false,
+     "sources": [{"name": "nordnet", "datasets": ["NORDNET", "MORNINGSTAR"], "last_load": 1796425572, "error": null},
+                 {"name": "ecb", "datasets": ["ECB"], "last_load": null, "error": "no answer"}]}
+
+`restoring` is true from the start until the database is read into memory (the facts, the summaries and the queues): `/instruments` and
+`/summary` answer 503 with `{"error": ...}` meanwhile, and the sources have not started. `last_load` is the time (UTC seconds) the source's last
+load that did not throw came back (null until there is one); `error` is what its last load threw (null when the last load did not: a source that
+says "no answer" as a message instead of throwing shows no error here, but in the log). `instruments` is the number of edges with a quote.
+
+**Restoring, now or in the background.** The server restores its store in the background (`StoreOptions::Restore::InBackground`), and not
+before it listens (`Now`). A million facts and thirty thousand edges take a while to read, and a service manager that finds nothing at the port
+cannot tell a server that starts from one that is dead; `/health` says "restoring" at once. What the API must not do is answer from a half-restored
+store (an instrument that is not read yet would look gone to a client), so it does not: until the facts, the summaries and every queue are in
+memory, `/instruments` and `/summary` are a 503, and the sources and the history driver do not start. The first answer the API gives is the whole
+database as it was.
+
+**The history.** The application loads history for the rows on the screen. The server has no screen, so a driver
+(`server/market/HistoryDriver.h`) wants it for every edge: a thread that goes through the edges of the store in batches of 300, the ones whose
+instrument has the largest `market-cap` fact first and then the rest, and for each period says to the history loader what it wants. The loader and
+the providers decide what is stored and what is asked: an edge whose history is stored costs no request, one the provider has nothing of (a 404) is
+not asked again, and the requests are made one at a time with the loader's pause (half a second) between them. After a sweep over all the edges it
+waits five minutes (five seconds if the sources have found no edge yet) and goes through them again, for ever: an edge that went stale is asked for
+again when its provider's lifetime says so. With Nordnet on the server (`Depth::Full`) a request is the whole history and is made once for each
+edge: its bars are not asked for again, and the new day's bar is the daily discovery's. What the driver replaces later is the load coordinator
+(`plans/load-coordinator.md`: "everything, then gapless").
+
+**Stopping.** On SIGINT and SIGTERM the server stops the API, the history driver, the sources and the loader (a request in progress ends), makes
+the stores write what they have (`store->flush()`) and exits with 0. What the sources last said is in the database then. A server that is killed
+instead (SIGKILL, power) comes back with everything that was flushed before: the stores write on their own threads a moment after what a source says, a
+batch in one transaction of SQLite or MariaDB, so a kill loses what was not written yet and leaves no half-written batch. (A test kills a server with SIGKILL after a
+flush and starts another on its database.)
+
+## What it needs
+
+- **The network.** HTTPS to the providers of the sources it runs (api, search and chart hosts of Nordnet and Yahoo, the ECB, the Bank of
+  Finland, goldprice.dev, api.gold-api.com, the funds' and the metal dealers' sites). The sources are polite (a pause between requests); the first
+  full run of Nordnet is the long one (below). A provider that refuses (403, 429) stops its history for the rest of the run: restart the server
+  to try it again.
+- **Memory.** The API answers from the queues in memory (`server.queue_budget_mb` in the config, 2048 by default, is how much the queues may take; above
+  it the ones not wanted for the longest are dropped from memory and are on the disk, and `/summary` leaves them out as "not loaded yet"). What a whole
+  Nordnet run takes in all was not measured to its end: see below, and plan for several GB.
+- **Disk.** The database: see the measurements below. The raw cache of the ingest is a separate directory.
+
+**Measured** (one session, a container with 4 cores and 16 GB, SQLite, a build with no build type, `--sources nordnet` on the real Nordnet through the
+session's proxy; the first full run was **not** completed, so the totals are extrapolations and are said to be):
+
+- *Discovery:* 16,158 listings in about a minute from the start (14,316 edges after the store merged them), a database of 30 MB (the facts 15 MB,
+  the summaries the rest), the process at 155 MB. A restart on that database had the 14,316 edges back in about 3 seconds (`restoring: true` for
+  the first two).
+- *History:* the loader makes a request every 1.4 s or so (its pause of half a second and the answer): **40 edges a minute**, the largest by market
+  capitalisation first, 454 edges in 11 minutes. Those 454 are 1.58 million bars (980,000 daily and 600,000 weekly) and took the database from 30 MB
+  to 193 MB: about **360 KB an edge, 100 bytes a bar**, and the process from 155 MB to 309 MB (0.34 MB an edge, still growing in a line when it was
+  stopped).
+- *Extrapolated, not measured:* 16,158 edges at 40 a minute is about **6.7 hours** for the history, and the same 360 KB an edge would be **5.8 GB** of
+  database and 5.6 GB of memory, which is an upper bound: these were the largest companies, with the longest histories (ETFs, certificates and
+  funds have far fewer bars). The other sources are small beside Nordnet: ECB, Bank of Finland, the metal and gold prices and the funds are some
+  thousands of daily bars each.
+- *Stopping:* SIGTERM while the history loaded: the server was gone in 1.7 seconds with its database flushed.
+
+**Refused providers.** A provider that refuses (403, 429) is left alone for an hour (`loader.refusal_pause`, set by the server) and is asked again then;
+the log says so when it stops. The bar store keeps bars with no open (a scalar series': rates, a fund's NAV): its open, high and low may be none (bars schema 2;
+an older file starts over).
+
+
+## The ingest is run with the server stopped
+
+`market-ingest` is not a source of the server and it is not run beside it. The server reads its database when it starts and then keeps the store in
+memory and writes it itself: it never reads the database again, so what another program writes in the meantime (the ingest's bars, summaries and facts) is
+not served until the server is restarted, and two programs writing one database (SQLite's files take one writer at a time; the server writes a queue whole) is
+not what either was made for. So the order is always: **stop the server, run the ingest, start the server.** The offline datasets
+(`server/market/offline/`) stay offline: they are not added to the sources the server runs.
+
 ## In the app
 
 Start the server (see [Setting up](#setting-up) for a machine of its own; on your own machine `build/market-server --config market.json` is
@@ -51,6 +166,9 @@ enough) and then the app with the `market-server` source:
     STOCKS_MARKET_SERVER=http://192.168.2.10:8080 build/stocks --source market-server
 
 The option wins over the environment variable, and the environment variable over the default.
+
+**The application needs no provider with the server.** The server runs the sources itself, so the app that uses it reaches nothing but the server (no Nordnet,
+no Yahoo, no central bank, no metal dealer): it loads nothing on its own, and what it shows is what the server has loaded.
 
 **The server supplies all data.** With `--source market-server` the server is the app's whole supply of market data: every
 instrument and every bar comes from it, each under the dataset that produced it (HISTDATA today; the same symbol in two
@@ -77,8 +195,7 @@ tries again; the rows already loaded stay.
 
 **Not there yet with the server alone:** news and company details; realtime quotes (the server has only bars, so a price is a
 bar's close and is never today's); a previous close as a provider gives it (the day's change is worked out from the daily
-bars instead); the icons of instruments and the other facts a provider gives (a market's country, the number of shares); the funds,
-rates, spot prices and physical metals of the other sources (what the server has not ingested is not in the app); the
+bars instead); the icons of instruments and the other facts a provider gives (a market's country, the number of shares); the
 intraday bars of a dataset that has none; and a row that the server has no bars for yet is shown without a price.
 
 ## Setting up
@@ -95,6 +212,7 @@ and the password to yours. Commands with `sudo` are run by an administrator; the
     cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTOCKS_BUILD_SERVER=ON
     cmake --build build --target market-ingest market-server
     sudo install build/market-ingest build/market-server /usr/local/bin/
+    sudo install -d /usr/local/share/stocks && sudo cp -r data/. /usr/local/share/stocks/     # the lists and schemas the sources read
 
 Only the two programs are built (the window application is not needed on the server). `libmariadb-dev` is what makes `"type": "mariadb"` work; without
 it the build has SQLite only and `"mariadb"` is refused with a message when a program starts.
@@ -123,8 +241,11 @@ database. Check the login: `mariadb -umarket -p market -e 'select 1'`.
     {
       "database": { "type": "mariadb", "host": "localhost", "user": "market", "name": "market" },
       "datasets": { "histdata": { "cache_dir": "/var/lib/market/histdata" } },
-      "server":   { "listen": "192.168.2.10", "port": 8080 }
+      "server":   { "listen": "192.168.2.10", "port": 8080, "queue_budget_mb": 3072 },
+      "sources":  ["nordnet", "yahoo", "spfb", "ecb", "goldprice", "gold-api", "physical", "sifter", "funds:op", "funds:aktia", "funds:saastopankki", "metals:tavex", "metals:kar"]
     }
+
+Leave `"sources"` out to run the whole server set (above); `[]` runs none.
 
 The password is not in that file: the environment variable `MARKET_DB_PASSWORD` takes its place. Put it in a file only the service user and root can read:
 
@@ -158,32 +279,43 @@ makes no request for a file it has, and only asks again for the month that was n
 The ingest is **not scheduled**: the history is loaded by hand, once (and again only if you want what HistData has published since), and the new data comes from
 another source. Nothing in this guide starts it by itself.
 
-**7. Start the server and look at it.**
+**7. Start the server and look at it.** It runs the sources of the file (all of them, with no `"sources"`) and starts loading at once; `--sources a,b,c` picks others for one run.
 
     sudo -u market bash -c 'set -a; . /etc/market/market.env; market-server --config /etc/market/market.json'
 
 and from another machine of the network:
 
-    curl http://192.168.2.10:8080/health                       # {"instruments":61,"status":"ok"}
+    curl http://192.168.2.10:8080/health                       # {"instruments":61,"restoring":false,"sources":[...],"status":"ok"}
     curl http://192.168.2.10:8080/instruments
     curl 'http://192.168.2.10:8080/summary?edge=EUR/USD/XXXX/HISTDATA&resolution=1d'
     curl --compressed 'http://192.168.2.10:8080/summary?edge=EUR/USD/XXXX/HISTDATA,GBP/USD/XXXX/HISTDATA&resolution=1d,1w'
 
 `--port` and `--listen` on the command line override the file. Anything but GET is refused (405), and there is no endpoint for raw bars.
 
-**8. Keep the server running.** A unit for it, `/etc/systemd/system/market-server.service`:
+**8. Keep the server running.** It is a service that runs for ever (the sources refresh, the history driver goes on): a unit for it,
+`/etc/systemd/system/market-server.service`:
 
     [Unit]
-    Description=Market data API
+    Description=Market data server (runs the sources, serves the API)
     After=network-online.target mariadb.service
     Wants=network-online.target
 
     [Service]
     User=market
     EnvironmentFile=/etc/market/market.env
+    WorkingDirectory=/var/lib/market
     ExecStart=/usr/local/bin/market-server --config /etc/market/market.json
+    # SIGTERM (the default) stops it cleanly: the API, the sources and the loader stop and the database is flushed. Give the flush time.
+    KillSignal=SIGTERM
+    TimeoutStopSec=120
     Restart=on-failure
     RestartSec=5
+    # The server needs the network and its own directories only.
+    NoNewPrivileges=true
+    ProtectSystem=strict
+    ProtectHome=true
+    PrivateTmp=true
+    ReadWritePaths=/var/lib/market
 
     [Install]
     WantedBy=multi-user.target
@@ -191,8 +323,14 @@ and from another machine of the network:
     sudo systemctl daemon-reload
     sudo systemctl enable --now market-server.service
     systemctl status market-server; journalctl -u market-server -f
+    curl -s http://192.168.2.10:8080/health          # "restoring": false once it is up, and a "last_load" for each source as it loads
 
-The server reads the database when it starts, and not again. An ingest run is made while the server is not running, so the order is always the same: stop the server, run the ingest, start the server. (Later the server keeps itself up to date by reading a realtime source, and writes that to the same database itself.) An ingest run that ends with an exit code other than 0 failed in something it says (a period it could not get, a write that was lost, no pair with data at all).
+With a MariaDB on the machine nothing else is written outside `/var/lib/market`; with `"type": "sqlite"` the database directory (`"path"`) is under it too, and
+the unit as it is will not write it elsewhere. A service that restarts (`Restart=on-failure`) reads its database again and starts the sources and the
+history again from what it holds.
+
+**The ingest and the server.** `market-ingest` is run with the server stopped, as in step 6: `sudo systemctl stop market-server`, the ingest, then
+`sudo systemctl start market-server` (see "The ingest is run with the server stopped"). An ingest run that ends with an exit code other than 0 failed in something it says (a period it could not get, a write that was lost, no pair with data at all).
 
 **9. Back it up.** The cache is the only copy of the 1-minute data and nothing deletes from it; the database can be made again from it (an ingest of
 `all` then reads the cache and asks the site for little), but dump it anyway: `mariadb-dump market > market.sql`. If a new version of the program has another
