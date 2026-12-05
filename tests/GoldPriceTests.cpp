@@ -1,3 +1,4 @@
+#include "PlanHelper.h"
 #include "TestFramework.h"
 
 #include "FakeHttp.h"
@@ -145,8 +146,8 @@ TEST(the_bars_of_an_edge_are_asked_by_its_symbol_and_currency_for_the_days_the_p
   CHECK(edge.store->snapshot()->candles(edge.key, Resolution::Day).candles.size() == 3);  // the three days: the spot is a quote and no bar
   // The day and the week are intraday, which the plan has none of; the others read daily bars.
   const auto s = edge.store->snapshot();
-  CHECK(!history.need(*s, edge.key, Period::Day) && !history.need(*s, edge.key, Period::Week));
-  CHECK(history.need(*s, edge.key, Period::Month) && history.need(*s, edge.key, Period::Quarter) && history.need(*s, edge.key, Period::Year));
+  CHECK(!requestFor(history, *s, edge.key, Period::Day) && !requestFor(history, *s, edge.key, Period::Week));
+  CHECK(requestFor(history, *s, edge.key, Period::Month) && requestFor(history, *s, edge.key, Period::Quarter) && requestFor(history, *s, edge.key, Period::Year));
 }
 
 TEST(copper_bars_are_asked_as_xcu_and_the_pounds_are_a_tonne) {

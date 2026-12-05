@@ -1,9 +1,12 @@
 # The load coordinator
 
-Status: step 1 is partly built. `src/load/` has `Offer.h`, `Need.h`, `Record.{h,cpp}` and `Planner.{h,cpp}` (the offers as data, the record with its
-marks, empty spans and tallies, and the pure planner with the four gap rules), tested alone in `tests/LoadPlannerTests.cpp`. Not yet done of step 1:
-the adapters declaring their offers, `HistoryLoader` asking the planner in place of `need()`/`lifetime()`, and keeping the record in the summary file
-(schema version bumped). Steps 2 to 7 are not started.
+Status: step 1 is built. `src/load/` has `Offer.h`, `Need.h`, `Record.{h,cpp}`, `RecordStore.h` (with `SqliteRecordStore.cpp`) and `Planner.{h,cpp}`: the offers as
+data, the record with its marks, empty spans and tallies, and the pure planner with the four gap rules, tested alone in `tests/LoadPlannerTests.cpp`. The five
+history adapters declare their offers (`HistoryProvider::offers()`, and `needFor()` where a period's queues are not what the provider gives), and
+`HistoryLoader` plans from them in place of `need()`/`lifetime()`/`batchSize()`, writing the record as answers come: an answer that does not close its gap is
+not asked for again in the session. The record is kept in `asked.sqlite` beside the summaries directory (a file of its own, not a table of the summary
+files: those are per dataset, behind an interface the server's MariaDB stores and the tests implement too; a cache that starts over on another schema), and
+the server keeps none until step 7. Steps 2 to 7 are not started.
 
 What the program loads, and when, is decided in several places. This plan puts the decisions in one, a **load coordinator** that works with
 every adapter through what the adapter *declares* (what it can give, at which resolutions, over which spans, for which edges, how often, in what

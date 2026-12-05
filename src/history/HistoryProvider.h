@@ -1,5 +1,6 @@
 #pragma once
 
+#include "load/Offer.h"
 #include "model/Period.h"
 #include "model/Store.h"
 #include "source/Http.h"
@@ -15,8 +16,9 @@
 // that are wanted, the ones on the screen first, paces, retries and remembers, and asks the provider for each, one at a time, on its own
 // thread. The loader names no provider.
 //
-// What the loader asks of an edge is a request: an id the provider defines (a period's, or one for all of them), the same
-// id for the periods that share one. An edge and a request are asked for once per session, again only once the request has expired.
+// What the loader asks of an edge is a request: an id the provider defines (its offer's). What a provider can give is declared as data, its
+// offers (load/Offer.h); the planner (load/Planner.h) decides from them, the coverage of the store and the record of what was asked which
+// requests to make, so a provider never decides what to ask for or when.
 class HistoryProvider {
  public:
   enum class Outcome {
@@ -30,12 +32,6 @@ class HistoryProvider {
               // the queue, after the edges wanted before it, and is not asked for again before `later_pause`. Nothing else is delayed. A
               // provider that returns it gives the edge up itself after a few tries (it is asked for again for ever otherwise)
   };
-  // What an edge needs for the period on the screen.
-  struct Need {
-    int request = 0;      // which request gives it
-    bool stored = false;  // the store has that already (in memory, or the summary has it on the disk: loaded before, or from elsewhere): not asked for until it has expired
-    TimestampMs fetched = 0;  // when what it has was fetched (milliseconds UTC; 0: not known), so that the loader can tell it has expired
-  };
   // Waits the loader's pause between two requests of one load; false if the loader is stopping and the load is to return.
   using Wait = std::function<bool()>;
 
@@ -45,19 +41,19 @@ class HistoryProvider {
   // The codes of every dataset whose edges it loads: the one above, unless it serves more (a provider that loads by an id that several
   // datasets share).
   virtual std::vector<std::string> datasets() const { return {dataset()}; }
-  // What the edge needs for `period`; none if it cannot load the edge (it has not what it needs of it).
-  virtual std::optional<Need> need(const Snapshot &, const EdgeKey &, Period) const { return Need{}; }
-  // How long a loaded request stays good before a wanted edge is asked for again; zero (the default): once per session.
-  virtual std::chrono::milliseconds lifetime(int /*request*/) const { return std::chrono::milliseconds(0); }
+  // What it can give, one offer for each kind of request (load/Offer.h): `id` is the request `load` is called with. Asked again whenever the loader
+  // plans, so a provider whose datasets or edges change may answer differently. None (the default): nothing is loaded.
+  virtual std::vector<load::Offer> offers() const { return {}; }
+  // The period a need for `period` is, for an edge of this provider: where a period's own queues are not what the provider gives (a fund's NAV is
+  // daily, so its day and week are the quarter's bars). The period itself by default.
+  virtual Period needFor(const Snapshot &, const EdgeKey &, Period period) const { return period; }
   // How long a window of bars the summary keeps of each queue of `resolution` for this dataset, measured back from the queue's last bar (not from
   // the clock): the provider knows what its requests give and the periods that use them. None: no queue of that resolution is kept. Unless it
   // says otherwise it is the longest period that Period.cpp lists for the resolution.
   virtual std::optional<std::chrono::seconds> keep(Resolution resolution) const { return defaultKeep(resolution); }
   // Loads the request: writes its bars to the store, and what else it learns of the instrument.
   virtual Outcome load(Store &, Http &, const EdgeKey &, int request, const Wait &) = 0;
-  // How many edges of one request `loadBatch` takes at most. 1 (the default): the provider loads one edge at a time.
-  virtual size_t batchSize() const { return 1; }
-  // Loads the request for several edges of this provider (at most `batchSize()`, all of the same request), and gives each an outcome, in the
+  // Loads the request for several edges of this provider (at most the offer's `edgesPerRequest`, all of the same request), and gives each an outcome, in the
   // order of `edges`: what `load` does for one, and each edge is then retried, remembered, expired or refused on its own. The default loads them
   // one by one with `load`, waiting between two, so a provider that does not batch needs nothing of this. A batch has one pause after it,
   // as a load has.
@@ -79,6 +75,4 @@ class HistoryProvider {
   // What went wrong with parts of the last answers, in words, taken (and forgotten) by the loader after each batch and said through its
   // message: an edge whose part of an answer could not be read, which the provider counted as missing and went on. Empty by default.
   virtual std::vector<std::string> takeNotices() { return {}; }
-  // The wait after a request of its own, if longer than the loader's.
-  virtual std::chrono::milliseconds pause() const { return std::chrono::milliseconds(0); }
 };

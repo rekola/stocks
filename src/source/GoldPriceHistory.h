@@ -21,8 +21,7 @@ class GoldPriceHistory : public HistoryProvider {
   explicit GoldPriceHistory(Options options) : options_(options) {}
 
   std::string dataset() const override;
-  std::optional<Need> need(const Snapshot &, const EdgeKey &, Period) const override;
-  std::chrono::milliseconds lifetime(int) const override { return options_.lifetime; }
+  std::vector<load::Offer> offers() const override;
   Outcome load(Store &, Http &, const EdgeKey &, int request, const Wait &) override;
 
   struct Bars {

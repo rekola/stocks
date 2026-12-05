@@ -525,11 +525,18 @@ void FundSource::load(Store & store, Http & http, SourceListener & listener) {
                    (unpriced ? ", " + std::to_string(unpriced) + " for no price" : std::string()));
 }
 
-std::optional<HistoryProvider::Need> FundHistory::need(const Snapshot & snapshot, const EdgeKey & edge, Period) const {
-  auto listing = snapshot.listing(edge);
-  if (!listing || listing->identifier.empty()) return std::nullopt;
-  const Covered covered = periodCovered(snapshot, edge, Period::Quarter);
-  return Need{0, covered.covered, covered.fetched};
+std::vector<load::Offer> FundHistory::offers() const {
+  load::Offer o;
+  o.id = 0;
+  o.datasets = {dataset()};
+  o.serves = [](const Snapshot & s, const EdgeKey & e) {
+    const auto listing = s.listing(e);
+    return listing && !listing->identifier.empty();
+  };
+  o.gives = {Resolution::Day, Resolution::Week};
+  o.span = load::days(3650);
+  o.pause = schema_.pause;
+  return {o};
 }
 
 void FundHistory::setToken(std::string token) {

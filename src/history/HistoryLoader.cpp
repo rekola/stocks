@@ -23,7 +23,27 @@ class CountedHttp : public Http {
 HistoryLoader::HistoryLoader(std::shared_ptr<Store> store, std::unique_ptr<Http> http, Options options, std::function<void()> changed,
                              std::function<void(std::string)> message)
     : store_(std::move(store)), http_(std::move(http)), counted_(http_ ? std::make_unique<CountedHttp>(*http_) : nullptr), options_(options), changed_(std::move(changed)), message_(std::move(message)) {
+  if (options_.record) {
+    load::RecordData data = options_.record->read();
+    record_.restore(std::move(data.entries), std::move(data.spans), std::move(data.tallies));
+  }
   thread_ = std::thread([this] { run(); });
+}
+
+void HistoryLoader::saveRecord(bool force) {
+  if (!options_.record) return;
+  load::RecordData data;
+  {
+    std::lock_guard lock(mutex_);
+    const auto now = std::chrono::steady_clock::now();
+    if (!record_dirty_ || (!force && now - record_saved_ < options_.record_interval)) return;
+    data.entries = record_.entries();
+    data.spans = record_.spans();
+    data.tallies = record_.tallies();
+    record_dirty_ = false;
+    record_saved_ = now;
+  }
+  options_.record->write(data);
 }
 
 HistoryLoader::~HistoryLoader() {
@@ -34,6 +54,7 @@ HistoryLoader::~HistoryLoader() {
   if (http_) http_->cancel();  // a request in progress ends too
   wake_.notify_all();
   if (thread_.joinable()) thread_.join();
+  saveRecord(true);
 }
 
 bool HistoryLoader::refused() const {
@@ -79,19 +100,29 @@ std::shared_ptr<HistoryProvider> HistoryLoader::providerOf(const std::string & d
   return nullptr;
 }
 
-bool HistoryLoader::expired(const Ask & ask, std::chrono::steady_clock::time_point loaded) const {
-  auto provider = providerOf(datasetCode(ask.edge.dataset));
-  const std::chrono::milliseconds lifetime = provider ? provider->lifetime(ask.request) : std::chrono::milliseconds(0);
-  return lifetime.count() > 0 && std::chrono::steady_clock::now() - loaded >= lifetime;
+Timestamp HistoryLoader::nowSeconds() const {
+  const TimestampMs ms = options_.clock ? options_.clock()
+                                        : std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+  return ms / 1000;
 }
 
-bool HistoryLoader::stale(const Ask & ask, TimestampMs fetched) const {
-  auto provider = providerOf(datasetCode(ask.edge.dataset));
-  const std::chrono::milliseconds lifetime = provider ? provider->lifetime(ask.request) : std::chrono::milliseconds(0);
-  if (lifetime.count() <= 0 || fetched <= 0) return false;
-  const TimestampMs now = options_.clock ? options_.clock()
-                                         : std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-  return now - fetched >= lifetime.count();
+int HistoryLoader::adapterOf(const std::string & dataset) const {
+  const auto provider = providerOf(dataset);
+  for (size_t i = 0; i < providers_.size(); i++)
+    if (providers_[i] == provider) return static_cast<int>(i);
+  return -1;
+}
+
+load::Memory HistoryLoader::memory() const {
+  load::Memory m;
+  const auto now = std::chrono::steady_clock::now();
+  const Timestamp seconds = nowSeconds();
+  const auto ask = [&](const Ask & a) { return load::Ask{a.edge, adapterOf(datasetCode(a.edge.dataset)), a.request}; };
+  for (const Ask & a : loading_) m.in_flight.insert(ask(a));
+  for (const Ask & a : failed_) m.missing.insert(ask(a));
+  for (const auto & [a, until] : not_before_)
+    if (until > now) m.not_before[a.edge] = seconds + std::chrono::duration_cast<std::chrono::seconds>(until - now).count() + 1;
+  return m;
 }
 
 void HistoryLoader::want(const std::vector<EdgeKey> & edges, Period period) {
@@ -105,34 +136,76 @@ void HistoryLoader::want(const std::vector<EdgeKey> & edges, Period period) {
     store_->want(series);
   }
   auto snapshot = store_->snapshot();
+  std::vector<std::shared_ptr<HistoryProvider>> providers;
+  {
+    std::lock_guard lock(mutex_);
+    providers = providers_;
+  }
+  // What the providers offer now (a provider's datasets can change), each offer told which adapter it is.
+  std::vector<load::Offer> offers;
+  for (size_t i = 0; i < providers.size(); i++)
+    for (load::Offer o : providers[i]->offers()) {
+      o.adapter = static_cast<int>(i);
+      offers.push_back(std::move(o));
+    }
   {
     std::lock_guard lock(mutex_);
     queue_.clear();
-    std::unordered_set<Ask> seen;
+    std::erase_if(planned_, [&](const auto & entry) { return loading_.count(entry.first) == 0; });  // what is being loaded is told of its answer
+    std::vector<load::Need> needs;
+    std::unordered_map<EdgeKey, Period> periods;
     for (const EdgeKey & k : edges) {
       const std::string dataset = datasetCode(k.dataset);  // a dataset is looked up by its code: its name is a fact that can change
       if (dataset.empty() || blocked(dataset)) continue;
-      auto provider = providerOf(dataset);
-      if (!provider) continue;
-      auto need = provider->need(*snapshot, k, period);
-      if (!need) continue;
-      const Ask ask{k, need->request};
-      if (failed_.count(ask) || loading_.count(ask) || !seen.insert(ask).second) continue;
-      // Loaded before: not again until it has expired (then the store's bars are the old ones, so they do not count).
-      const auto loaded = done_.find(ask);
-      if (loaded != done_.end() && !expired(ask, loaded->second)) continue;
-      // What the store has (in memory, or in the summary on the disk) for it, unless it was fetched longer ago than the provider says it stays good.
-      if (loaded == done_.end() && need->stored && !stale(ask, need->fetched)) continue;
-      queue_.push_back(ask);
+      const auto provider = providerOf(dataset);
+      if (!provider || !periods.emplace(k, provider->needFor(*snapshot, k, period)).second) continue;
+      needs.push_back({k, periods.at(k), load::Tier::Visible});
+    }
+    const Timestamp now = nowSeconds();
+    const auto tasks = load::plan(needs, *snapshot, load::coverageOf(*snapshot), record_, offers, memory(), load::newestFromQuotes(*snapshot, now), now);
+    for (const load::Task & task : tasks) {
+      const auto offer = std::make_shared<const load::Offer>(offers[task.offer]);
+      for (size_t i = 0; i < task.edges.size(); i++) {
+        const Ask ask{task.edges[i], offer->id};
+        queue_.push_back(ask);
+        planned_[ask] = Planned{task.gaps[i], periods.at(task.edges[i]), offer};
+      }
     }
   }
   wake_.notify_all();
 }
 
-bool HistoryLoader::settled(const Ask & ask) const {
-  if (failed_.count(ask)) return true;
-  const auto loaded = done_.find(ask);
-  return loaded != done_.end() && !expired(ask, loaded->second);
+bool HistoryLoader::settled(const Ask & ask) const { return failed_.count(ask) > 0; }
+
+void HistoryLoader::answered(const Ask & ask, const Snapshot & before, const Snapshot & after, std::chrono::steady_clock::time_point) {
+  const auto planned = planned_.find(ask);
+  if (planned == planned_.end() || !planned->second.offer) return;
+  const Planned & p = planned->second;
+  const load::Offer & offer = *p.offer;
+  const Timestamp now = nowSeconds();
+  const load::NewestBar newest = load::newestFromQuotes(after, now);
+  // The mark moves for the resolutions the answer wrote to, and for the queue the request was for.
+  for (Resolution r : offer.gives) {
+    const auto b = before.coverage(ask.edge, r), a = after.coverage(ask.edge, r);
+    const bool changed = b.has_value() != a.has_value() || (b && a && (b->count != a->count || b->first_key != a->first_key || b->last_key != a->last_key || b->last_hash != a->last_hash));
+    const bool asked = r == p.gap.feed;
+    if (!changed && !asked) continue;
+    load::Answer answer;
+    answer.edge = ask.edge;
+    answer.resolution = r;
+    answer.before = b;
+    answer.after = a;
+    answer.gap = asked ? p.gap.kind : load::GapKind::None;
+    answer.gap_from_day = p.gap.from_day;
+    answer.gap_to_day = p.gap.to_day;
+    answer.empty = offer.empty;
+    answer.now = now;
+    answer.newest_day = newest(ask.edge);
+    record_.answered(answer);
+    record_dirty_ = true;
+  }
+  // A gap the answer did not close is not asked for again this session (the next offer that gives the queue is tried instead).
+  if (load::gapOf(ask.edge, p.period, p.gap.feed, load::coverageOf(after), record_, newest, offer.freshness, now).kind != load::GapKind::None) failed_.insert(ask);
 }
 
 void HistoryLoader::run() {
@@ -161,7 +234,7 @@ void HistoryLoader::run() {
     }
     const Ask head = *first;
     queue_.erase(first);
-    // Queued before its answer came: not asked again. A done one that has expired was queued by want() for that: it is loaded.
+    // Queued before its answer came: not asked again.
     if (settled(head)) {
       if (queue_.empty()) idle_.notify_all();
       continue;
@@ -169,7 +242,8 @@ void HistoryLoader::run() {
     // The batch: the head, and the next wanted asks of the same provider and request, in the order they are wanted.
     std::vector<Ask> batch{head};
     const auto provider = providerOf(datasetCode(head.edge.dataset));
-    const size_t limit = provider ? std::max<size_t>(1, provider->batchSize()) : 1;
+    const auto headPlan = planned_.find(head);
+    const size_t limit = headPlan != planned_.end() && headPlan->second.offer ? std::max<size_t>(1, headPlan->second.offer->edgesPerRequest) : 1;
     for (auto it = queue_.begin(); it != queue_.end() && batch.size() < limit;) {
       if (it->request == head.request && ready(*it) && providerOf(datasetCode(it->edge.dataset)) == provider && !settled(*it)) {
         batch.push_back(*it);
@@ -217,7 +291,12 @@ void HistoryLoader::run() {
       const auto pause = std::max(options_.pause, extra_pause_);
       if (pause.count() > 0) wake_.wait_for(lock, pause, [&] { return stop_; });
     }
-    if (queue_.empty()) idle_.notify_all();
+    if (queue_.empty()) {
+      lock.unlock();
+      saveRecord(false);
+      lock.lock();
+      if (queue_.empty()) idle_.notify_all();
+    }
   }
 }
 
@@ -254,12 +333,16 @@ bool HistoryLoader::loadBatch(const std::vector<Ask> & wanted, bool & network, s
   outcomes.resize(wanted.size(), HistoryProvider::Outcome::Missing);  // a provider that said too few, or threw: the rest are missing
   // Pause after a load that made a request, and only then: one that returned at once (nothing to ask) is followed by the next.
   network = counted_->requests() > before;
-  if (network) extra_pause_ = provider->pause();
+  if (network) {
+    const auto planned = planned_.find(wanted.front());
+    extra_pause_ = planned != planned_.end() && planned->second.offer ? planned->second.offer->pause : std::chrono::milliseconds(0);
+  }
   bool wrote = false, refused = false;
   // No answer at all (every edge Offline) is the provider not answering: the loader pauses. An edge Offline among others that were answered is
   // only asked for again, after the same time, and nothing else waits for it.
   const bool silent = std::all_of(outcomes.begin(), outcomes.end(), [](HistoryProvider::Outcome o) { return o == HistoryProvider::Outcome::Offline; });
   std::vector<std::string> notices = provider->takeNotices();
+  const auto after = store_->snapshot();
   std::unique_lock lock(mutex_);
   const auto now = std::chrono::steady_clock::now();
   for (size_t i = 0; i < wanted.size(); i++) {
@@ -286,8 +369,8 @@ bool HistoryLoader::loadBatch(const std::vector<Ask> & wanted, bool & network, s
         not_before_.erase(ask);
         break;
       case HistoryProvider::Outcome::Ok:
-        done_[ask] = now;
         not_before_.erase(ask);
+        answered(ask, *snapshot, *after, now);
         wrote = true;
         break;
     }

@@ -1,6 +1,9 @@
 #pragma once
 
 #include "history/HistoryProvider.h"
+#include "load/Planner.h"
+#include "load/Record.h"
+#include "load/RecordStore.h"
 #include "model/Period.h"
 #include "model/Store.h"
 #include "source/Http.h"
@@ -37,10 +40,11 @@ struct std::hash<HistoryAsk> {
 // given the next wanted edges of the same request together, in the order they are wanted, so the edges on the screen are in the first batch. The loader only queues, paces, retries and remembers; where the history is, how
 // much of it a period needs and what an answer looks like are the provider's (HistoryProvider.h), and it names none.
 //
-// What is asked of an edge is what its provider says the period needs (HistoryProvider::need), once, and again only once it has
-// expired (HistoryProvider::lifetime; a request that has none is once per session). Only want() queues an expired request, so only the
-// rows on screen and the margin are asked for again, never in the background, and a row scrolled away is not. What the store has
-// already for the period is used without a request, for a request not loaded before.
+// What is asked of an edge is what the planner says (load/Planner.h) from the providers' offers, the coverage of the queues the store has (on the
+// disk or in memory) and the record of what was asked: a queue that does not reach back over the period, that ends before the newest bar there
+// should be, that has a hole inside, or whose last answer is older than the offer says it stays good. Only want() plans, so only the rows on screen
+// and the margin are asked for, never in the background, and a row scrolled away is not. An answer that did not close its gap is not asked for
+// again this session (and is counted towards the offer's EmptyAfter, in the record).
 //
 //   A batch is the first queued edge and, behind it in the queue, the next ones of the same provider and request, up to the provider's batch size;
 //   never two providers or two requests. Each edge has an outcome of its own, and what is remembered, retried, expired or refused is per edge.
@@ -61,6 +65,10 @@ class HistoryLoader {
     std::chrono::milliseconds refusal_pause{0};
     // The time a queue's `fetched` is measured against; the wall clock by default.
     std::function<TimestampMs()> clock;
+    // Where the record of what was asked is kept between runs (none: only for the run). Written when the loader is idle and at least `record_interval`
+    // after the last write, and when it ends.
+    std::shared_ptr<load::RecordStore> record;
+    std::chrono::milliseconds record_interval{10000};
   };
   // `changed` runs on the loader's thread after bars were written; a program hands it to the UI thread. `message` says
   // what went wrong (a refusal).
@@ -94,12 +102,21 @@ class HistoryLoader {
   // `retries` are the asks that had no answer, in order.
   // `later` are the asks to be asked for again after `later_pause` (Outcome::Later, and an Offline edge among answered ones).
   bool loadBatch(const std::vector<Ask> & asks, bool & network, std::vector<Ask> & retries, std::vector<Ask> & later);
-  // Whether the ask was answered already (done and not expired, or failed): not asked again (under the lock).
+  // Whether the ask failed, or was answered without closing its gap: not asked again (under the lock).
   bool settled(const Ask &) const;
-  // Whether a request loaded at `loaded` is too old to stand (under the lock).
-  bool expired(const Ask &, std::chrono::steady_clock::time_point loaded) const;
-  // Whether what the summary has for a request, fetched at `fetched`, is older than the provider says it stays good (under the lock).
-  bool stale(const Ask &, TimestampMs fetched) const;
+  // What an answer is told of: what the planner found missing for the ask, and the offer that was chosen for it (under the lock).
+  struct Planned {
+    load::Gap gap;
+    Period period = kDefaultPeriod;
+    std::shared_ptr<const load::Offer> offer;
+  };
+  // What the planner is told of the session (under the lock).
+  load::Memory memory() const;
+  // The adapter number the planner knows a provider by: its place in the list (under the lock); -1 for no provider.
+  int adapterOf(const std::string & dataset) const;
+  // The record, told of an answer that was Ok, and whether it closed its gap (under the lock).
+  void answered(const Ask &, const Snapshot & before, const Snapshot & after, std::chrono::steady_clock::time_point now);
+  Timestamp nowSeconds() const;
   std::shared_ptr<HistoryProvider> providerOf(const std::string & dataset) const;  // under the lock
 
   std::shared_ptr<Store> store_;
@@ -111,8 +128,12 @@ class HistoryLoader {
   mutable std::mutex mutex_;
   std::condition_variable wake_, idle_;
   std::list<Ask> queue_;
-  std::unordered_map<Ask, std::chrono::steady_clock::time_point> done_;  // the asks loaded, and when
-  std::unordered_set<Ask> failed_;
+  void saveRecord(bool force);  // the record to its store, if it changed (not under the lock)
+  load::Record record_;
+  bool record_dirty_ = false;
+  std::chrono::steady_clock::time_point record_saved_{};  // what was asked and when, per edge and resolution (load/Record.h)
+  std::unordered_map<Ask, Planned> planned_;  // what the planner said of the asks it queued
+  std::unordered_set<Ask> failed_;  // the asks the provider has nothing for, or whose answer did not close their gap: not asked again this session
   std::unordered_set<Ask> loading_;  // the asks being loaded now: not yet done or failed, so want() must not queue them again
   std::vector<std::shared_ptr<HistoryProvider>> providers_;
   std::unordered_map<Ask, std::chrono::steady_clock::time_point> not_before_;  // the asks that wait for a time before they are asked again

@@ -1,6 +1,8 @@
 #include "HistoryWorld.h"
 #include "load/Planner.h"
+#include "load/RecordStore.h"
 
+#include <filesystem>
 #include <map>
 
 // The planner and the record of plans/load-coordinator.md: pure, with a coverage that the test writes, a newest bar that it chooses and a time that only
@@ -324,4 +326,46 @@ TEST(load_a_deficit_is_read_from_the_coverage) {
   weeks.count = 4;
   CHECK(queueDeficit(Resolution::Week, weeks) == 1);
   CHECK(queueDeficit(Resolution::Hour1, weeks) == 0);
+}
+
+TEST(load_a_weekly_queue_is_not_behind_for_the_days_of_its_last_week) {
+  World w;
+  const EdgeKey e = w.edge(InstrumentKind::Company, "1");
+  Offer weekly = daily(1, 1, 3650);
+  weekly.gives = {Resolution::Week};
+  Held held;
+  QueueCoverage c;
+  c.first_key = weekStart(kToday) - 7 * 519;
+  c.last_key = weekStart(kToday);  // this week's bar, keyed by its Monday
+  c.count = 520;
+  held.queues[{e, Resolution::Week}] = c;
+  CHECK(planFor(w, {need(e, Period::Year10)}, held, {}, {weekly}).empty());
+  held.queues[{e, Resolution::Week}].last_key = weekStart(kToday) - 14;  // two weeks behind
+  held.queues[{e, Resolution::Week}].count = 518;
+  CHECK(planFor(w, {need(e, Period::Year10)}, held, {}, {weekly}).size() == 1);
+}
+
+TEST(load_the_record_is_kept_in_a_file_and_read_back) {
+  World w;
+  const EdgeKey e = w.edge(InstrumentKind::Company, "1");
+  const std::string file = std::filesystem::temp_directory_path().string() + "/asked-test.sqlite";
+  std::remove(file.c_str());
+  Record record;
+  QueueCoverage c;
+  c.first_key = kToday - 90;
+  c.last_key = kToday - 10;
+  c.count = 60;
+  record.answered({e, Resolution::Day, c, c, GapKind::End, kToday - 3, kToday, {1, std::chrono::seconds(0)}, kNow, kToday});  // found empty: a span
+  CHECK(record.spans().size() == 1);
+  {
+    const auto store = openSqliteRecordStore(file);
+    store->write({record.entries(), record.spans(), record.tallies()});
+  }
+  const RecordData back = openSqliteRecordStore(file)->read();
+  CHECK(back.entries.size() == 1 && back.spans.size() == 1);
+  Record restored;
+  restored.restore(back.entries, back.spans, back.tallies);
+  CHECK(restored.mark(e, Resolution::Day) && restored.mark(e, Resolution::Day)->answered == kNow && restored.mark(e, Resolution::Day)->deficit == record.mark(e, Resolution::Day)->deficit);
+  CHECK(restored.spans() == record.spans());
+  std::remove(file.c_str());
 }

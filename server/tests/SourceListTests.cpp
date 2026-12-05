@@ -103,8 +103,14 @@ TEST(source_list_builds_nordnets_history_by_the_program) {
   const auto server = sources::makeSource("nordnet", environmentOf(sources::Mode::Server), error);
   CHECK(app && server);
   if (!app || !server) return;
-  CHECK(app->historyProvider()->lifetime(NordnetHistory::Day) == std::chrono::minutes(15));
-  CHECK(server->historyProvider()->lifetime(NordnetHistory::Day) == std::chrono::milliseconds(0));
+  const auto freshness = [](const HistoryProvider & p, int request) {
+    for (const load::Offer & o : p.offers())
+      if (o.id == request) return o.freshness;
+    return load::Freshness::live();
+  };
+  CHECK(freshness(*app->historyProvider(), NordnetHistory::Day).kind == load::Freshness::Kind::Lasts);
+  CHECK(freshness(*app->historyProvider(), NordnetHistory::Day).good == std::chrono::minutes(15));
+  CHECK(freshness(*server->historyProvider(), NordnetHistory::Whole).kind == load::Freshness::Kind::Settled);
   // The others do not differ: the same datasets, the same refresh.
   for (const char * name : {"yahoo", "ecb", "goldprice", "spfb"}) {
     std::string e1, e2;

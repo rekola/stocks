@@ -17,17 +17,24 @@ namespace {
 using namespace std::chrono_literals;
 
 // A provider that says what it is told of each edge (by the symbol of its listing) and records what it was asked.
+int64_t today();
+
 class ScriptedProvider : public HistoryProvider {
  public:
   std::string dataset() const override { return "SCRIPT"; }
-  std::optional<Need> need(const Snapshot & s, const EdgeKey & edge, Period) const override {
-    Need n;
-    n.request = 0;
-    n.stored = stored.count(s.symbol(edge)) > 0;
-    return n;
+  // One offer for the edges of the dataset, as many at once as `batch`. An edge the store has (`stored`) is one the offer does not serve: what the
+  // planner makes of the coverage is its own tests'; here it is only that the driver does not ask for what the loader leaves out.
+  std::vector<load::Offer> offers() const override {
+    load::Offer o;
+    o.id = 0;
+    o.datasets = {dataset()};
+    o.serves = [this](const Snapshot & s, const EdgeKey & edge) { return stored.count(s.symbol(edge)) == 0; };
+    o.gives = {Resolution::Day};
+    o.span = load::days(100000);
+    o.edgesPerRequest = batch;
+    o.freshness = life.count() > 0 ? load::Freshness::lasts(life) : load::Freshness::settled();
+    return {o};
   }
-  std::chrono::milliseconds lifetime(int) const override { return life; }
-  size_t batchSize() const override { return batch; }
   Outcome load(Store & store, Http &, const EdgeKey & edge, int, const Wait &) override {
     const std::string symbol = store.snapshot()->symbol(edge);
     {
@@ -35,7 +42,13 @@ class ScriptedProvider : public HistoryProvider {
       asked.push_back(symbol);
     }
     if (loadDelay.count()) std::this_thread::sleep_for(loadDelay);
-    return outcomeOf(symbol);
+    const Outcome outcome = outcomeOf(symbol);
+    if (outcome == Outcome::Ok && life.count() > 0) {  // what is good for a time is something that was written: four hundred days up to today
+      std::vector<Candle> bars;
+      for (int64_t d = today() - 399; d <= today(); d++) bars.push_back({d, 1, 2, 0.5, 1.5, kUndefined});
+      store.appendCandles(edge, Resolution::Day, bars);
+    }
+    return outcome;
   }
   std::vector<Outcome> loadBatch(Store & store, Http & http, const std::vector<EdgeKey> & edges, int request, const Wait & wait) override {
     {
@@ -60,12 +73,16 @@ class ScriptedProvider : public HistoryProvider {
   }
 
   std::set<std::string> stored, missing;
-  std::chrono::milliseconds life{0}, loadDelay{0};
+  std::chrono::seconds life{0};
+  std::chrono::milliseconds loadDelay{0};
   size_t batch = 1;
   std::mutex mutex;
   std::vector<std::string> asked;
   std::vector<size_t> batches;
 };
+
+// Today's day number: the bars the tests make are recent, as the planner (which reads the days between the first and the last bar) would have them.
+int64_t today() { return dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()); }
 
 // The edges: a symbol and a market capitalisation each (a negative one: none said), every one with a daily bar so that it is a row.
 std::shared_ptr<Store> seeded(const std::vector<std::pair<std::string, double>> & edges) {
@@ -79,7 +96,7 @@ std::shared_ptr<Store> seeded(const std::vector<std::pair<std::string, double>> 
       const InstrumentId base = b.addInstrument(symbol, symbol, InstrumentKind::Currency);
       const EdgeKey edge{base, usd, market, dataset};
       b.setListing({edge, symbol, "id-" + symbol, "book-" + symbol, "T", symbol});
-      b.appendCandles(edge, Resolution::Day, {{1000 + n++, 1, 2, 0.5, 1.5, kUndefined}});
+      b.appendCandles(edge, Resolution::Day, {{today() - 5 + n++, 1, 2, 0.5, 1.5, kUndefined}});
       if (cap >= 0) b.setAttribute(NodeRef(base), {"market-cap", cap});
     }
   });
@@ -159,7 +176,7 @@ TEST(history_driver_does_not_ask_for_what_is_stored_or_missing) {
 TEST(history_driver_wants_an_edge_that_went_stale_again) {
   const auto store = seeded({{"OLD", 2}, {"FRESH", 1}});
   auto provider = std::make_shared<ScriptedProvider>();
-  provider->life = 30ms;  // what is loaded is good for 30 ms
+  provider->life = 1s;  // what is loaded is good for a second
   HistoryLoader loader(store, std::make_unique<FakeHttp>(), quickLoader(), [] {});
   loader.addProvider(provider);
   HistoryDriver driver(store, loader, quickDriver(10));
@@ -178,7 +195,7 @@ TEST(history_driver_takes_the_edges_a_source_finds_later) {
     const DatasetId dataset = b.addDataset("SCRIPT", "Script");
     const EdgeKey edge{b.addInstrument("LATE", "LATE", InstrumentKind::Currency), b.addInstrument("USD", "US dollar", InstrumentKind::Currency), b.addMarket("XXXX", "none"), dataset};
     b.setListing({edge, "LATE", "id", "book", "T", "LATE"});
-    b.appendCandles(edge, Resolution::Day, {{2000, 1, 2, 0.5, 1.5, kUndefined}});
+    b.appendCandles(edge, Resolution::Day, {{today() - 3, 1, 2, 0.5, 1.5, kUndefined}});
   });
   CHECK(eventually([&] { return provider->count("LATE") == 1; }));
   driver.stop();
@@ -229,7 +246,7 @@ TEST(history_driver_looks_again_soon_when_there_is_no_edge_yet) {
     const DatasetId dataset = b.addDataset("SCRIPT", "Script");
     const EdgeKey edge{b.addInstrument("FOUND", "FOUND", InstrumentKind::Currency), b.addInstrument("USD", "US dollar", InstrumentKind::Currency), b.addMarket("XXXX", "none"), dataset};
     b.setListing({edge, "FOUND", "id", "book", "T", "FOUND"});
-    b.appendCandles(edge, Resolution::Day, {{2000, 1, 2, 0.5, 1.5, kUndefined}});
+    b.appendCandles(edge, Resolution::Day, {{today() - 3, 1, 2, 0.5, 1.5, kUndefined}});
   });
   CHECK(eventually([&] { return provider->count("FOUND") == 1; }, 5s));
   driver.stop();

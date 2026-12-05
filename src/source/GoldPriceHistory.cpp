@@ -51,12 +51,19 @@ constexpr BarsName kBarsNames[] = {{"HG", "XCU", kPoundsPerTonne}};
 
 std::string GoldPriceHistory::dataset() const { return kGoldPriceDataset; }
 
-std::optional<HistoryProvider::Need> GoldPriceHistory::need(const Snapshot & snapshot, const EdgeKey & edge, Period period) const {
-  // Daily bars only: the day and the week are intraday, which the plan has none of.
-  if (period == Period::Day || period == Period::Week) return std::nullopt;
-  if (!snapshot.listing(edge)) return std::nullopt;
-  const Covered covered = periodCovered(snapshot, edge, period);
-  return Need{0, covered.covered, covered.fetched};
+// Daily bars only (and the weeks made of them): the day and the week are intraday, which the plan has none of. The plan's depth is `days`, so the
+// quarter and the year are never reached; one answer that brings nothing older is enough to leave that alone.
+std::vector<load::Offer> GoldPriceHistory::offers() const {
+  load::Offer o;
+  o.id = 0;
+  o.datasets = {dataset()};
+  o.serves = [](const Snapshot & s, const EdgeKey & e) { return s.listing(e).has_value(); };
+  o.gives = {Resolution::Day, Resolution::Week};
+  o.fills = {Period::Month, Period::Quarter, Period::Year, Period::Year3, Period::Year10};
+  o.span = load::days(options_.days);
+  o.freshness = load::freshnessOf(options_.lifetime);
+  o.empty.answers = 1;
+  return {o};
 }
 
 bool GoldPriceHistory::parse(const std::string & body, Bars & out, std::string & error) {

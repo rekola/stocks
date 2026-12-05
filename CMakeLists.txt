@@ -80,7 +80,7 @@ FetchContent_MakeAvailable(SQLiteCpp)
 
 # The data model: plain values and the Store they live in. Knows nothing of the screen.
 add_library(stocks_model STATIC src/model/MemoryStore.cpp src/model/Isin.cpp src/model/Period.cpp src/model/Group.cpp src/model/NodeKey.cpp src/model/LegacyNodeKey.cpp
-  src/model/FactWriter.cpp src/model/SqliteFactStore.cpp src/model/SummaryRecords.cpp src/model/SummaryWriter.cpp src/model/BarWriter.cpp src/model/SqliteSummaryStore.cpp src/model/SqliteBarStore.cpp src/portfolio/Portfolio.cpp src/portfolio/Transaction.cpp)
+  src/model/FactWriter.cpp src/model/SqliteFactStore.cpp src/model/SummaryRecords.cpp src/model/SummaryWriter.cpp src/model/BarWriter.cpp src/model/SqliteSummaryStore.cpp src/model/SqliteBarStore.cpp src/load/Planner.cpp src/load/Record.cpp src/load/SqliteRecordStore.cpp src/portfolio/Portfolio.cpp src/portfolio/Transaction.cpp)
 target_include_directories(stocks_model PUBLIC src)
 target_compile_features(stocks_model PUBLIC cxx_std_20)
 find_package(Threads REQUIRED)
@@ -110,7 +110,7 @@ target_compile_definitions(stocks_nodes PUBLIC STOCKS_DATA_DIR="${CMAKE_CURRENT_
 
 # The sources (the adapters of the providers, what runs them and what loads their history) and the one list that names them (src/Sources.h): apart from the
 # browser, so that the market-data server runs the very same adapters as the application. cellui is only its number parsing.
-add_library(stocks_sources STATIC src/Sources.cpp src/history/HistoryLoader.cpp src/load/Planner.cpp src/load/Record.cpp src/source/NordnetHistory.cpp src/source/YahooSource.cpp src/source/YahooHistory.cpp src/source/YahooChart.cpp src/source/YahooSession.cpp src/source/NordnetSource.cpp src/source/SourceRunner.cpp src/source/DatasetCodes.cpp
+add_library(stocks_sources STATIC src/Sources.cpp src/history/HistoryLoader.cpp src/source/NordnetHistory.cpp src/source/YahooSource.cpp src/source/YahooHistory.cpp src/source/YahooChart.cpp src/source/YahooSession.cpp src/source/NordnetSource.cpp src/source/SourceRunner.cpp src/source/DatasetCodes.cpp
   src/source/FundRows.cpp src/source/FundSource.cpp src/source/NordnetDetails.cpp src/source/Countries.cpp src/source/NordnetNews.cpp src/source/SuomenPankkiSource.cpp src/source/EcbSource.cpp src/source/PhysicalSource.cpp src/source/GoldApiSource.cpp src/source/GoldPriceSource.cpp src/source/GoldPriceHistory.cpp src/source/SeriesReader.cpp src/source/SchemaFile.cpp src/source/MetalSource.cpp src/source/SifterSource.cpp)
 target_include_directories(stocks_sources PUBLIC src)
 target_link_libraries(stocks_sources PUBLIC cellui stocks_model stocks_nodes stocks_http stocks_market_client httpclient::httpclient nlohmann_json::nlohmann_json pugixml::pugixml)

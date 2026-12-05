@@ -13,29 +13,57 @@ using namespace history_test;
 
 namespace {
 
+void fill(Store &, const EdgeKey &);
+
 // A provider of the dataset "other" that does what the test says, and keeps what it was asked.
 struct FakeProvider : HistoryProvider {
   using Behaviour = std::function<Outcome(Http &, const EdgeKey &, int load)>;  // `load`: how many loads came before this one
   std::string code = "other";
   Behaviour behave = [](Http &, const EdgeKey &, int) { return Outcome::Ok; };
-  std::chrono::milliseconds life{0}, wait{0};
+  std::chrono::seconds life{0};  // how long what it gives stays good (zero: for ever)
+  std::chrono::milliseconds wait{0};
+  size_t size = 1;               // how many edges one request takes
+  int requests = 1;              // how many kinds of request it has: an edge is for the one its base's id says
+  bool writes = false;           // an answer writes a quarter of daily bars to the store (as a real provider does), so that what it was asked for is there
   std::atomic<int> loads{0};
   mutable std::mutex mutex;
   std::vector<EdgeKey> order;  // the edges, in the order they were loaded
-  std::atomic<bool> stored{false};
 
   std::string dataset() const override { return code; }
-  std::optional<Need> need(const Snapshot &, const EdgeKey &, Period) const override { return Need{0, stored}; }
-  std::chrono::milliseconds lifetime(int) const override { return life; }
-  std::chrono::milliseconds pause() const override { return wait; }
-  Outcome load(Store &, Http & http, const EdgeKey & edge, int, const Wait &) override {
+  std::vector<load::Offer> offers() const override {
+    std::vector<load::Offer> out;
+    for (int id = 0; id < requests; id++) {
+      load::Offer o;
+      o.id = id;
+      o.datasets = {code};
+      o.serves = [n = requests, id](const Snapshot &, const EdgeKey & e) { return static_cast<int>(e.base.value % static_cast<uint64_t>(n)) == id; };
+      o.gives = {Resolution::Day};
+      o.span = load::days(100000);
+      o.pause = wait;
+      o.edgesPerRequest = size;
+      o.freshness = life.count() > 0 ? load::Freshness::lasts(life) : load::Freshness::settled();
+      out.push_back(o);
+    }
+    return out;
+  }
+  Outcome load(Store & store, Http & http, const EdgeKey & edge, int, const Wait &) override {
     {
       std::lock_guard lock(mutex);
       order.push_back(edge);
     }
-    return behave(http, edge, loads++);
+    const Outcome outcome = behave(http, edge, loads++);
+    if (writes && outcome == Outcome::Ok) fill(store, edge);
+    return outcome;
   }
 };
+
+// Bars for the edge as a provider's answer leaves them: a hundred days of daily bars up to today.
+void fill(Store & store, const EdgeKey & edge) {
+  const int64_t today = dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+  std::vector<Candle> bars;
+  for (int64_t d = today - 99; d <= today; d++) bars.push_back({d, 1, 1, 1, 1, kUndefined});
+  store.appendCandles(edge, Resolution::Day, bars);
+}
 
 // A request the provider makes, so that the test sees it in the FakeHttp.
 HttpResult askFor(Http & http, const EdgeKey & edge) { return http.get("fake://" + std::to_string(edge.base.value)); }
@@ -68,7 +96,7 @@ TEST(an_edge_of_a_dataset_with_no_provider_or_that_its_provider_cannot_load_is_l
   EdgeKey unknown = w.edge(InstrumentKind::Company, "book-1");  // a dataset with no provider here
   EdgeKey other = w.edge(InstrumentKind::Fund, "", /*mainData=*/false);
   struct Picky : FakeProvider {
-    std::optional<Need> need(const Snapshot &, const EdgeKey &, Period) const override { return std::nullopt; }
+    std::vector<load::Offer> offers() const override { return {}; }
   };
   FakeHttp http;
   HistoryLoader loader(w.store, borrow(http), quickly(), [] {});
@@ -85,7 +113,7 @@ TEST(an_edge_the_store_has_the_bars_for_is_not_asked_for_unless_it_was_loaded_an
   FakeHttp http;
   HistoryLoader loader(w.store, borrow(http), quickly(), [] {});
   auto p = provider(loader);
-  p->stored = true;
+  fill(*w.store, k);  // the store has it, from an earlier run or another source
   loader.want({k});
   loader.waitIdle();
   CHECK(p->loads == 0);
@@ -161,16 +189,20 @@ TEST(a_wanted_edge_is_requested_again_once_its_request_has_expired_and_not_befor
   World w;
   EdgeKey a = w.edge(InstrumentKind::Fund, "", false), b = w.edge(InstrumentKind::Fund, "", false);
   FakeHttp http;
-  HistoryLoader loader(w.store, borrow(http), quickly(), [] {});
+  std::atomic<TimestampMs> clock{1'000'000'000'000};
+  HistoryLoader::Options options = quickly();
+  options.clock = [&] { return clock.load(); };
+  HistoryLoader loader(w.store, borrow(http), options, [] {});
   auto p = provider(loader);
-  p->life = std::chrono::milliseconds(150);
+  p->writes = true;
+  p->life = std::chrono::seconds(60);
   loader.want({a, b});
   loader.waitIdle();
   CHECK(p->loads == 2);
   loader.want({a, b});
   loader.waitIdle();
   CHECK(p->loads == 2);  // the request is young
-  std::this_thread::sleep_for(std::chrono::milliseconds(250));
+  clock += 120'000;
   loader.want({a});  // b is not wanted: it is not asked for, whatever its age
   loader.waitIdle();
   CHECK(p->loads == 3 && p->order[2] == a);
@@ -186,14 +218,18 @@ TEST(an_expired_request_queued_again_by_want_is_fetched_and_not_dropped_as_done)
   World w;
   EdgeKey a = w.edge(InstrumentKind::Fund, "", false);
   FakeHttp http;
-  HistoryLoader loader(w.store, borrow(http), quickly(), [] {});
+  std::atomic<TimestampMs> clock{1'000'000'000'000};
+  HistoryLoader::Options options = quickly();
+  options.clock = [&] { return clock.load(); };
+  HistoryLoader loader(w.store, borrow(http), options, [] {});
   auto p = provider(loader);
-  p->life = std::chrono::milliseconds(30);
+  p->writes = true;
+  p->life = std::chrono::seconds(30);
   for (int round = 1; round <= 3; round++) {
-    loader.want({a});  // expired since the last round: queued, popped by run() (which finds it in done_) and loaded
+    loader.want({a});  // stale since the last round: planned and loaded
     loader.waitIdle();
     CHECK(p->loads == round);
-    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    clock += 60'000;
   }
 }
 
@@ -428,8 +464,7 @@ namespace {
 // A provider that batches: it keeps each batch it was given, with the request, and answers each edge as the test says. Its request is
 // the edge's base number modulo `requests`, so that edges of one dataset can ask for different requests.
 struct BatchProvider : FakeProvider {
-  size_t size = 3;
-  int requests = 1;
+  BatchProvider() { size = 3; }
   std::function<Outcome(const EdgeKey &, int asked)> answerOf = [](const EdgeKey &, int) { return Outcome::Ok; };
   struct Batch {
     std::vector<EdgeKey> edges;
@@ -439,8 +474,6 @@ struct BatchProvider : FakeProvider {
   std::unordered_map<EdgeKey, int> asked;
   bool throws = false;
 
-  std::optional<Need> need(const Snapshot &, const EdgeKey & e, Period) const override { return Need{static_cast<int>(e.base.value % static_cast<uint64_t>(requests)), false}; }
-  size_t batchSize() const override { return size; }
   std::vector<Outcome> loadBatch(Store &, Http & http, const std::vector<EdgeKey> & edges, int request, const Wait &) override {
     std::lock_guard lock(mutex);
     batches.push_back({edges, request});
@@ -602,8 +635,8 @@ TEST(a_provider_that_does_not_batch_is_given_one_edge_at_a_time_as_before) {
   FakeHttp http;
   http.answer = [](const std::string &) { return ok(""); };
   HistoryLoader loader(w.store, borrow(http), quickly(), [] {});
-  auto p = provider(loader);  // batchSize() 1, loadBatch() the default
-  CHECK(p->batchSize() == 1);
+  auto p = provider(loader);  // one edge a request, loadBatch() the default
+  CHECK(p->offers().front().edgesPerRequest == 1);
   loader.want(edges);
   loader.waitIdle();
   CHECK(p->loads == 4);
@@ -699,4 +732,45 @@ TEST(a_refusal_lasts_the_refusal_pause_and_the_provider_is_asked_again_after_it)
   loader.want({a});
   loader.waitIdle();
   CHECK(p->loads == 2);  // asked again
+}
+
+TEST(a_gap_under_the_bar_a_list_wrote_today_is_asked_for_once_and_then_the_edge_is_left) {
+  World w;
+  EdgeKey k = w.edge(InstrumentKind::Fund, "", /*mainData=*/false);
+  const int64_t today = dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+  std::vector<Candle> bars;
+  for (int64_t d = today - 99; d <= today - 11; d++)
+    if (weekday(d) < 5) bars.push_back({d, 1, 1, 1, 1, kUndefined});
+  w.store->appendCandles(k, Resolution::Day, bars);
+  w.store->appendCandles(k, Resolution::Day, {{today, 1, 1, 1, 1, kUndefined}});  // the list's bar: the queue ends today, with ten days missing inside it
+  FakeHttp http;
+  HistoryLoader loader(w.store, borrow(http), quickly(), [] {});
+  auto p = provider(loader);
+  p->writes = true;
+  loader.want({k});
+  loader.waitIdle();
+  CHECK(p->loads == 1);
+  loader.want({k});
+  loader.waitIdle();
+  CHECK(p->loads == 1);  // the answer filled it
+}
+
+TEST(a_provider_that_cannot_fill_a_gap_is_asked_once_a_session_and_the_record_keeps_it_for_the_next) {
+  World w;
+  EdgeKey k = w.edge(InstrumentKind::Fund, "", false);
+  FakeHttp http;
+  const auto asked = load::makeMemoryRecordStore();
+  HistoryLoader::Options options = quickly();
+  options.record = asked;
+  {
+    HistoryLoader loader(w.store, borrow(http), options, [] {});
+    auto p = provider(loader);  // writes nothing: the edge has a bar and the period wants a quarter of them
+    for (int i = 0; i < 3; i++) {
+      loader.want({k});
+      loader.waitIdle();
+    }
+    CHECK(p->loads == 1);
+  }
+  const auto data = asked->read();
+  CHECK(data.entries.size() == 1 && data.tallies.size() == 1 && data.tallies[0].count == 1);
 }

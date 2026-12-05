@@ -43,7 +43,9 @@ Gap gapOf(const EdgeKey & edge, Period period, Resolution feed, const CoverageVi
   // Reach: the first bar is later than the period's start by more than a third of it (the rule of periodCovered()), unless nothing older is to be had.
   if (firstDay > start + days / 3 && !record.empty(edge, feed, start, firstDay - 1)) return {GapKind::Reach, feed, start, firstDay - 1};
   // The end: the last bar is older than the newest there should be by more than a weekend or a holiday.
-  if (newestDay - lastDay > kEndTolerance && !record.empty(edge, feed, lastDay + 1, newestDay)) return {GapKind::End, feed, lastDay + 1, newestDay};
+  // (A weekly bar is keyed by the first day of its week, so its key is up to six days behind the day it stands for.)
+  const int64_t late = kEndTolerance + (feed == Resolution::Week ? 6 : 0);
+  if (newestDay - lastDay > late && !record.empty(edge, feed, lastDay + 1, newestDay)) return {GapKind::End, feed, lastDay + 1, newestDay};
   // A hole inside: the deficit has grown past the tolerance since the record's mark. Read from the coverage alone.
   if (feed == Resolution::Day || feed == Resolution::Week) {
     const auto mark = record.mark(edge, feed);

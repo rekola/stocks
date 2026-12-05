@@ -1,3 +1,4 @@
+#include "PlanHelper.h"
 #include "TestFramework.h"
 #include "TestIsin.h"
 
@@ -379,10 +380,12 @@ TEST(a_period_asks_for_the_resolution_its_sparkline_and_change_are_drawn_from_an
   Loaded w;
   const auto provider = w.source.historyProvider();
   const auto snapshot = w.store->snapshot();
-  const auto need = provider->need(*snapshot, kEurusd, Period::Quarter);
-  CHECK(need && need->request == R::Daily && !need->stored);
-  CHECK(provider->need(*snapshot, kEurusd, Period::Month)->request == need->request);
-  CHECK(provider->batchSize() == 50 && provider->lifetime(R::Daily) == std::chrono::minutes(5));
+  const auto need = requestFor(*provider, *snapshot, kEurusd, Period::Quarter);
+  CHECK(need == R::Daily);
+  CHECK(requestFor(*provider, *snapshot, kEurusd, Period::Month) == need);
+  for (const load::Offer & offer : provider->offers()) {
+    CHECK(offer.edgesPerRequest == 50 && offer.freshness.kind == load::Freshness::Kind::Lasts && offer.freshness.good == std::chrono::minutes(5));
+  }
   // The windows of the server's queues: the model's.
   for (Resolution r : {Resolution::Min5, Resolution::Hour1, Resolution::Day, Resolution::Week}) CHECK(provider->keep(r) == defaultKeep(r));
   CHECK(!provider->keep(Resolution::Min1) && !provider->keep(Resolution::Month));

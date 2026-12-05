@@ -22,6 +22,12 @@ struct Freshness {
   static Freshness lasts(std::chrono::seconds s) { return {Kind::Lasts, s}; }
 };
 
+// Freshness from the lifetime an adapter's options give: zero is settled (asked for again only when a gap says so).
+inline Freshness freshnessOf(std::chrono::milliseconds lifetime) {
+  return lifetime.count() <= 0 ? Freshness::settled() : Freshness::lasts(std::chrono::duration_cast<std::chrono::seconds>(lifetime + std::chrono::milliseconds(999)));
+}
+inline std::chrono::seconds days(int64_t n) { return std::chrono::seconds(n * 86400); }
+
 // When an answer with nothing for a span counts as "there is nothing there" (a delisting, a market shut for a reason no one told us of).
 struct EmptyAfter {
   int answers = 3;                  // how many answers that had nothing for the span

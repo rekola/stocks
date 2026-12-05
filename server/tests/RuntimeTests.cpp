@@ -19,6 +19,7 @@
 #include <future>
 #include <mutex>
 #include <thread>
+#include "load/Planner.h"
 
 using namespace market;
 using nlohmann::json;
@@ -398,8 +399,24 @@ TEST(runtime_after_a_restart_the_full_history_of_an_edge_is_stored_by_what_the_d
   if (snapshot->quoteRowCount() == 1) {
     NordnetHistory::Options options;
     options.depth = NordnetHistory::Depth::Full;
-    const auto need = NordnetHistory(options).need(*snapshot, snapshot->quoteRowsSince(0)[0], Period::Year10);
-    CHECK(need && need->stored);  // not asked for all over again
+    // The disk's queue is what the planner reads (the coverage), and the record says it was answered and found to go no further back or on: not asked
+    // for all over again.
+    const EdgeKey edge = snapshot->quoteRowsSince(0)[0];
+    const auto coverage = snapshot->coverage(edge, Resolution::Day);
+    CHECK(coverage.has_value());
+    load::Record record;
+    load::Answer answer;
+    answer.edge = edge;
+    answer.resolution = Resolution::Day;
+    answer.before = answer.after = coverage;
+    answer.gap = load::GapKind::Reach;
+    answer.empty.answers = 1;
+    answer.newest_day = kDay;
+    record.answered(answer);
+    const NordnetHistory history(options);
+    const auto tasks = load::plan({{edge, Period::Month, load::Tier::Visible}}, *snapshot, load::coverageOf(*snapshot), record, history.offers(), {},
+                                  [](const EdgeKey &) { return kDay; }, (kDay - kUnixEpochDayNumber) * 86400);
+    CHECK(tasks.empty());
   }
   second.stop();
 }

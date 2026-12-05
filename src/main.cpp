@@ -2,6 +2,7 @@
 #include "Browser.h"
 #include "Sources.h"
 #include "history/HistoryLoader.h"
+#include "load/RecordStore.h"
 #include "icons/IconLoader.h"
 #include "model/SqliteFactStore.h"
 #include "model/SqliteSummaryStore.h"
@@ -131,8 +132,10 @@ int main(int argc, char ** argv) {
       store_options.portfolios = openSqlitePortfolioStore(file, [fact_messages](const std::string & text) { fact_messages->say("portfolios: " + text); });
   }
   // The summaries of the edges (the quote and the queues behind the sparklines), a file for each dataset in a directory of their own.
+  std::shared_ptr<load::RecordStore> asked;  // what the history loader has asked for, kept beside the summaries it is read against
   if (keep_summaries) {
     const std::filesystem::path directory = summaries_directory.empty() ? defaultSummariesDirectory() : std::filesystem::path(summaries_directory);
+    if (!directory.empty()) asked = load::openSqliteRecordStore(directory.parent_path() / "asked.sqlite", [fact_messages](const std::string & text) { fact_messages->say(text); });
     if (!directory.empty()) store_options.summaries = openSqliteSummaries(directory, [fact_messages](const std::string & text) { fact_messages->say("summaries: " + text); });
   }
   std::shared_ptr<Store> store = makeMemoryStore(std::move(store_options));
@@ -162,8 +165,10 @@ int main(int argc, char ** argv) {
     }
   } stop_posting{*fact_messages, *store_changed};
   auto icons = std::make_shared<IconLoader>(makeHttp(), IconLoader::Options{.cache_dir = defaultIconCacheDir()}, [&inbox] { inbox.post(IconsLoaded{}); });
+  HistoryLoader::Options history_options;
+  history_options.record = asked;
   auto history = std::make_shared<HistoryLoader>(
-      store, makeHttp(), HistoryLoader::Options{}, [&inbox] { inbox.post(StoreChanged{}); },
+      store, makeHttp(), history_options, [&inbox] { inbox.post(StoreChanged{}); },
       [&inbox](std::string text) { inbox.post(SourceMessage{std::move(text)}); });
   // A source that has the history of what it found, but not with the rest, hands the loader what loads it when it is wanted. This is
   // before any source has run: each source is asked for it once, here.
