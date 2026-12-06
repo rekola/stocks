@@ -369,3 +369,143 @@ TEST(load_the_record_is_kept_in_a_file_and_read_back) {
   CHECK(restored.spans() == record.spans());
   std::remove(file.c_str());
 }
+
+// ---- Goal::Everything ----
+
+namespace {
+Need everything(const EdgeKey & e, Resolution feed = Resolution::Day) { return Need{e, kDefaultPeriod, Tier::Background, Goal::Everything, feed}; }
+Offer ranged(int id, int spanDays) {
+  Offer o = daily(id, 1, spanDays);
+  o.byRange = true;
+  return o;
+}
+}  // namespace
+
+TEST(load_everything_takes_the_offer_with_the_longest_span_and_wants_its_depth) {
+  World w;
+  const EdgeKey e = w.edge(InstrumentKind::Company, "1");
+  const Offer shortOffer = daily(1, 1, 400), longOffer = daily(2, 5, 7000);
+  // Nothing held: the longest span, though it costs more.
+  auto tasks = planFor(w, {everything(e)}, {}, {}, {shortOffer, longOffer});
+  CHECK(tasks.size() == 1 && tasks[0].offer == 1 && tasks[0].gaps[0].kind == GapKind::Reach);
+  // A queue as deep as the longest span reaches, to the day: nothing is missing.
+  Held held;
+  held.daily(e, kToday - 6999, kToday);
+  CHECK(planFor(w, {everything(e)}, held, {}, {shortOffer, longOffer}).empty());
+  // A queue of a year is not deep: the whole window is asked for again.
+  Held year;
+  year.daily(e, kToday - 400, kToday);
+  tasks = planFor(w, {everything(e)}, year, {}, {shortOffer, longOffer});
+  CHECK(tasks.size() == 1 && tasks[0].offer == 1 && tasks[0].gaps[0].kind == GapKind::Reach);
+  // The window for the period is met by the same queue: the goal is the depth, not the period.
+  CHECK(planFor(w, {need(e, Period::Year)}, year, {}, {shortOffer, longOffer}).empty());
+}
+
+TEST(load_everything_stops_at_the_start_of_a_history_once_the_provider_said_nothing_older_is_there) {
+  World w;
+  const EdgeKey e = w.edge(InstrumentKind::Company, "1");
+  Held young;
+  young.daily(e, kToday - 900, kToday);  // listed two and a half years ago
+  Record record;
+  const Offer deep = daily(1, 1, 7000);
+  CHECK(planFor(w, {everything(e)}, young, record, {deep}).size() == 1);
+  Offer o = deep;
+  o.empty.answers = 1;
+  Answer a;
+  a.edge = e;
+  a.resolution = Resolution::Day;
+  a.before = a.after = young.queues[{e, Resolution::Day}];
+  a.gap = GapKind::Reach;
+  a.gap_from_day = kToday - 6999;
+  a.gap_to_day = kToday - 901;
+  a.empty = o.empty;
+  a.now = kNow;
+  a.newest_day = kToday;
+  CHECK(record.answered(a));
+  CHECK(planFor(w, {everything(e)}, young, record, {deep}).empty());
+}
+
+TEST(load_everything_walks_back_by_ranges_over_a_hole_and_ends_after_the_empty_run) {
+  World w;
+  const EdgeKey e = w.edge(InstrumentKind::Company, "1");
+  Held held;
+  const int64_t first = kToday - 800;
+  held.daily(e, first, kToday);
+  Record record;
+  const Offer o = ranged(1, 365);
+  // A walk starts below the first bar, by exactly one span.
+  auto tasks = planFor(w, {everything(e)}, held, record, {o});
+  CHECK(tasks.size() == 1);
+  if (tasks.size() == 1) {
+    const Gap & g = tasks[0].gaps[0];
+    CHECK(g.kind == GapKind::Reach && g.ranged && g.to_day == first - 1 && g.from_day == first - 365);
+  }
+  // An offer that takes no range cannot walk.
+  CHECK(planFor(w, {everything(e)}, held, record, {daily(2, 1, 365)}).empty());  // its window is all it can give, and the queue is deeper already
+  // Each range found empty is recorded and the walk goes on below it, until the run of the empty is long enough.
+  int64_t to = first - 1;
+  int steps = 0;
+  for (; steps < 20; steps++) {
+    tasks = planFor(w, {everything(e)}, held, record, {o});
+    if (tasks.empty()) break;
+    const Gap g = tasks[0].gaps[0];
+    CHECK(g.ranged && g.to_day == to);
+    Answer a;
+    a.edge = e;
+    a.resolution = Resolution::Day;
+    a.before = a.after = held.queues[{e, Resolution::Day}];
+    a.gap = GapKind::Reach;
+    a.gap_from_day = g.from_day;
+    a.gap_to_day = g.to_day;
+    a.empty.answers = 1;
+    a.now = kNow;
+    a.newest_day = kToday;
+    a.walk = true;
+    CHECK(record.answered(a));
+    to = g.from_day - 1;
+  }
+  CHECK(steps == 6);  // 5 x 365 days is short of kWalkEmptyDays (1826), 6 is not
+  CHECK(record.emptyRunBelow(e, Resolution::Day, first - 1) <= first - kWalkEmptyDays);
+}
+
+TEST(load_everything_passes_a_hole_in_an_old_history_and_goes_on_to_the_bars_below_it) {
+  World w;
+  const EdgeKey e = w.edge(InstrumentKind::Company, "1");
+  Held held;
+  const int64_t first = kToday - 800;
+  held.daily(e, first, kToday);
+  Record record;
+  const Offer o = ranged(1, 365);
+  Answer hole;  // the first range below the first bar: nothing in it
+  hole.edge = e;
+  hole.resolution = Resolution::Day;
+  hole.before = hole.after = held.queues[{e, Resolution::Day}];
+  hole.gap = GapKind::Reach;
+  hole.gap_from_day = first - 365;
+  hole.gap_to_day = first - 1;
+  hole.empty.answers = 1;
+  hole.now = kNow;
+  hole.newest_day = kToday;
+  hole.walk = true;
+  CHECK(record.answered(hole));
+  // The next range is below it, not the same one again.
+  auto tasks = planFor(w, {everything(e)}, held, record, {o});
+  CHECK(tasks.size() == 1 && tasks[0].gaps[0].to_day == first - 366);
+  // Bars were found there: the queue's first bar moves down, and the walk goes on from it.
+  held.daily(e, first - 366 - 200, kToday);
+  tasks = planFor(w, {everything(e)}, held, record, {o});
+  CHECK(tasks.size() == 1 && tasks[0].gaps[0].ranged && tasks[0].gaps[0].to_day == first - 366 - 200 - 1);
+}
+
+TEST(load_everything_asks_for_each_resolution_an_offer_gives) {
+  World w;
+  const EdgeKey e = w.edge(InstrumentKind::Company, "1");
+  Offer o = daily(1, 1, 400);
+  o.gives = {Resolution::Day, Resolution::Week};
+  const auto tasks = planFor(w, {everything(e, Resolution::Day), everything(e, Resolution::Week)}, {}, {}, {o});
+  CHECK(tasks.size() == 1 && tasks[0].edges.size() == 1);  // one request gives both: the edge is in it once
+  Held held;
+  held.daily(e, kToday - 399, kToday);
+  const auto weekOnly = planFor(w, {everything(e, Resolution::Day), everything(e, Resolution::Week)}, held, {}, {o});
+  CHECK(weekOnly.size() == 1 && weekOnly[0].gaps[0].feed == Resolution::Week);
+}

@@ -51,7 +51,7 @@ class HistoryProvider : public load::Adapter {
     return outcomes;
   }
   // The offer's request, for the edges: what the coordinator calls (load/Adapter.h).
-  std::vector<Outcome> fetch(Store & store, Http & http, const load::Offer & offer, const std::vector<EdgeKey> & edges, const Wait & wait) final {
+  std::vector<Outcome> fetch(Store & store, Http & http, const load::Offer & offer, const std::vector<EdgeKey> & edges, const std::vector<load::Range> &, const Wait & wait) final {
     return loadBatch(store, http, edges, offer.id, wait);
   }
 };

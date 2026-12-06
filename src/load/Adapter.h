@@ -26,6 +26,11 @@ enum class Outcome {
             // edge up itself after a few tries (it is asked for again for ever otherwise)
 };
 
+// The days a request is for, when its offer takes a range (`Offer::byRange`): both ends, as day numbers. {0, 0}: no range, the offer's whole window.
+struct Range {
+  int64_t from_day = 0, to_day = 0;
+};
+
 // Waits the pause between two requests of one fetch; false if the coordinator is stopping and the fetch is to return.
 using Wait = std::function<bool()>;
 
@@ -45,8 +50,8 @@ class Adapter {
   // of that resolution is kept.
   virtual std::optional<std::chrono::seconds> keep(Resolution resolution) const { return defaultKeep(resolution); }
   // Asks for the edges (at most the offer's `edgesPerRequest`) with the offer: writes what it gets to the store, and says what happened to each, in the
-  // order of `edges`.
-  virtual std::vector<Outcome> fetch(Store &, Http &, const Offer &, const std::vector<EdgeKey> & edges, const Wait &) = 0;
+  // order of `edges`. `ranges` is in step with `edges`: the days each is wanted for, where the offer takes a range (else {0, 0}).
+  virtual std::vector<Outcome> fetch(Store &, Http &, const Offer &, const std::vector<EdgeKey> & edges, const std::vector<Range> & ranges, const Wait &) = 0;
   // What went wrong with parts of the last answers, in words, taken (and forgotten) after each fetch.
   virtual std::vector<std::string> takeNotices() { return {}; }
 };

@@ -52,6 +52,7 @@ struct Batch {
   int adapter = 0;
   std::shared_ptr<const Offer> offer;
   std::vector<Ask> asks;
+  std::vector<Range> ranges;  // in step with `asks`: the days each is for, where the offer takes a range
   std::vector<EdgeKey> edges() const {
     std::vector<EdgeKey> out;
     for (const Ask & a : asks) out.push_back(a.edge);
@@ -91,6 +92,10 @@ class Coordinator {
   // What is wanted now for `period`, most wanted first. It replaces what was wanted before: edges scrolled past are not loaded. The queues the rows need
   // are read from the disk, if they are not in memory (`Store::want`).
   void want(const std::vector<EdgeKey> & edges, Period period);
+  // What is wanted to the full (`Goal::Everything`): every resolution the adapters give for these edges, as far back as they can give it, kept gapless.
+  // Replaces what was wanted that way before, and does not touch what `want()` said. Planned again as answers come, so a walk back through ranges goes on
+  // by itself until it is done. Nothing in the app calls it: the server's ingest does (plans/load-coordinator.md, step 7).
+  void wantEverything(const std::vector<EdgeKey> & edges);
 
   Next next();
   Fetched fetch(const Batch &, Http &, const Wait &) const;
@@ -108,7 +113,6 @@ class Coordinator {
  private:
   struct Planned {
     Gap gap;
-    Period period = kDefaultPeriod;
     std::shared_ptr<const Offer> offer;
     int adapter = 0;
   };
@@ -117,6 +121,8 @@ class Coordinator {
   bool stopped(int adapter, int64_t now) const;
   Memory memory(int64_t now) const;
   void answered(const Ask &, const Planned &, const Snapshot & before, const Snapshot & after);
+  // Plans what is wanted (the window and everything) and queues it: replacing the queue, or only adding what is not queued or being asked.
+  void replan(bool replace);
 
   std::shared_ptr<Store> store_;
   CoordinatorOptions options_;
@@ -125,6 +131,9 @@ class Coordinator {
   Record record_;
   bool record_dirty_ = false;
   int64_t record_kept_ = INT64_MIN;
+  std::vector<EdgeKey> window_edges_;                      // the last `want()`
+  Period window_period_ = kDefaultPeriod;
+  std::vector<EdgeKey> everything_;                        // the last `wantEverything()`
   std::list<Ask> queue_;
   std::unordered_map<Ask, Planned, AskHash> planned_;      // what the planner said of the asks it queued
   std::unordered_set<Ask, AskHash> in_flight_;

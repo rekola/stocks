@@ -51,6 +51,7 @@ struct Answer {
   EmptyAfter empty;                            // the offer's rule for nothing
   Timestamp now = 0;
   int64_t newest_day = 0;                      // the newest day there should be a bar for
+  bool walk = false;                           // a Reach that asked for the range gap_from_day..gap_to_day below the oldest bar: found empty, only that range is
 };
 
 class Record {
@@ -65,6 +66,9 @@ class Record {
   void observe(const EdgeKey &, Resolution, const QueueCoverage &);
   // Whether the days `from`..`to` of the queue are found empty (no bars to be had).
   bool empty(const EdgeKey &, Resolution, int64_t from_day, int64_t to_day) const;
+  // The oldest day of the run of days found empty that ends at `day` (closed spans that join, or one open to the past: the numeric minimum); `day` + 1 if
+  // `day` itself is not found empty. How far a walk back has gone without finding a bar.
+  int64_t emptyRunBelow(const EdgeKey &, Resolution, int64_t day) const;
 
   // What is kept (to be written where the data is), and the way back.
   struct Entry {

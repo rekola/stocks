@@ -104,6 +104,17 @@ void Coordinator::want(const std::vector<EdgeKey> & edges, Period period) {
       for (Resolution r : reads) series.push_back(SeriesKey{k, r});
     store_->want(series);
   }
+  window_edges_ = edges;
+  window_period_ = period;
+  replan(true);
+}
+
+void Coordinator::wantEverything(const std::vector<EdgeKey> & edges) {
+  everything_ = edges;
+  replan(true);
+}
+
+void Coordinator::replan(bool replace) {
   const auto snapshot = store_->snapshot();
   // What the adapters offer now (an adapter's datasets can change), each offer told which adapter it is.
   std::vector<Offer> offers;
@@ -112,17 +123,33 @@ void Coordinator::want(const std::vector<EdgeKey> & edges, Period period) {
       o.adapter = static_cast<int>(i);
       offers.push_back(std::move(o));
     }
-  queue_.clear();
-  std::erase_if(planned_, [&](const auto & entry) { return in_flight_.count(entry.first) == 0; });  // what is being asked is told of its answer
+  if (replace) {
+    queue_.clear();
+    std::erase_if(planned_, [&](const auto & entry) { return in_flight_.count(entry.first) == 0; });  // what is being asked is told of its answer
+  }
   const int64_t now = clock_.steady_ms();
   std::vector<Need> needs;
-  std::unordered_map<EdgeKey, Period> periods;
-  for (const EdgeKey & k : edges) {
-    const std::string dataset = datasetCode(k.dataset);  // a dataset is looked up by its code: its name is a fact that can change
+  std::unordered_set<EdgeKey> seen;
+  // The rows' needs first (what is shown), then what is wanted to the full; an edge on screen is planned for its period and not twice.
+  if (replace)
+    for (const EdgeKey & k : window_edges_) {
+      const std::string dataset = datasetCode(k.dataset);  // a dataset is looked up by its code: its name is a fact that can change
+      if (dataset.empty()) continue;
+      const int adapter = adapterOf(dataset);
+      if (adapter < 0 || stopped(adapter, now) || !seen.insert(k).second) continue;
+      needs.push_back({k, adapters_[static_cast<size_t>(adapter)]->needFor(*snapshot, k, window_period_), Tier::Visible});
+    }
+  for (const EdgeKey & k : everything_) {
+    const std::string dataset = datasetCode(k.dataset);
     if (dataset.empty()) continue;
     const int adapter = adapterOf(dataset);
-    if (adapter < 0 || stopped(adapter, now) || !periods.emplace(k, adapters_[static_cast<size_t>(adapter)]->needFor(*snapshot, k, period)).second) continue;
-    needs.push_back({k, periods.at(k), Tier::Visible});
+    if (adapter < 0 || stopped(adapter, now)) continue;
+    std::vector<Resolution> feeds;
+    for (const Offer & o : offers)
+      if (o.adapter == adapter && usableFor(o, *snapshot, k))
+        for (Resolution r : o.gives)
+          if (std::find(feeds.begin(), feeds.end(), r) == feeds.end()) feeds.push_back(r);
+    for (Resolution r : feeds) needs.push_back({k, kDefaultPeriod, Tier::Background, Goal::Everything, r});
   }
   const Timestamp wall = clock_.wall_ms() / 1000;
   const std::vector<Task> tasks = plan(needs, *snapshot, coverageOf(*snapshot), record_, offers, memory(now), newestFromQuotes(*snapshot, wall), wall);
@@ -130,8 +157,9 @@ void Coordinator::want(const std::vector<EdgeKey> & edges, Period period) {
     const auto offer = std::make_shared<const Offer>(offers[task.offer]);
     for (size_t i = 0; i < task.edges.size(); i++) {
       const Ask ask{task.edges[i], offer->adapter, offer->id};
+      if (!replace && (in_flight_.count(ask) || std::find(queue_.begin(), queue_.end(), ask) != queue_.end())) continue;
       queue_.push_back(ask);
-      planned_[ask] = Planned{task.gaps[i], periods.at(task.edges[i]), offer, offer->adapter};
+      planned_[ask] = Planned{task.gaps[i], offer, offer->adapter};
     }
   }
 }
@@ -169,6 +197,10 @@ Next Coordinator::next() {
         ++it;
       }
     }
+    for (const Ask & a : batch.asks) {
+      const auto p = planned_.find(a);
+      batch.ranges.push_back(p != planned_.end() && batch.offer->byRange ? Range{p->second.gap.from_day, p->second.gap.to_day} : Range{});
+    }
     in_flight_.insert(batch.asks.begin(), batch.asks.end());  // want() leaves them out until they are done or failed
     return {std::move(batch), std::nullopt};
   }
@@ -181,7 +213,7 @@ Fetched Coordinator::fetch(const Batch & batch, Http & http, const Wait & wait) 
   CountedHttp counted(http);
   const std::vector<EdgeKey> edges = batch.edges();
   try {
-    out.outcomes = adapter->fetch(*store_, counted, *batch.offer, edges, wait);
+    out.outcomes = adapter->fetch(*store_, counted, *batch.offer, edges, batch.ranges, wait);
   } catch (const std::exception & e) {  // as missing: the edges are not asked for again
     out.failure = out.before->name(edges.front().dataset) + ": " + e.what();
     out.outcomes.clear();
@@ -214,14 +246,18 @@ void Coordinator::answered(const Ask & ask, const Planned & p, const Snapshot & 
     answer.gap = asked ? p.gap.kind : GapKind::None;
     answer.gap_from_day = p.gap.from_day;
     answer.gap_to_day = p.gap.to_day;
+    answer.walk = asked && p.gap.ranged;
     answer.empty = offer.empty;
     answer.now = now;
     answer.newest_day = newest(ask.edge);
     record_.answered(answer);
     record_dirty_ = true;
   }
-  // A gap the answer did not close is not asked for again this session (the next offer that gives the queue is tried instead).
-  if (gapOf(ask.edge, p.period, p.gap.feed, coverageOf(after), record_, newest, offer.freshness, now).kind != GapKind::None) missing_.insert(ask);
+  // A gap the answer did not close is not asked for again this session (the next offer that gives the queue is tried instead). A walk back that found
+  // nothing in its range but went on (the range recorded empty, the next one is below it) is not a gap that stayed.
+  const Gap left = gapBetween(ask.edge, p.gap.feed, p.gap.depth, coverageOf(after), record_, newest, offer.freshness, now);
+  const bool went_on = p.gap.ranged && left.ranged && (left.from_day != p.gap.from_day || left.to_day != p.gap.to_day);
+  if (left.kind != GapKind::None && !went_on) missing_.insert(ask);
 }
 
 Report Coordinator::finished(const Batch & batch, Fetched fetched) {
@@ -282,6 +318,8 @@ Report Coordinator::finished(const Batch & batch, Fetched fetched) {
     stopped_until_[batch.adapter] = options_.refusal_pause.count() <= 0 ? kForever : now + options_.refusal_pause.count();
     std::erase_if(queue_, [&](const Ask & a) { return a.adapter == batch.adapter; });
   }
+  // What is wanted to the full goes on by itself: the next range of a walk, the next resolution.
+  if (report.wrote && !everything_.empty()) replan(false);
   for (const std::string & notice : fetched.notices) report.messages.push_back("history: " + notice);
   if (refused && fetched.before) report.messages.push_back("history: " + fetched.before->name(batch.asks.front().edge.dataset) + " refused the request, stopping it");
   return report;

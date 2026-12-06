@@ -13,9 +13,12 @@ bool servesDataset(const Offer & o, const EdgeKey & edge) {
   return false;
 }
 
+bool usableFor(const Offer & o, const Snapshot & snapshot, const EdgeKey & edge) {
+  return servesDataset(o, edge) && (!o.serves || o.serves(snapshot, edge));
+}
+
 bool usable(const Offer & o, const Snapshot & snapshot, const EdgeKey & edge, Period period) {
-  if (!servesDataset(o, edge)) return false;
-  if (o.serves && !o.serves(snapshot, edge)) return false;
+  if (!usableFor(o, snapshot, edge)) return false;
   if (!o.fills.empty()) return std::find(o.fills.begin(), o.fills.end(), period) != o.fills.end();
   const std::vector<Resolution> reads = readsOf(period);
   return std::any_of(o.gives.begin(), o.gives.end(), [&](Resolution r) { return std::find(reads.begin(), reads.end(), r) != reads.end(); });
@@ -35,13 +38,26 @@ CoverageView coverageOf(const Snapshot & snapshot) {
 Gap gapOf(const EdgeKey & edge, Period period, Resolution feed, const CoverageView & coverage, const Record & record, const NewestBar & newest,
           const Freshness & fresh, Timestamp now) {
   const int64_t days = info(period).days;
+  return gapBetween(edge, feed, {days, days / 3, 0}, coverage, record, newest, fresh, now);
+}
+
+namespace {
+Gap gapInner(const EdgeKey & edge, Resolution feed, Depth depth, const CoverageView & coverage, const Record & record, const NewestBar & newest,
+             const Freshness & fresh, Timestamp now) {
+  const int64_t days = depth.days;
   const int64_t newestDay = newest(edge);
   const auto c = coverage(edge, feed);
   if (!c || c->count == 0) return {GapKind::Reach, feed, newestDay - days + 1, newestDay};
   const int64_t firstDay = dayOfKey(feed, c->first_key), lastDay = dayOfKey(feed, c->last_key);
   const int64_t end = std::max(newestDay, lastDay), start = end - days + 1;
-  // Reach: the first bar is later than the period's start by more than a third of it (the rule of periodCovered()), unless nothing older is to be had.
-  if (firstDay > start + days / 3 && !record.empty(edge, feed, start, firstDay - 1)) return {GapKind::Reach, feed, start, firstDay - 1};
+  if (depth.walk > 0) {
+    // A walk back: the days below the first bar, a range at a time, until what was found empty runs far enough, or all the way (nothing older to be had).
+    const int64_t below = firstDay - 1, low = record.emptyRunBelow(edge, feed, below);
+    if (low != std::numeric_limits<int64_t>::min() && below - low + 1 < kWalkEmptyDays) return {GapKind::Reach, feed, low - depth.walk, low - 1, true};
+  } else if (firstDay > start + depth.slack && !record.empty(edge, feed, start, firstDay - 1)) {
+    // Reach: the first bar is later than the period's start by more than a third of it (the rule of periodCovered()), unless nothing older is to be had.
+    return {GapKind::Reach, feed, start, firstDay - 1};
+  }
   // The end: the last bar is older than the newest there should be by more than a weekend or a holiday.
   // (A weekly bar is keyed by the first day of its week, so its key is up to six days behind the day it stands for.)
   const int64_t late = kEndTolerance + (feed == Resolution::Week ? 6 : 0);
@@ -59,6 +75,14 @@ Gap gapOf(const EdgeKey & edge, Period period, Resolution feed, const CoverageVi
     if (!mark || now - mark->answered >= fresh.good.count()) return {GapKind::Stale, feed, start, end};
   }
   return {};
+}
+}  // namespace
+
+Gap gapBetween(const EdgeKey & edge, Resolution feed, Depth depth, const CoverageView & coverage, const Record & record, const NewestBar & newest,
+               const Freshness & fresh, Timestamp now) {
+  Gap g = gapInner(edge, feed, depth, coverage, record, newest, fresh, now);
+  g.depth = depth;
+  return g;
 }
 
 namespace {
@@ -84,19 +108,23 @@ std::vector<Task> plan(const std::vector<Need> & needs, const Snapshot & snapsho
   const Timestamp wait = memory.offline_until > now ? memory.offline_until : 0;
   for (size_t index : order) {
     const Need & need = needs[index];
-    if (memory.unmet.count({need.edge, need.period})) continue;
+    const bool everything = need.goal == Goal::Everything;
+    if (!everything && memory.unmet.count({need.edge, need.period})) continue;
     const auto waiting = memory.not_before.find(need.edge);
     if (waiting != memory.not_before.end() && waiting->second > now) continue;
     const PeriodInfo & in = info(need.period);
     std::optional<Choice> best;
     bool met = false, pending = false;
     const int64_t newestDay = newest(need.edge);
-    for (size_t f = 0; f < in.primary && !met && !pending; f++) {
-      const Resolution feed = in.feeds[f];
+    std::vector<Resolution> feeds;
+    if (everything) feeds = {need.feed};
+    else feeds.assign(in.feeds.begin(), in.feeds.begin() + static_cast<std::ptrdiff_t>(in.primary));
+    for (size_t f = 0; f < feeds.size() && !met && !pending; f++) {
+      const Resolution feed = feeds[f];
       std::vector<size_t> candidates;
       for (size_t i = 0; i < offers.size(); i++) {
         const Offer & o = offers[i];
-        if (std::find(o.gives.begin(), o.gives.end(), feed) == o.gives.end() || !usable(o, snapshot, need.edge, need.period)) continue;
+        if (std::find(o.gives.begin(), o.gives.end(), feed) == o.gives.end() || !(everything ? usableFor(o, snapshot, need.edge) : usable(o, snapshot, need.edge, need.period))) continue;
         if (memory.stopped.count(o.adapter)) continue;
         const Ask ask{need.edge, o.adapter, o.id};
         if (memory.in_flight.count(ask)) pending = true;
@@ -107,14 +135,24 @@ std::vector<Task> plan(const std::vector<Need> & needs, const Snapshot & snapsho
       // Staleness is the cheapest candidate's to judge: what is asked for is what it gives.
       Freshness fresh = Freshness::settled();
       if (!candidates.empty()) fresh = offers[*std::min_element(candidates.begin(), candidates.end(), [&](size_t a, size_t b) { return offers[a].cost < offers[b].cost; })].freshness;
-      const Gap gap = gapOf(need.edge, need.period, feed, coverage, record, newest, fresh, now);
+      Depth depth{in.days, in.days / 3, 0};
+      if (everything) {
+        // As deep as the adapters can give: the longest span, and a walk back where one takes a range.
+        depth = {1, 7, 0};
+        for (size_t i : candidates) {
+          depth.days = std::max(depth.days, spanDays(offers[i]));
+          if (offers[i].byRange) depth.walk = std::max(depth.walk, spanDays(offers[i]));
+        }
+      }
+      const Gap gap = gapBetween(need.edge, feed, depth, coverage, record, newest, fresh, now);
       if (gap.kind == GapKind::None) {
         met = true;
         break;
       }
-      const int64_t needed = newestDay - gap.from_day + 1 + kSpanMargin;
+      const int64_t needed = gap.ranged ? gap.to_day - gap.from_day + 1 : newestDay - gap.from_day + 1 + kSpanMargin;
       for (size_t i : candidates) {
         const Offer & o = offers[i];
+        if (gap.ranged && !o.byRange) continue;
         // The offers that read what this feed holds and are for its gap: a staleness is for the offer whose freshness it is.
         if (gap.kind == GapKind::Stale && o.freshness.kind != Freshness::Kind::Lasts) continue;
         const Choice c{i, gap, spanDays(o) >= needed};

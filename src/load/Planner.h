@@ -27,6 +27,9 @@ inline constexpr int64_t kEndTolerance = 3;
 // go through); a weekly queue's is one week.
 inline constexpr uint32_t kDailyHoleTolerance = 2;
 inline constexpr uint32_t kWeeklyHoleTolerance = 1;
+// A walk back through ranges (`Goal::Everything`, an offer that takes a range) ends when this many days below the oldest bar were asked for and found empty,
+// so a hole in an old history is recorded and passed, and the start of one is not looked for for ever.
+inline constexpr int64_t kWalkEmptyDays = 1826;
 // How many days an offer's span must reach past a gap.
 inline constexpr int64_t kSpanMargin = 3;
 
@@ -59,11 +62,21 @@ struct Memory {
   Timestamp offline_until = 0;                     // no answer lately: every task waits
 };
 
+// How deep a queue is wanted: `days` back from the newest bar, with `slack` days that the first bar may be later (a Reach is not seen within it); `walk`
+// (the span of the offers that take a range, in days) is non-zero where the history is walked back by ranges, and then there is no depth to reach but
+// the empty run below the first bar.
+struct Depth {
+  int64_t days = 0;
+  int64_t slack = 0;
+  int64_t walk = 0;
+};
 // What is missing for a need, by the rules in order: reach, the end, a hole inside, staleness. `feed` is the queue it was found in.
 struct Gap {
   GapKind kind = GapKind::None;
   Resolution feed = Resolution::Day;
   int64_t from_day = 0, to_day = 0;  // the days missing
+  bool ranged = false;               // a walk back: only an offer that takes a range can be asked, for exactly these days
+  Depth depth;                       // how deep the queue was wanted, for judging the answer against the same
 };
 
 struct Task {
@@ -76,6 +89,11 @@ struct Task {
 
 // Where a need's queue stands: the gap of one feed of its period (`None`: that feed meets the need). Staleness is judged against `fresh`.
 Gap gapOf(const EdgeKey &, Period, Resolution feed, const CoverageView &, const Record &, const NewestBar &, const Freshness & fresh, Timestamp now);
+
+Gap gapBetween(const EdgeKey &, Resolution feed, Depth, const CoverageView &, const Record &, const NewestBar &, const Freshness & fresh, Timestamp now);
+
+// Whether the offer may load the edge, for any period: its dataset and `serves`.
+bool usableFor(const Offer &, const Snapshot &, const EdgeKey &);
 
 std::vector<Task> plan(const std::vector<Need> &, const Snapshot &, const CoverageView &, const Record &, const std::vector<Offer> &, const Memory &,
                        const NewestBar &, Timestamp now);

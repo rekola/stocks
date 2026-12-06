@@ -50,6 +50,22 @@ bool Record::empty(const EdgeKey & edge, Resolution r, int64_t from_day, int64_t
   });
 }
 
+int64_t Record::emptyRunBelow(const EdgeKey & edge, Resolution r, int64_t day) const {
+  int64_t low = day + 1;
+  for (bool moved = true; moved;) {
+    moved = false;
+    for (const EmptySpan & s : spans_) {
+      if (s.edge != edge || s.resolution != r || s.to_day == kForever || s.to_day < low - 1) continue;
+      if (s.from_day == kNever) return kNever;
+      if (s.from_day < low) {
+        low = s.from_day;
+        moved = true;
+      }
+    }
+  }
+  return low;
+}
+
 bool Record::answered(const Answer & a) {
   Mark m;
   m.answered = a.now;
@@ -66,7 +82,8 @@ bool Record::answered(const Answer & a) {
   const bool end = a.gap == GapKind::End;
   const bool had = a.before && a.before->count > 0, has = m.has_bars;
   const bool progress = has && (!had || (end ? m.last_key > a.before->last_key : m.first_key < a.before->first_key));
-  const int64_t at = !had ? 0 : end ? a.before->last_key : a.before->first_key;
+  const bool walk = a.walk && !end;
+  const int64_t at = walk ? a.gap_from_day : !had ? 0 : end ? a.before->last_key : a.before->first_key;
   // The newest session there should be a bar for is the one that has been over for the provider's hours; a day not yet over is not missing.
   if (end) {
     const bool over = a.now >= (a.newest_day - kUnixEpochDayNumber + 1) * 86400 + a.empty.cutoff.count();
@@ -86,7 +103,10 @@ bool Record::answered(const Answer & a) {
   tallies_.erase(tally);
   // Nothing newer than the last bar; nothing older than the first.
   EmptySpan span{a.edge, a.resolution, 0, 0};
-  if (end) {
+  if (walk) {  // a range asked for, and nothing in it: only that range
+    span.from_day = a.gap_from_day;
+    span.to_day = a.gap_to_day;
+  } else if (end) {
     span.from_day = had ? dayOfKey(a.resolution, a.before->last_key) + 1 : a.gap_from_day;
     span.to_day = kForever;
   } else {

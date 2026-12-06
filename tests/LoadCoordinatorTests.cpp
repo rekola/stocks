@@ -25,6 +25,7 @@ struct Dummy : Adapter {
     int offer = 0;
     std::vector<EdgeKey> edges;
     int64_t at = 0;
+    std::vector<Range> ranges;
   };
   FakeClock * clock = nullptr;
   std::string code = "other";
@@ -33,6 +34,8 @@ struct Dummy : Adapter {
   bool asks = true;      // the fetch makes a request, which is what is paced
   bool writes = false;   // an Ok answer writes bars, so that the gap it was for is closed
   bool throws = false;
+  // A history to answer ranges from: the weekdays it has bars for. With it, an Ok answer writes the bars of the range asked for (or the offer's window).
+  std::function<bool(int64_t day)> has;
   std::vector<Call> calls;
   std::map<EdgeKey, int> askedOf;
   std::vector<std::string> notes;
@@ -49,15 +52,25 @@ struct Dummy : Adapter {
   }
   std::string dataset() const override { return code; }
   std::vector<Offer> offers() const override { return offered; }
+  // A queue as deep as a test makes it (the summary cuts a queue to what its adapter says to keep).
+  std::optional<std::chrono::seconds> keep(Resolution) const override { return days(40000); }
   std::vector<std::string> takeNotices() override { return std::exchange(notes, {}); }
-  std::vector<Outcome> fetch(Store & store, Http & http, const Offer & o, const std::vector<EdgeKey> & edges, const Wait &) override {
-    calls.push_back({o.id, edges, clock ? clock->ms : 0});
+  std::vector<Outcome> fetch(Store & store, Http & http, const Offer & o, const std::vector<EdgeKey> & edges, const std::vector<Range> & ranges, const Wait &) override {
+    calls.push_back({o.id, edges, clock ? clock->ms : 0, ranges});
     if (throws) throw std::runtime_error("the answer was no summary");
     if (asks) http.get("fake://" + code);
     std::vector<Outcome> out;
     for (const EdgeKey & e : edges) {
       const Outcome r = answerOf(e, askedOf[e]++);
-      if (r == Outcome::Ok && writes) {
+      if (r == Outcome::Ok && has) {
+        const int64_t today = dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+        const size_t at = static_cast<size_t>(&e - &edges[0]);
+        const Range range = ranges.size() <= at || ranges[at].to_day == 0 ? Range{today - 364, today} : ranges[at];
+        std::vector<Candle> bars;
+        for (int64_t d = range.from_day; d <= range.to_day; d++)
+          if (weekday(d) < 5 && has(d - today)) bars.push_back({d, 1, 1, 1, 1, kUndefined});
+        if (!bars.empty()) store.appendCandles(e, Resolution::Day, bars);
+      } else if (r == Outcome::Ok && writes) {
         const int64_t today = dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
         std::vector<Candle> bars;
         for (int64_t d = today - 399; d <= today; d++) bars.push_back({d, 1, 1, 1, 1, kUndefined});
@@ -423,4 +436,78 @@ TEST(coordinator_leaves_out_edges_of_a_dataset_nobody_serves_and_replaces_what_i
   c->want({b}, Period::Quarter);  // replaces: a was scrolled away
   r.runUntilIdle(*c);
   CHECK(d->calls.size() == 1 && d->calls[0].edges == std::vector<EdgeKey>{b});
+}
+
+namespace {
+// A history of daily bars by days from today (negative): what a dummy that takes ranges answers from.
+Offer walking(Dummy & d) {
+  Offer o = d.offer(0, 1);
+  o.byRange = true;
+  o.span = days(365);
+  o.empty.answers = 1;
+  return o;
+}
+int64_t today() { return dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()); }
+}  // namespace
+
+TEST(coordinator_everything_walks_back_over_a_hole_to_the_start_of_the_history_and_ends) {
+  Rig r;
+  const EdgeKey k = r.edge();
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  a->offered = {walking(*a)};
+  a->has = [](int64_t back) { return (back >= -3000 && back <= -1500) || (back >= -1000 && back <= 0); };  // a hole of 500 days
+  auto c = r.make();
+  c->addAdapter(a);
+  c->wantEverything({k});
+  r.runUntilIdle(*c);
+  const auto cov = r.w.store->snapshot()->coverage(k, Resolution::Day);
+  CHECK(cov.has_value());
+  if (cov) {
+    CHECK(cov->first_key >= today() - 3000 && cov->first_key <= today() - 2997);  // the first weekday on or after the start
+    CHECK(cov->last_key >= today() - 10);  // the day of the quote the fixture has
+  }
+  // The first request is the newest year, then one range below the oldest bar at a time, each below the one before, never twice.
+  CHECK(a->calls.size() > 8);
+  for (size_t i = 1; i < a->calls.size(); i++) CHECK(a->calls[i].ranges[0].to_day < a->calls[i - 1].ranges[0].to_day);
+  CHECK(c->idle());
+  // The walk ended on what was found empty: 6 ranges of a year below the first bar, and no more.
+  const size_t asked = a->calls.size();
+  c->wantEverything({k});
+  r.runUntilIdle(*c);
+  CHECK(a->calls.size() == asked);
+}
+
+TEST(coordinator_everything_does_not_walk_for_ever_below_a_young_history) {
+  Rig r;
+  const EdgeKey k = r.edge();
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  a->offered = {walking(*a)};
+  a->has = [](int64_t back) { return back >= -500; };
+  auto c = r.make();
+  c->addAdapter(a);
+  c->wantEverything({k});
+  r.runUntilIdle(*c);
+  CHECK(a->calls.size() == 1 + 1 + 6);  // the newest year, the year below it (which brings bars down to 500 days), then 6 empty ranges: 6 x 365 >= 1826
+  const auto cov = r.w.store->snapshot()->coverage(k, Resolution::Day);
+  CHECK(cov && cov->first_key >= today() - 500 && cov->first_key <= today() - 497);
+}
+
+TEST(coordinator_wanting_the_rows_does_not_drop_what_is_wanted_to_the_full) {
+  Rig r;
+  const EdgeKey deep = r.edge(), row = r.edge();
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  a->offered = {walking(*a)};
+  a->has = [](int64_t back) { return back >= -800; };
+  auto c = r.make();
+  c->addAdapter(a);
+  c->wantEverything({deep});
+  c->want({row}, Period::Quarter);
+  r.runUntilIdle(*c);
+  CHECK(a->asked(row) >= 1 && a->asked(deep) >= 3);
+  // The row is first: it is on the screen.
+  CHECK(!a->calls.empty() && a->calls[0].edges == std::vector<EdgeKey>{row});
+  CHECK(r.w.store->snapshot()->coverage(deep, Resolution::Day).has_value());
 }
