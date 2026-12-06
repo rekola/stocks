@@ -289,6 +289,10 @@ Each step is a pull request that keeps the program working.
 - **One planner, a worker per adapter**: the planning is one thread's work and cheap; the waiting is per adapter, as it is today, so that a slow
   adapter does not hold the others up. (Decided; the alternative of one thread for everything is simpler and wrong for a source that pauses
   for seconds between requests.)
+- **Where the app keeps the record** (decided): in `asked.sqlite` beside the summaries directory, not in a table of the summary files. The summary
+  store is per dataset behind an interface that the server's MariaDB store and the tests implement too, and the record is only a cache. The server's
+  record is the catalog's adapter state (step 7); until then a `market-server` restart plans from the coverage alone, which asks again for the
+  edges whose daily queues have holidays in them.
 - **Gaps from the coverage and a record, not from the bars** (decided): a queue on the disk is checked without being read, and the record is what
   makes a hole that cannot be filled stop being asked for. The price is the tolerance: a hole of two weekdays inside a daily queue is not seen until
   a calendar exists.
