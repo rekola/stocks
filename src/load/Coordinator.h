@@ -5,7 +5,9 @@
 #include "load/Record.h"
 #include "load/RecordStore.h"
 
+#include <array>
 #include <chrono>
+#include <deque>
 #include <cstdint>
 #include <functional>
 #include <list>
@@ -45,6 +47,9 @@ struct CoordinatorOptions {
   std::chrono::milliseconds refusal_pause{0};
   std::shared_ptr<RecordStore> record;             // where the record is kept between runs (none: for the run only); read when the coordinator is made
   std::chrono::milliseconds record_interval{10000};
+  // What share of an adapter's rate (requests a minute: the longer of the pauses, or what the offer publishes) each tier may use while a tier above it has
+  // something queued for the same adapter. With nothing above it a tier takes the whole rate. At least one request a minute whatever the share.
+  std::array<double, 4> share{1.0, 1.0, 0.5, 0.25};  // Visible, Margin, Watched, Background
 };
 
 // A request to make: the asks of one offer of one adapter, the most wanted first, at most the offer's `edgesPerRequest`.
@@ -91,7 +96,11 @@ class Coordinator {
 
   // What is wanted now for `period`, most wanted first. It replaces what was wanted before: edges scrolled past are not loaded. The queues the rows need
   // are read from the disk, if they are not in memory (`Store::want`).
-  void want(const std::vector<EdgeKey> & edges, Period period);
+  // The first `visible` of the edges are on the screen, the rest are the margin around it (all of them visible by default).
+  void want(const std::vector<EdgeKey> & edges, Period period, size_t visible = SIZE_MAX);
+  // What is kept current whether or not it is shown (`watchedEdges()`, Watched.h): planned after the rows, and under their budget. Replaces what was
+  // watched before.
+  void wantWatched(const std::vector<EdgeKey> & edges, Period period);
   // What is wanted to the full (`Goal::Everything`): every resolution the adapters give for these edges, as far back as they can give it, kept gapless.
   // Replaces what was wanted that way before, and does not touch what `want()` said. Planned again as answers come, so a walk back through ranges goes on
   // by itself until it is done. Nothing in the app calls it: the server's ingest does (plans/load-coordinator.md, step 7).
@@ -113,6 +122,7 @@ class Coordinator {
  private:
   struct Planned {
     Gap gap;
+    Tier tier = Tier::Visible;
     std::shared_ptr<const Offer> offer;
     int adapter = 0;
   };
@@ -123,6 +133,10 @@ class Coordinator {
   void answered(const Ask &, const Planned &, const Snapshot & before, const Snapshot & after);
   // Plans what is wanted (the window and everything) and queues it: replacing the queue, or only adding what is not queued or being asked.
   void replan(bool replace);
+  // Whether a tier may be asked for now: below the ceiling of its share of the adapter's rate, or with nothing above it queued for the adapter. If not,
+  // `release` is when the oldest request that counts leaves the minute.
+  bool allowed(const Ask &, Tier, int64_t now, int64_t & release) const;
+  Tier tierOf(const Ask &) const;
 
   std::shared_ptr<Store> store_;
   CoordinatorOptions options_;
@@ -133,6 +147,10 @@ class Coordinator {
   int64_t record_kept_ = INT64_MIN;
   std::vector<EdgeKey> window_edges_;                      // the last `want()`
   Period window_period_ = kDefaultPeriod;
+  std::vector<EdgeKey> watched_;                           // the last `wantWatched()`
+  Period watched_period_ = kDefaultPeriod;
+  size_t window_visible_ = SIZE_MAX;
+  std::unordered_map<int, std::deque<std::pair<int64_t, Tier>>> sent_;  // the requests of the last minute, by adapter (steady, ms)
   std::vector<EdgeKey> everything_;                        // the last `wantEverything()`
   std::list<Ask> queue_;
   std::unordered_map<Ask, Planned, AskHash> planned_;      // what the planner said of the asks it queued

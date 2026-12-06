@@ -46,6 +46,7 @@ struct Offer {
   bool byRange = false;                         // a date range can be asked for; otherwise the answer is always the whole window of `span`
   size_t edgesPerRequest = 1;                   // how many edges one request takes
   std::chrono::milliseconds pause{0};           // the wait after a request of this offer, if longer than the coordinator's
+  int perMinute = 0;                            // the rate the provider publishes, in requests a minute (zero: none is published, the pause is the rate)
   int cost = 1;                                 // a relative cost of one request: the planner takes the cheapest offer that does the job
   Freshness freshness;                          // how long what it gives stays good
   EmptyAfter empty;                             // when nothing for a span is "there is nothing"

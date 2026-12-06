@@ -75,10 +75,19 @@ void HistoryLoader::addProvider(std::shared_ptr<HistoryProvider> provider) {
   coordinator_.addAdapter(std::move(provider));
 }
 
-void HistoryLoader::want(const std::vector<EdgeKey> & edges, Period period) {
+void HistoryLoader::want(const std::vector<EdgeKey> & edges, Period period, size_t visible) {
   {
     std::lock_guard lock(mutex_);
-    coordinator_.want(edges, period);
+    coordinator_.want(edges, period, visible);
+    wants_++;
+  }
+  wake_.notify_all();
+}
+
+void HistoryLoader::wantWatched(const std::vector<EdgeKey> & edges, Period period) {
+  {
+    std::lock_guard lock(mutex_);
+    coordinator_.wantWatched(edges, period);
     wants_++;
   }
   wake_.notify_all();

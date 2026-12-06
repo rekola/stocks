@@ -184,6 +184,7 @@ std::vector<Task> plan(const std::vector<Need> & needs, const Snapshot & snapsho
     Task & task = tasks[open[best->offer].back()];
     task.edges.push_back(need.edge);
     task.gaps.push_back(best->gap);
+    task.tiers.push_back(need.tier);
     task.tier = std::min(task.tier, need.tier);
   }
   std::stable_sort(tasks.begin(), tasks.end(), [](const Task & a, const Task & b) { return a.tier < b.tier; });

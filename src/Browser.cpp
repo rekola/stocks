@@ -1,4 +1,5 @@
 #include "Browser.h"
+#include "load/Watched.h"
 
 #include "AttributeView.h"
 #include "TransactionsView.h"
@@ -397,13 +398,19 @@ void Browser::requestHistory() {
     else for (const EdgeKey & member : positions->members(row)) edges.push_back(member);  // the edges of the positions on screen
   };
   // Each is a request a second: what is on screen, then the screen after and the one before.
-  for (int p = first; p < std::min(count, first + 2 * view); p++) add(p);
+  for (int p = first; p < std::min(count, first + view); p++) add(p);
+  const size_t visible = edges.size();
+  for (int p = first + view; p < std::min(count, first + 2 * view); p++) add(p);
   for (int p = first - 1; p >= std::max(0, first - view); p--) add(p);
   if (history_period_ == period_ && minute == history_minute_ && edges == history_edges_) return;  // the same rows as the minute before: the loader has them
   history_period_ = period_;
   history_minute_ = minute;
   std::swap(history_edges_, history_scratch_);
-  history_->want(history_edges_, period_);
+  history_->want(history_edges_, period_, visible);
+  // What the portfolios hold and the lists name is kept current whether or not it is shown, behind the rows.
+  std::vector<std::string> lists;
+  for (const UserList & list : kLists) lists.push_back(list.code);
+  history_->wantWatched(load::watchedEdges(*store_->snapshot(), lists), period_);
 }
 
 // The popup is open while the pointer rests on a price of the Markets table whose row has datasets behind it: under that row, at the Price column.

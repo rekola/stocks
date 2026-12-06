@@ -1,5 +1,7 @@
 #include "HistoryWorld.h"
 #include "load/Coordinator.h"
+#include "load/Watched.h"
+#include "portfolio/Portfolio.h"
 
 #include <map>
 
@@ -510,4 +512,101 @@ TEST(coordinator_wanting_the_rows_does_not_drop_what_is_wanted_to_the_full) {
   // The row is first: it is on the screen.
   CHECK(!a->calls.empty() && a->calls[0].edges == std::vector<EdgeKey>{row});
   CHECK(r.w.store->snapshot()->coverage(deep, Resolution::Day).has_value());
+}
+
+// ---- tiers, the watched set and the budgets (step 4)
+
+TEST(coordinator_asks_what_is_on_screen_then_the_margin_then_what_is_watched) {
+  Rig r;
+  const EdgeKey v = r.edge(), m = r.edge(), w1 = r.edge(), w2 = r.edge();
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  auto c = r.make();
+  c->addAdapter(a);
+  c->wantWatched({w1, w2, v}, Period::Quarter);       // the screen's edge is also watched: it is asked as the screen's
+  c->want({v, m}, Period::Quarter, 1);                // v is on the screen, m is the margin
+  r.runUntilIdle(*c);
+  CHECK(a->calls.size() == 4);
+  if (a->calls.size() == 4) {
+    CHECK(a->calls[0].edges == std::vector<EdgeKey>{v});
+    CHECK(a->calls[1].edges == std::vector<EdgeKey>{m});
+    CHECK(a->calls[2].edges == std::vector<EdgeKey>{w1});
+    CHECK(a->calls[3].edges == std::vector<EdgeKey>{w2});
+  }
+}
+
+TEST(coordinator_wanting_the_rows_leaves_what_is_watched_in_the_queue) {
+  Rig r;
+  const EdgeKey row = r.edge(), held = r.edge();
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  auto c = r.make();
+  c->addAdapter(a);
+  c->wantWatched({held}, Period::Quarter);
+  c->want({row}, Period::Quarter);
+  r.runUntilIdle(*c);
+  CHECK(a->asked(row) == 1 && a->asked(held) == 1);
+}
+
+TEST(coordinator_holds_a_lower_tier_to_its_share_while_a_higher_one_waits_and_gives_it_the_whole_rate_otherwise) {
+  const auto watchedAsked = [](bool visibleWaiting) {
+    Rig r;
+    r.options.pause = Millis(5000);       // 12 requests a minute
+    r.options.later_pause = Millis(3600 * 1000);
+    std::vector<EdgeKey> held;
+    for (int i = 0; i < 30; i++) held.push_back(r.edge());
+    const EdgeKey row = r.edge();
+    auto a = std::make_shared<Dummy>();
+    a->clock = &r.clock;
+    a->answerOf = [&](const EdgeKey & e, int) { return e == row ? Outcome::Later : Outcome::Ok; };  // on screen, and not ready for an hour
+    auto c = r.make();
+    c->addAdapter(a);
+    c->wantWatched(held, Period::Quarter);
+    if (visibleWaiting) c->want({row}, Period::Quarter);
+    r.runUntilIdle(*c, 59000);
+    size_t n = 0;
+    for (const EdgeKey & e : held) n += a->asked(e);
+    return n;
+  };
+  CHECK(watchedAsked(true) <= 6);   // half of 12 (and the screen's own request took a place of the minute)
+  CHECK(watchedAsked(true) >= 5);
+  CHECK(watchedAsked(false) >= 11); // nothing above it: the whole rate
+}
+
+TEST(coordinator_paces_by_the_rate_an_offer_publishes) {
+  Rig r;
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  a->offered[0].perMinute = 30;  // every two seconds, where the pause is half a second
+  auto c = r.make();
+  c->addAdapter(a);
+  c->want({r.edge(), r.edge(), r.edge()}, Period::Quarter);
+  r.runUntilIdle(*c);
+  CHECK(a->calls.size() == 3 && a->calls[1].at - a->calls[0].at == 2000 && a->calls[2].at - a->calls[1].at == 2000);
+}
+
+TEST(watched_edges_are_what_the_portfolios_hold_then_what_the_lists_name_each_once) {
+  Rig r;
+  const EdgeKey held = r.edge(), listed = r.edge(), both = r.edge(), neither = r.edge();
+  (void)neither;
+  const DatasetId user = r.w.store->addDataset(kUserDataset);
+  const PortfolioId mine{portfolioKey(1)->value};
+  portfolio::Transaction t;
+  t.id = 1;
+  t.day = dayNumber(2026, 11, 1);
+  t.market = r.w.market;
+  t.quote = r.w.usd;
+  t.quantity = 1;
+  t.price = 1;
+  std::vector<portfolio::Transaction> transactions;
+  for (const EdgeKey & e : {held, both}) {
+    t.instrument = e.base;
+    transactions.push_back(t);
+    t.id++;
+  }
+  r.w.store->setAttributes(NodeRef(mine), {{predicate::name, "Mine"}, {predicate::currency, NodeKey{r.w.usd.value}}});
+  r.w.store->appendTransactions({mine, user}, transactions);
+  r.w.store->addToList("watchlist", {groupOf(listed), groupOf(both)});
+  const auto edges = load::watchedEdges(*r.w.store->snapshot(), {"watchlist"});
+  CHECK((edges == std::vector<EdgeKey>{held, both, listed}));
 }

@@ -61,7 +61,10 @@ class HistoryLoader {
   // What is wanted now for `period`, most wanted first. It replaces what was wanted before: edges scrolled past are not
   // loaded. An edge with no provider, that its provider cannot load, has what the period needs in the store already, or asked
   // for it and failed or was answered, is left out.
-  void want(const std::vector<EdgeKey> & edges, Period period = kDefaultPeriod);
+  // The first `visible` of the edges are on the screen and the rest are the margin around it (a lower tier, which a busy provider serves after them).
+  void want(const std::vector<EdgeKey> & edges, Period period = kDefaultPeriod, size_t visible = SIZE_MAX);
+  // What is kept current whether or not it is shown (load/Watched.h): the holdings and the lists. After the rows, under their budget.
+  void wantWatched(const std::vector<EdgeKey> & edges, Period period = kDefaultPeriod);
 
   // What loads the history of one dataset's edges (a source hands one over: Source::historyProvider). A refusal stops that provider and
   // not the others.

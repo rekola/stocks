@@ -85,6 +85,7 @@ struct Task {
   Tier tier = Tier::Visible;      // the highest tier among them
   Timestamp not_before = 0;       // the earliest time to ask (0: now)
   std::vector<Gap> gaps;   // what each edge's request is for, in step with `edges` (an answer is judged against it)
+  std::vector<Tier> tiers; // the tier each edge is wanted in, in step with `edges`
 };
 
 // Where a need's queue stands: the gap of one feed of its period (`None`: that feed meets the need). Staleness is judged against `fresh`.

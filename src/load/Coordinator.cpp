@@ -94,7 +94,7 @@ Memory Coordinator::memory(int64_t now) const {
   return m;
 }
 
-void Coordinator::want(const std::vector<EdgeKey> & edges, Period period) {
+void Coordinator::want(const std::vector<EdgeKey> & edges, Period period, size_t visible) {
   // The queues the rows need are read from the disk, if they are not in memory (a thread of the store's own; nothing here waits for it).
   {
     std::vector<SeriesKey> series;
@@ -106,6 +106,13 @@ void Coordinator::want(const std::vector<EdgeKey> & edges, Period period) {
   }
   window_edges_ = edges;
   window_period_ = period;
+  window_visible_ = visible;
+  replan(true);
+}
+
+void Coordinator::wantWatched(const std::vector<EdgeKey> & edges, Period period) {
+  watched_ = edges;
+  watched_period_ = period;
   replan(true);
 }
 
@@ -132,13 +139,21 @@ void Coordinator::replan(bool replace) {
   std::unordered_set<EdgeKey> seen;
   // The rows' needs first (what is shown), then what is wanted to the full; an edge on screen is planned for its period and not twice.
   if (replace)
-    for (const EdgeKey & k : window_edges_) {
+    for (size_t i = 0; i < window_edges_.size(); i++) {
+      const EdgeKey & k = window_edges_[i];
       const std::string dataset = datasetCode(k.dataset);  // a dataset is looked up by its code: its name is a fact that can change
       if (dataset.empty()) continue;
       const int adapter = adapterOf(dataset);
       if (adapter < 0 || stopped(adapter, now) || !seen.insert(k).second) continue;
-      needs.push_back({k, adapters_[static_cast<size_t>(adapter)]->needFor(*snapshot, k, window_period_), Tier::Visible});
+      needs.push_back({k, adapters_[static_cast<size_t>(adapter)]->needFor(*snapshot, k, window_period_), i < window_visible_ ? Tier::Visible : Tier::Margin});
     }
+  for (const EdgeKey & k : watched_) {
+    const std::string dataset = datasetCode(k.dataset);
+    if (dataset.empty()) continue;
+    const int adapter = adapterOf(dataset);
+    if (adapter < 0 || stopped(adapter, now) || !seen.insert(k).second) continue;
+    needs.push_back({k, adapters_[static_cast<size_t>(adapter)]->needFor(*snapshot, k, watched_period_), Tier::Watched});
+  }
   for (const EdgeKey & k : everything_) {
     const std::string dataset = datasetCode(k.dataset);
     if (dataset.empty()) continue;
@@ -153,15 +168,56 @@ void Coordinator::replan(bool replace) {
   }
   const Timestamp wall = clock_.wall_ms() / 1000;
   const std::vector<Task> tasks = plan(needs, *snapshot, coverageOf(*snapshot), record_, offers, memory(now), newestFromQuotes(*snapshot, wall), wall);
+  // The most wanted first, whatever offer they are asked with: a tier is never behind a lower one.
+  struct Queued {
+    Ask ask;
+    Planned planned;
+  };
+  std::vector<Queued> queued;
   for (const Task & task : tasks) {
     const auto offer = std::make_shared<const Offer>(offers[task.offer]);
     for (size_t i = 0; i < task.edges.size(); i++) {
       const Ask ask{task.edges[i], offer->adapter, offer->id};
       if (!replace && (in_flight_.count(ask) || std::find(queue_.begin(), queue_.end(), ask) != queue_.end())) continue;
-      queue_.push_back(ask);
-      planned_[ask] = Planned{task.gaps[i], offer, offer->adapter};
+      queued.push_back({ask, Planned{task.gaps[i], task.tiers[i], offer, offer->adapter}});
     }
   }
+  std::stable_sort(queued.begin(), queued.end(), [](const Queued & a, const Queued & b) { return a.planned.tier < b.planned.tier; });
+  for (Queued & q : queued) {
+    queue_.push_back(q.ask);
+    planned_[q.ask] = std::move(q.planned);
+  }
+}
+
+Tier Coordinator::tierOf(const Ask & ask) const {
+  const auto it = planned_.find(ask);
+  return it == planned_.end() ? Tier::Visible : it->second.tier;
+}
+
+bool Coordinator::allowed(const Ask & ask, Tier tier, int64_t now, int64_t & release) const {
+  // Something of a higher tier is queued for the adapter, or the tier is a first one: the ceiling applies only then.
+  const bool above = std::any_of(queue_.begin(), queue_.end(), [&](const Ask & a) { return a.adapter == ask.adapter && tierOf(a) < tier; });
+  if (!above) return true;
+  const auto planned = planned_.find(ask);
+  const Offer * offer = planned == planned_.end() ? nullptr : planned->second.offer.get();
+  int64_t interval = options_.pause.count();
+  if (offer) {
+    interval = std::max(interval, offer->pause.count());
+    if (offer->perMinute > 0) interval = std::max<int64_t>(interval, 60000 / offer->perMinute);
+  }
+  const int64_t perMinute = std::max<int64_t>(1, interval > 0 ? 60000 / interval : 60);
+  const int64_t ceiling = std::max<int64_t>(1, static_cast<int64_t>(options_.share[static_cast<size_t>(tier)] * static_cast<double>(perMinute)));
+  const auto it = sent_.find(ask.adapter);
+  if (it == sent_.end()) return true;
+  int64_t used = 0, oldest = kForever;
+  for (const auto & [at, t] : it->second)
+    if (t == tier && now - at < 60000) {
+      used++;
+      oldest = std::min(oldest, at);
+    }
+  if (used < ceiling) return true;
+  release = oldest + 60000;
+  return false;
 }
 
 Next Coordinator::next() {
@@ -169,13 +225,19 @@ Next Coordinator::next() {
   for (;;) {
     if (queue_.empty()) return {};
     if (now < offline_until_) return {std::nullopt, offline_until_};  // no answer lately: wait it out
-    // The first ask that is not waiting for its time (an edge answered "not ready" waits; the others do not).
-    const auto first = std::find_if(queue_.begin(), queue_.end(), [&](const Ask & a) { return ready(a, now); });
-    if (first == queue_.end()) {
-      int64_t earliest = kForever;
-      for (const Ask & a : queue_) earliest = std::min(earliest, not_before_.at(a));
-      return {std::nullopt, earliest};
-    }
+    // The first ask that is not waiting for its time (an edge answered "not ready" waits; the others do not) and that its tier may ask for now.
+    int64_t earliest = kForever;
+    const auto first = std::find_if(queue_.begin(), queue_.end(), [&](const Ask & a) {
+      if (!ready(a, now)) {
+        earliest = std::min(earliest, not_before_.at(a));
+        return false;
+      }
+      int64_t release = kForever;
+      if (allowed(a, tierOf(a), now, release)) return true;
+      earliest = std::min(earliest, release);
+      return false;
+    });
+    if (first == queue_.end()) return {std::nullopt, earliest};
     if (now < next_at_) return {std::nullopt, next_at_};  // the pause after the last request
     const Ask head = *first;
     queue_.erase(first);
@@ -196,6 +258,13 @@ Next Coordinator::next() {
       } else {
         ++it;
       }
+    }
+    {
+      Tier tier = tierOf(head);
+      for (const Ask & a : batch.asks) tier = std::min(tier, tierOf(a));
+      auto & sent = sent_[head.adapter];
+      sent.push_back({now, tier});
+      while (!sent.empty() && now - sent.front().first >= 60000) sent.pop_front();
     }
     for (const Ask & a : batch.asks) {
       const auto p = planned_.find(a);
@@ -266,7 +335,11 @@ Report Coordinator::finished(const Batch & batch, Fetched fetched) {
   for (const Ask & ask : batch.asks) in_flight_.erase(ask);
   if (!fetched.failure.empty()) report.messages.push_back("history: " + fetched.failure);
   // Pause after a fetch that made a request, and only then: one that returned at once (nothing to ask) is followed by the next.
-  if (fetched.network) next_at_ = now + std::max(options_.pause, batch.offer->pause).count();
+  if (fetched.network) {
+    int64_t interval = std::max(options_.pause, batch.offer->pause).count();
+    if (batch.offer->perMinute > 0) interval = std::max<int64_t>(interval, 60000 / batch.offer->perMinute);
+    next_at_ = now + interval;
+  }
   // No answer at all (every edge Offline) is the adapter not answering: everything waits. An edge Offline among others that were answered is only asked
   // for again, after the same time, and nothing else waits for it.
   const bool silent = std::all_of(fetched.outcomes.begin(), fetched.outcomes.end(), [](Outcome o) { return o == Outcome::Offline; });
@@ -319,7 +392,7 @@ Report Coordinator::finished(const Batch & batch, Fetched fetched) {
     std::erase_if(queue_, [&](const Ask & a) { return a.adapter == batch.adapter; });
   }
   // What is wanted to the full goes on by itself: the next range of a walk, the next resolution.
-  if (report.wrote && !everything_.empty()) replan(false);
+  if (report.wrote && (!everything_.empty() || !watched_.empty())) replan(false);
   for (const std::string & notice : fetched.notices) report.messages.push_back("history: " + notice);
   if (refused && fetched.before) report.messages.push_back("history: " + fetched.before->name(batch.asks.front().edge.dataset) + " refused the request, stopping it");
   return report;
