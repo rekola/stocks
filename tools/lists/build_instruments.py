@@ -55,7 +55,7 @@ USER_AGENT = "Mozilla/5.0 (compatible; stocks)"
 # the MIC itself or by a longer name (NYSE, XSWX, XBRU, TSX, OSTO). Both are here.
 EXCHANGE_MIC = {
     # the main exchange of a country, and the American ones
-    "NMS": "XNAS", "NGM": "XNAS", "NCM": "XNAS", "NAS": "XNAS", "NYQ": "XNYS", "NYS": "XNYS", "NYSE": "XNYS", "ASE": "XASE", "PCX": "ARCX",
+    "NMS": "XNAS", "NGM": "XNAS", "NCM": "XNAS", "NAS": "XNAS", "NYQ": "XNYS", "NYS": "XNYS", "NYSE": "XNYS", "ASE": "XASE", "AMEX": "XASE", "PCX": "ARCX",
     "TOR": "XTSE", "TSX": "XTSE", "VAN": "XTSX", "TSXV": "XTSX",
     "LSE": "XLON", "GER": "XETR", "PAR": "XPAR", "XPAR": "XPAR", "AMS": "XAMS", "XAMS": "XAMS", "BRU": "XBRU", "XBRU": "XBRU", "LIS": "XLIS",
     "ISE": "XDUB", "MIL": "XMIL", "MCE": "XMAD", "XMAD": "XMAD", "VIE": "XWBO", "EBS": "XSWX", "XSWX": "XSWX", "STO": "XSTO", "OSTO": "XSTO",
@@ -69,6 +69,8 @@ EXCHANGE_MIC = {
     "STU": "XSTU", "FRA": "XFRA", "MUN": "XMUN", "DUS": "XDUS", "HAM": "XHAM", "HAN": "XHAN", "LUX": "XLUX",
     "TEX": "TXSE", "CXE": "CHIX", "BTS": "BATS", "NEO": "NEOE", "CNQ": "XCNQ", "AQS": "AQXE",
     "OQX": "OTCQ", "OQB": "OTCB", "PNK": "OTCM",
+    "OTCM": "OTCM", "TXSE": "TXSE",  # the same, by the MIC: the spelling of the long form
+
 }
 # Seen in a report and not mapped, because no MIC of the database is known to be theirs: IOB (the London international order book), LTS
 # and XTER. PNK, the whole of OTC Pink, is given the operating MIC of OTC Markets (OTCM), as the tiers of the database are narrower.
