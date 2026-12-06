@@ -1,0 +1,138 @@
+#pragma once
+
+#include "load/Adapter.h"
+#include "load/Planner.h"
+#include "load/Record.h"
+#include "load/RecordStore.h"
+
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <list>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+// The load coordinator (plans/load-coordinator.md): what the program loads, and when, decided in one place. It holds the queue of what the planner
+// said, the pacing between requests, the retries, and what the session remembers (what is in flight, what an adapter said it has nothing for, who has
+// refused, who is offline, which edges are "not ready"); it writes the record of what was asked as answers come.
+//
+// It is a state machine with no threads, no sleeps and no clock but the two it is given, so it is tested with dummy adapters and a clock the test moves:
+//
+//     want(edges, period)     what is wanted now: plans, and replaces the queue
+//     next()                  the next batch to ask for, or the time at which to look again, or neither (nothing is queued)
+//     fetch(batch, ...)       asks the adapter (touches nothing of the coordinator, so a caller may do it outside its lock)
+//     finished(batch, ...)    what came of it: retries, waits, refusals, the record; says what to tell the user
+//
+// `run()` is those in a row, for a test or a program with no thread of its own to wait on. Not thread-safe: a caller that has threads holds a lock
+// around everything but `fetch`.
+namespace load {
+
+struct Clock {
+  std::function<int64_t()> steady_ms;       // milliseconds on a clock that only goes forward: what pacing is measured by
+  std::function<TimestampMs()> wall_ms;     // milliseconds UTC: what the record and the plan are measured by
+};
+Clock systemClock();
+
+struct CoordinatorOptions {
+  std::chrono::milliseconds pause{500};            // between two requests
+  std::chrono::milliseconds offline_pause{60000};  // after no answer
+  // Before an edge that was answered "not ready" (Outcome::Later) is asked for again. Per edge: only that edge waits, and the others go on.
+  std::chrono::milliseconds later_pause{5000};
+  // How long an adapter that refused (403, 429) stays stopped; zero: for the session.
+  std::chrono::milliseconds refusal_pause{0};
+  std::shared_ptr<RecordStore> record;             // where the record is kept between runs (none: for the run only); read when the coordinator is made
+  std::chrono::milliseconds record_interval{10000};
+};
+
+// A request to make: the asks of one offer of one adapter, the most wanted first, at most the offer's `edgesPerRequest`.
+struct Batch {
+  int adapter = 0;
+  std::shared_ptr<const Offer> offer;
+  std::vector<Ask> asks;
+  std::vector<EdgeKey> edges() const {
+    std::vector<EdgeKey> out;
+    for (const Ask & a : asks) out.push_back(a.edge);
+    return out;
+  }
+};
+
+// What `next()` says.
+struct Next {
+  std::optional<Batch> batch;      // ask for this now
+  std::optional<int64_t> until;    // else: nothing can be asked before this time (steady, ms); none: nothing is queued
+};
+
+// What came of `fetch()`.
+struct Fetched {
+  std::vector<Outcome> outcomes;   // one for each ask: an adapter that said too few, or threw, has the rest missing
+  bool network = false;            // a request was made (counted at the Http, not by what the adapter says)
+  std::vector<std::string> notices;
+  std::string failure;             // what an adapter that threw said
+  std::shared_ptr<const Snapshot> before, after;  // the store as it was before the request and after it
+};
+
+// What `finished()` says to tell the user.
+struct Report {
+  bool wrote = false;              // bars were written: what shows them is drawn again
+  std::vector<std::string> messages;
+};
+
+class Coordinator {
+ public:
+  Coordinator(std::shared_ptr<Store>, CoordinatorOptions, Clock = systemClock());
+
+  // An adapter, and with it what the summary keeps of each queue of its datasets. The order they are added is the order a dataset's adapter is looked
+  // for in (the first that serves it).
+  void addAdapter(std::shared_ptr<Adapter>);
+
+  // What is wanted now for `period`, most wanted first. It replaces what was wanted before: edges scrolled past are not loaded. The queues the rows need
+  // are read from the disk, if they are not in memory (`Store::want`).
+  void want(const std::vector<EdgeKey> & edges, Period period);
+
+  Next next();
+  Fetched fetch(const Batch &, Http &, const Wait &) const;
+  Report finished(const Batch &, Fetched);
+  // Everything in a row, for what has no thread to wait on: false when nothing was ready to ask (see `next()`).
+  bool run(Http &, const Wait &, Report * report = nullptr);
+
+  bool idle() const { return queue_.empty() && in_flight_.empty(); }  // nothing queued, nothing being asked
+  bool refused() const;                                               // an adapter has refused and is stopped
+  // The record, if it changed and it is time to keep it (`force`: whenever it changed).
+  std::optional<RecordData> recordToKeep(bool force);
+  const Record & record() const { return record_; }
+  int64_t now() const { return clock_.steady_ms(); }
+
+ private:
+  struct Planned {
+    Gap gap;
+    Period period = kDefaultPeriod;
+    std::shared_ptr<const Offer> offer;
+    int adapter = 0;
+  };
+  int adapterOf(const std::string & dataset) const;
+  bool ready(const Ask &, int64_t now) const;
+  bool stopped(int adapter, int64_t now) const;
+  Memory memory(int64_t now) const;
+  void answered(const Ask &, const Planned &, const Snapshot & before, const Snapshot & after);
+
+  std::shared_ptr<Store> store_;
+  CoordinatorOptions options_;
+  Clock clock_;
+  std::vector<std::shared_ptr<Adapter>> adapters_;
+  Record record_;
+  bool record_dirty_ = false;
+  int64_t record_kept_ = INT64_MIN;
+  std::list<Ask> queue_;
+  std::unordered_map<Ask, Planned, AskHash> planned_;      // what the planner said of the asks it queued
+  std::unordered_set<Ask, AskHash> in_flight_;
+  std::unordered_set<Ask, AskHash> missing_;               // nothing to be had, or an answer that did not close its gap: not asked again this session
+  std::unordered_map<Ask, int64_t, AskHash> not_before_;   // the asks that wait for a time (steady, ms)
+  std::unordered_map<int, int64_t> stopped_until_;         // adapters that refused, and until when (INT64_MAX: for the session)
+  int64_t offline_until_ = INT64_MIN;                      // no answer lately: nothing is asked before this
+  int64_t next_at_ = INT64_MIN;                            // the pause after the last request
+};
+
+}  // namespace load

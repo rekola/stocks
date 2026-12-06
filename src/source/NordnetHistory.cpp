@@ -63,7 +63,7 @@ std::optional<double> number(const json & o, const char * key) {
 }
 
 // One request to the price time series: what came of it, and the bars where it answered.
-HistoryProvider::Outcome fetch(Http & http, const std::string & book, const std::string & period, const std::string & resolution, bool nav,
+HistoryProvider::Outcome askSeries(Http & http, const std::string & book, const std::string & period, const std::string & resolution, bool nav,
                                NordnetHistory::Series & out) {
   std::string url = std::string(kUrl) + period + "/identifier/" + book + "?resolution=" + resolution;
   if (nav) url += "&fundType=FUND_NAV";
@@ -187,7 +187,7 @@ HistoryProvider::Outcome NordnetHistory::load(Store & store, Http & http, const 
   Outcome failure = Outcome::Ok;
   auto ask = [&](const std::string & period, const std::string & resolution) -> bool {  // false: stop for this edge
     Series series;
-    failure = fetch(http, listing->orderBook, period, resolution, nav, series);
+    failure = askSeries(http, listing->orderBook, period, resolution, nav, series);
     if (failure != Outcome::Ok) return false;
     if (series.supported && !series.bars.empty()) {
       store.appendCandles(edge, series.resolution, series.bars, series.kind);

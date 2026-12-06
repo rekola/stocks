@@ -1,6 +1,6 @@
 # The load coordinator
 
-Status: step 1 is built. `src/load/` has `Offer.h`, `Need.h`, `Record.{h,cpp}`, `RecordStore.h` (with `SqliteRecordStore.cpp`) and `Planner.{h,cpp}`: the offers as
+Status: steps 1 and 2 are built. Step 2: `src/load/Coordinator.{h,cpp}` (queue, pacing, retries, memory, the record, two injected clocks; a synchronous state machine with `want()`, `next()`, `fetch()`, `finished()`), `Adapter.h`, and `HistoryLoader` as a thin threaded wrapper (one worker thread, not one per adapter), tested with dummy adapters and a fake clock in `tests/LoadCoordinatorTests.cpp`. Step 1: `src/load/` has `Offer.h`, `Need.h`, `Record.{h,cpp}`, `RecordStore.h` (with `SqliteRecordStore.cpp`) and `Planner.{h,cpp}`: the offers as
 data, the record with its marks, empty spans and tallies, and the pure planner with the four gap rules, tested alone in `tests/LoadPlannerTests.cpp`. The five
 history adapters declare their offers (`HistoryProvider::offers()`, and `needFor()` where a period's queues are not what the provider gives), and
 `HistoryLoader` plans from them in place of `need()`/`lifetime()`/`batchSize()`, writing the record as answers come: an answer that does not close its gap is
