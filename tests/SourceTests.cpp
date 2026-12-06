@@ -937,3 +937,30 @@ TEST(a_browsers_user_agent_and_client_hints_name_the_same_chrome) {
   CHECK(hints.find("\"Chromium\";v=\"" + major + "\"") != std::string::npos);
   CHECK(hints.find("Brand\";v=\"") != std::string::npos);
 }
+
+namespace {
+// A source read once, with a check on an interval of its own.
+class CheckingSource : public Source {
+ public:
+  CheckingSource(std::atomic<int> & loads, std::atomic<int> & checks) : loads_(loads), checks_(checks) {}
+  std::string name() const override { return "checking"; }
+  std::string description() const override { return "test"; }
+  void load(Store &, Http &, SourceListener &) override { loads_++; }
+  void check(Store &, Http &, SourceListener &) override { checks_++; }
+  std::chrono::milliseconds checkInterval() const override { return std::chrono::milliseconds(15); }
+
+ private:
+  std::atomic<int> & loads_;
+  std::atomic<int> & checks_;
+};
+}  // namespace
+
+TEST(a_runner_checks_a_source_on_its_own_interval_and_loads_it_once) {
+  std::shared_ptr<Store> store = makeMemoryStore();
+  std::atomic<int> loads{0}, checks{0};
+  std::vector<std::unique_ptr<Source>> sources;
+  sources.push_back(std::make_unique<CheckingSource>(loads, checks));
+  SourceRunner runner(store, std::move(sources), [] {}, [](std::string) {});
+  for (int i = 0; i < 200 && checks < 4; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  CHECK(loads == 1 && checks >= 4);
+}

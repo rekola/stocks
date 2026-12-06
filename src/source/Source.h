@@ -55,6 +55,10 @@ class Source {
   // found new instruments.
   virtual bool loadDetails(Store &, Http &, SourceListener &) { return false; }
   virtual std::chrono::milliseconds detailsInterval() const { return std::chrono::seconds(30); }
+  // A cheap look that is made every `checkInterval()` from the end of the last, once the first load is over (zero: never): whether the list is out of
+  // date, say, which `load()` is then asked for sooner than its own interval. Not details, and no timer made of them.
+  virtual void check(Store &, Http &, SourceListener &) {}
+  virtual std::chrono::milliseconds checkInterval() const { return std::chrono::milliseconds(0); }
 };
 
 // Posted to the UI thread when a source has changed the store, and when it has something to say.

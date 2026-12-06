@@ -1,5 +1,6 @@
 #pragma once
 
+#include "load/Schedule.h"
 #include "source/Source.h"
 
 #include <atomic>
@@ -11,8 +12,8 @@
 #include <thread>
 #include <vector>
 
-// Runs sources one after another on a thread of its own, and then again whenever one of them asks to be refreshed (its
-// refreshInterval, from the end of its last load). Its callbacks run on that thread: a program hands them to the UI
+// Runs sources, each on a thread of its own, and again whenever one of them asks to be refreshed (its refreshInterval, from the end of its last load).
+// When is decided by load::Schedule (load/Schedule.h), which is tested alone; the threads are only what waits and does the work. Its callbacks run on that thread: a program hands them to the UI
 // thread (cellui's ThreadInbox). The runner says each source's `timeliness()` as a fact of its datasets. The sources that are realtime are loaded again
 // all at once, every `realtimePeriod` on the clock (at the multiples of it since the epoch, so that what they say is of the same moment and they
 // can be compared), and not by their own intervals. Stops, even in the middle of a load or a request, and joins when destroyed.
@@ -41,6 +42,7 @@ class SourceRunner {
  private:
   class Listener;
   std::atomic<bool> stop_{false};
+  load::Schedule schedule_;  // when each source loads, fills in its details and checks: under `mutex_`
   std::vector<std::unique_ptr<Http>> https_;  // one a source, cancelled by the destructor
   std::mutex mutex_;
   std::condition_variable wake_;

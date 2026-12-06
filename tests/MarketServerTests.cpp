@@ -745,9 +745,9 @@ TEST(a_list_older_than_the_bars_received_is_out_of_date_so_a_missing_finer_queue
   const size_t reads = static_cast<size_t>(std::count(w.server.urls.begin(), w.server.urls.end(), std::string(kUrl) + "/instruments"));
   for (json & i : w.server.instruments["instruments"])
     if (i["id"] == marketServerEdgeId(kEurusd)) i["last_bar_time"] = 1794603600;  // as an ingest left it: a 5-minute bar
-  CHECK(w.source.loadDetails(*w.store, w.server, w.listener));
+  w.source.check(*w.store, w.server, w.listener);
   CHECK(static_cast<size_t>(std::count(w.server.urls.begin(), w.server.urls.end(), std::string(kUrl) + "/instruments")) == reads + 1);
-  CHECK(w.source.loadDetails(*w.store, w.server, w.listener));
+  w.source.check(*w.store, w.server, w.listener);
   CHECK(static_cast<size_t>(std::count(w.server.urls.begin(), w.server.urls.end(), std::string(kUrl) + "/instruments")) == reads + 1);  // not again
   // The queue comes; with the current list the answer is Ok, with its intraday bars.
   for (json & i : w.server.everything["instruments"])
@@ -768,6 +768,6 @@ TEST(a_current_list_still_lets_an_edge_with_only_daily_bars_be_ok_after_one_requ
   source.load(*store, server, listener);
   CHECK(source.historyProvider()->loadBatch(*store, server, {kGold}, MarketServerHistory::Intraday, [] { return true; }) == std::vector<Outcome>{Outcome::Ok});
   CHECK(!std::static_pointer_cast<MarketServerHistory>(source.historyProvider())->takeListOutOfDate());
-  source.loadDetails(*store, server, listener);
+  source.check(*store, server, listener);
   CHECK(std::count(server.urls.begin(), server.urls.end(), std::string(kUrl) + "/instruments") == 1L);  // nothing asked for a new list
 }
