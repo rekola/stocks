@@ -165,3 +165,43 @@ TEST(stream_gives_up_a_connection_that_is_never_made) {
   r.session->tick();
   CHECK(r.adapter->count("connect WORLD") == 2);
 }
+
+TEST(stream_keeps_extra_channels_for_what_is_looked_at_up_to_a_ceiling_and_lets_go_of_them_without_a_gap) {
+  Rig r;
+  struct Extra : Scripted {
+    StreamOffer offer() const override {
+      StreamOffer o = Scripted::offer();
+      o.max_extra = 2;
+      return o;
+    }
+  };
+  auto adapter = std::make_shared<Extra>();
+  adapter->members["WORLD"] = r.adapter->members["WORLD"];
+  adapter->members["one"] = {r.edges[4]};
+  adapter->members["two"] = {r.edges[3]};
+  adapter->members["three"] = {r.edges[2]};
+  std::vector<EdgeKey> expired;
+  StreamSession s(adapter, r.time.clock(), [&](const std::vector<EdgeKey> & e) { expired.insert(expired.end(), e.begin(), e.end()); });
+  s.follow(true);
+  s.wantExtra({"one", "two", "three"});  // the third is beyond the ceiling
+  s.tick();
+  CHECK(adapter->count("connect one") == 1 && adapter->count("connect two") == 1 && adapter->count("connect three") == 0);
+  s.events().opened("one");
+  s.events().message("one", r.edges[4]);
+  s.tick();
+  CHECK(!s.shouldPoll(r.edges[4]));
+  // What is looked at changes: `one` is let go, `three` takes its place.
+  s.wantExtra({"two", "three"});
+  s.tick();
+  CHECK(adapter->count("disconnect one") == 1 && adapter->count("connect three") == 1);
+  CHECK(s.shouldPoll(r.edges[4]));  // polled again
+  CHECK(s.takePollNow().empty() && expired.empty());  // given up, not broken: nothing to close
+  // The offered channels are not touched, and a name the offer has is not an extra one.
+  s.wantExtra({"WORLD"});
+  s.tick();
+  CHECK(adapter->count("disconnect WORLD") == 0 && adapter->count("disconnect two") == 1);
+  // Wanted again, it starts afresh.
+  s.wantExtra({"one"});
+  s.tick();
+  CHECK(adapter->count("connect one") == 2);
+}
