@@ -5,98 +5,138 @@
 
 namespace load {
 
-Streams::Streams(Clock clock, StreamOffer offer) : clock_(std::move(clock)), offer_(std::move(offer)), backoff_(offer_.backoff_min) {}
-
-void Streams::want(const std::vector<EdgeKey> & edges) {
-  wanted_.clear();
-  std::unordered_set<EdgeKey> seen;
-  for (const EdgeKey & e : edges)
-    if ((!offer_.serves || offer_.serves(e)) && seen.insert(e).second) wanted_.push_back(e);
+Streams::Streams(Clock clock, StreamOffer offer) : clock_(std::move(clock)), offer_(std::move(offer)) {
+  for (const std::string & name : offer_.channels) channels_[name].backoff = offer_.backoff_min;
 }
 
-void Streams::alive() {
-  activity_ = clock_.steady_ms();
-  backoff_ = offer_.backoff_min;  // a stream that says something is a stream that works
+Streams::Channel * Streams::find(const std::string & name) {
+  const auto it = channels_.find(name);
+  return it == channels_.end() ? nullptr : &it->second;
 }
 
-void Streams::opened() {
-  if (state_ == State::Disconnected) return;  // a late word of a connection already given up
-  state_ = State::Connected;
-  activity_ = clock_.steady_ms();  // the silence is counted from here (the backoff only once it says something)
-  if (!lost_.empty()) {
-    expire_.insert(expire_.end(), lost_.begin(), lost_.end());
-    lost_.clear();
+void Streams::follow(bool on) { following_ = on; }
+
+bool Streams::healthyAt(const Channel & c, int64_t now) const { return c.state == State::Connected && now - c.activity < offer_.silence.count(); }
+
+bool Streams::healthy(const std::string & channel) const {
+  const auto it = channels_.find(channel);
+  return it != channels_.end() && healthyAt(it->second, clock_.steady_ms());
+}
+
+void Streams::opened(const std::string & channel) {
+  Channel * c = find(channel);
+  if (!c || c->state == State::Disconnected) return;  // a late word of a connection already given up
+  c->state = State::Connected;
+  c->activity = clock_.steady_ms();  // the silence is counted from here (the back-off starts over only once it says something)
+  c->refresh = true;
+  if (!c->lost_edges.empty()) c->back = true;
+}
+
+void Streams::message(const std::string & channel, const EdgeKey & edge) {
+  Channel * c = find(channel);
+  if (!c || c->state != State::Connected) return;
+  c->activity = clock_.steady_ms();
+  c->backoff = offer_.backoff_min;  // a connection that says something is one that works
+  c->heard.insert(edge);
+}
+
+void Streams::heartbeat(const std::string & channel) {
+  Channel * c = find(channel);
+  if (!c || c->state != State::Connected) return;
+  c->activity = clock_.steady_ms();
+  c->backoff = offer_.backoff_min;
+}
+
+void Streams::dropped(const std::string & channel) {
+  Channel * c = find(channel);
+  if (c && c->state != State::Disconnected) break_(*c, false);
+}
+
+void Streams::break_(Channel & c, bool disconnect) {
+  // What it carried is read by polling at once, and has a gap until the channel is back.
+  std::vector<EdgeKey> edges;
+  for (const auto & [name, channel] : channels_)
+    if (&channel == &c) {
+      if (const auto it = carried_.find(name); it != carried_.end()) edges = std::move(it->second);
+      carried_.erase(name);
+    }
+  for (const EdgeKey & e : c.heard)
+    if (std::find(edges.begin(), edges.end(), e) == edges.end()) edges.push_back(e);
+  if (!c.lost_edges.empty()) {  // broke again before it was back: the gap goes on from the first break
+    for (const EdgeKey & e : edges)
+      if (std::find(c.lost_edges.begin(), c.lost_edges.end(), e) == c.lost_edges.end()) c.lost_edges.push_back(e);
+  } else {
+    c.lost_edges = std::move(edges);
   }
+  c.heard.clear();
+  c.state = State::Disconnected;
+  c.disconnect = disconnect;
+  c.broke = true;
+  c.back = false;
+  c.retry_at = clock_.steady_ms() + c.backoff.count();
+  c.backoff = std::min(c.backoff * 2, offer_.backoff_max);
 }
 
-void Streams::message(const EdgeKey &) {
-  if (state_ == State::Connected) alive();
-}
-
-void Streams::heartbeat() {
-  if (state_ == State::Connected) alive();
-}
-
-void Streams::dropped() {
-  if (state_ != State::Disconnected) broke(false);
-}
-
-void Streams::broke(bool disconnect) {
-  // What was on the stream is read by polling at once, and has a gap from now on until a connection is made again.
-  std::vector<EdgeKey> on;
-  for (const EdgeKey & e : wanted_)
-    if (subscribed_.count(e)) on.push_back(e);
-  for (const EdgeKey & e : subscribed_)  // taken off what is wanted since, and not yet unsubscribed
-    if (std::find(on.begin(), on.end(), e) == on.end()) on.push_back(e);
-  for (const EdgeKey & e : on) {
-    poll_now_.push_back(e);
-    lost_.push_back(e);
+bool Streams::shouldPoll(const EdgeKey & edge) const {
+  const int64_t now = clock_.steady_ms();
+  for (const auto & [name, c] : channels_) {
+    if (!healthyAt(c, now)) continue;
+    if (c.heard.count(edge)) return false;
+    const auto it = carried_.find(name);
+    if (it != carried_.end() && std::find(it->second.begin(), it->second.end(), edge) != it->second.end()) return false;
   }
-  subscribed_.clear();
-  state_ = State::Disconnected;
-  disconnect_ = disconnect;
-  retry_at_ = clock_.steady_ms() + backoff_.count();
-  backoff_ = std::min(backoff_ * 2, offer_.backoff_max);
+  return true;
 }
 
-bool Streams::healthy() const { return state_ == State::Connected && clock_.steady_ms() - activity_ < offer_.silence.count(); }
-
-bool Streams::shouldPoll(const EdgeKey & edge) const { return !(healthy() && subscribed_.count(edge)); }
-
-StreamStep Streams::step() {
+StreamStep Streams::step(const std::function<std::vector<EdgeKey>(const std::string &)> & carries) {
   StreamStep out;
   const int64_t now = clock_.steady_ms();
-  // A connection that says nothing is as good as none (and one that is not made in time is not made).
-  if (state_ != State::Disconnected && now - activity_ >= offer_.silence.count()) broke(true);
-  if (state_ == State::Disconnected) {
-    out.disconnect = std::exchange(disconnect_, false);
-    if (!wanted_.empty()) {
-      if (now >= retry_at_) {
-        out.connect = true;
-        state_ = State::Connecting;
-        activity_ = now;
-        out.until = now + offer_.silence.count();
-      } else {
-        out.until = retry_at_;
+  const auto want_again = [&](int64_t at) { out.until = out.until ? std::min(*out.until, at) : at; };
+  for (auto & [name, c] : channels_) {
+    if (!following_) {
+      if (c.state != State::Disconnected) {
+        c.state = State::Disconnected;
+        carried_.erase(name);
+        c.heard.clear();
+        out.disconnect.push_back(name);
       }
+      continue;
     }
-  } else if (state_ == State::Connecting) {
-    out.until = activity_ + offer_.silence.count();
-  } else {
-    // Connected: the subscription follows what is wanted, the most wanted first, up to the number the stream takes.
-    std::unordered_set<EdgeKey> now_wanted;
-    for (size_t i = 0; i < wanted_.size() && i < offer_.max_edges; i++) now_wanted.insert(wanted_[i]);
-    for (const EdgeKey & e : subscribed_)
-      if (!now_wanted.count(e)) out.unsubscribe.push_back(e);
-    for (const EdgeKey & e : out.unsubscribe) subscribed_.erase(e);
-    for (size_t i = 0; i < wanted_.size() && i < offer_.max_edges; i++)
-      if (subscribed_.insert(wanted_[i]).second) out.subscribe.push_back(wanted_[i]);
-    out.until = activity_ + offer_.silence.count();
+    // A connection that says nothing is as good as none (and one that is not made in time is not made).
+    if (c.state != State::Disconnected && now - c.activity >= offer_.silence.count()) break_(c, true);
+    if (c.disconnect) {
+      out.disconnect.push_back(name);
+      c.disconnect = false;
+    }
+    if (c.state == State::Disconnected) {
+      if (now >= c.retry_at) {
+        out.connect.push_back(name);
+        c.state = State::Connecting;
+        c.activity = now;
+        want_again(now + offer_.silence.count());
+      } else {
+        want_again(c.retry_at);
+      }
+    } else {
+      want_again(c.activity + offer_.silence.count());
+    }
+    if (c.refresh) {
+      carried_[name] = carries(name);
+      c.refresh = false;
+    }
+    if (c.back) {
+      out.expire.insert(out.expire.end(), c.lost_edges.begin(), c.lost_edges.end());
+      c.lost_edges.clear();
+      c.back = false;
+    }
   }
-  out.poll_now = std::move(poll_now_);
-  poll_now_.clear();
-  out.expire = std::move(expire_);
-  expire_.clear();
+  // What a broken channel carried and no healthy channel carries is read by polling now.
+  for (auto & [name, c] : channels_)
+    if (c.broke) {
+      for (const EdgeKey & e : c.lost_edges)
+        if (shouldPoll(e)) out.poll_now.push_back(e);
+      c.broke = false;
+    }
   return out;
 }
 
@@ -104,11 +144,10 @@ StreamSession::StreamSession(std::shared_ptr<StreamAdapter> adapter, Clock clock
     : adapter_(std::move(adapter)), streams_(std::move(clock), adapter_->offer()), events_(streams_), expire_(std::move(expire)) {}
 
 std::optional<int64_t> StreamSession::tick() {
-  const StreamStep step = streams_.step();
-  if (step.disconnect) adapter_->disconnect();
-  if (step.connect) adapter_->connect();
-  if (!step.unsubscribe.empty()) adapter_->unsubscribe(step.unsubscribe);
-  if (!step.subscribe.empty()) adapter_->subscribe(step.subscribe);
+  const StreamStep step = streams_.step([&](const std::string & channel) { return adapter_->carries(channel); });
+  for (const std::string & c : step.disconnect) adapter_->disconnect(c);
+  for (const std::string & c : step.connect) adapter_->connect(c);
+  poll_now_.insert(poll_now_.end(), step.poll_now.begin(), step.poll_now.end());
   if (!step.expire.empty() && expire_) expire_(step.expire);
   return step.until;
 }
