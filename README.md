@@ -55,6 +55,7 @@ the end of a row for its menu (info, buy, sell, watchlist).
 
 - [User guide](docs/guide.md): the contexts, portfolios, the watchlist, the data sources, all the command-line
   options and where data is kept.
+- [Quick start: server and client](docs/quick-start-server.md): database, user, config, service and client in one page
 - [Market-data server](docs/market-server.md): `market-ingest` and `market-server`, which load historical data
   into a database and serve it to the app.
 - [Glossary](docs/glossary.md) of the project's terms.
