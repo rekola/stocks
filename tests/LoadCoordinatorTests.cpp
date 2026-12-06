@@ -610,3 +610,24 @@ TEST(watched_edges_are_what_the_portfolios_hold_then_what_the_lists_name_each_on
   const auto edges = load::watchedEdges(*r.w.store->snapshot(), {"watchlist"});
   CHECK((edges == std::vector<EdgeKey>{held, both, listed}));
 }
+
+TEST(coordinator_asks_again_for_what_a_stream_may_have_lost_and_not_for_the_rest) {
+  Rig r;
+  const EdgeKey k = r.edge(), other = r.edge();
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  a->writes = true;
+  a->offered[0].freshness = Freshness::lasts(std::chrono::hours(1));
+  auto c = r.make();
+  c->addAdapter(a);
+  c->want({k, other}, Period::Quarter);
+  r.runUntilIdle(*c);
+  CHECK(a->calls.size() == 2);
+  r.clock.ms += 60 * 1000;
+  c->want({k, other}, Period::Quarter);
+  r.runUntilIdle(*c);
+  CHECK(a->calls.size() == 2);  // young
+  c->expire({k});
+  r.runUntilIdle(*c);
+  CHECK(a->calls.size() == 3 && a->calls[2].edges == std::vector<EdgeKey>{k});
+}

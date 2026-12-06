@@ -110,6 +110,14 @@ void Coordinator::want(const std::vector<EdgeKey> & edges, Period period, size_t
   replan(true);
 }
 
+void Coordinator::expire(const std::vector<EdgeKey> & edges) {
+  for (const EdgeKey & e : edges) record_.expire(e);
+  for (const EdgeKey & e : edges)
+    for (auto it = missing_.begin(); it != missing_.end();) it = it->edge == e ? missing_.erase(it) : std::next(it);  // asked for again, whatever it said
+  record_dirty_ = true;
+  replan(true);
+}
+
 void Coordinator::wantWatched(const std::vector<EdgeKey> & edges, Period period) {
   watched_ = edges;
   watched_period_ = period;

@@ -106,6 +106,10 @@ class Coordinator {
   // by itself until it is done. Nothing in the app calls it: the server's ingest does (plans/load-coordinator.md, step 7).
   void wantEverything(const std::vector<EdgeKey> & edges);
 
+  // What was asked of these edges is no longer good (their stream broke and may have lost what it was to say): what the history offers say stays good for a
+  // time is asked for again, the gap closed, after what is wanted now.
+  void expire(const std::vector<EdgeKey> & edges);
+
   Next next();
   Fetched fetch(const Batch &, Http &, const Wait &) const;
   Report finished(const Batch &, Fetched);

@@ -117,6 +117,11 @@ bool Record::answered(const Answer & a) {
   return true;
 }
 
+void Record::expire(const EdgeKey & edge) {
+  for (auto & [key, mark] : marks_)
+    if (key.edge == edge) mark.answered = 0;
+}
+
 void Record::observe(const EdgeKey & edge, Resolution r, const QueueCoverage & c) {
   const auto it = marks_.find({edge, r});
   if (it == marks_.end()) return;

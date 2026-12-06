@@ -64,6 +64,9 @@ class Record {
   // The queue's deficit has fallen (the window moved past an old holiday): the mark's falls with it, so that a later hole is measured from what is
   // there now. Never raised.
   void observe(const EdgeKey &, Resolution, const QueueCoverage &);
+  // What was asked of an edge is not to be trusted (a stream that broke may have lost what it was to say): every mark of it is as old as can be, so that
+  // what a history offer says stays good for a time is asked for again. What was found empty stays so.
+  void expire(const EdgeKey &);
   // Whether the days `from`..`to` of the queue are found empty (no bars to be had).
   bool empty(const EdgeKey &, Resolution, int64_t from_day, int64_t to_day) const;
   // The oldest day of the run of days found empty that ends at `day` (closed spans that join, or one open to the past: the numeric minimum); `day` + 1 if
