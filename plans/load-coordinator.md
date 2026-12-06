@@ -1,12 +1,225 @@
 # The load coordinator
 
-Status: plan, nothing built.
+Status: steps 1 to 6 are built, with the second half of 5 (the `Live` offer: reading the realtime sources by edge, by tier and by published rate) and the stream's first adapter (Nordnet's lists) not yet. Step 6: `load/Stream.{h,cpp}` (`Streams`, `StreamSession`, `StreamAdapter`, `StreamOffer`: channels, health, a back-off per channel, the fall back to polling, the gap closed on a reconnect) and `Coordinator::expire()`/`Record::expire()`, tested with a scripted adapter in `LoadStreamTests.cpp`; nothing uses it yet. Step 5: Step 5: `load/Schedule.{h,cpp}`, the timing of the sources that are read as a whole as a pure state machine with an injected clock (a poll again an interval after the end of the last, the realtime sources together on the clock's grid; a backfill, a batch at a time while there is more, set going by every poll; a check on its own interval after the first poll), tested alone in `LoadScheduleTests.cpp`; `SourceRunner` is now threads that wait for it and do the work (a read blocks, so the executor stays a thread for each source); `Source::check()`/`checkInterval()` replace `MarketServerSource`'s use of `loadDetails()` as a timer. Not done: reading the realtime sources by edge by tier and by the rate they publish (the `Live` offer), and the streams (step 6), which need an adapter that is read edge by edge; no source is today. Steps 1 to 4: Step 4: `want(edges, period, visible)` (the first `visible` edges are Visible, the rest Margin), `wantWatched()` and `load/Watched.h` (`watchedEdges()`: what every portfolio holds, then what the lists name, each group once, as its members), the Browser calling both; every ask carries its tier and the queue is in tier order whatever the offer; per adapter a rolling minute of requests by tier, and a tier above Margin is held to `CoordinatorOptions::share` of the rate (Watched half, Background a quarter, at least one a minute) only while a tier above it has something queued for the same adapter, else it takes the whole rate; the rate is the longer of the pauses or `Offer::perMinute` where a provider publishes one. Steps 1 to 3: Step 3: `Need::goal` (`Goal::Window`, the app's, or `Goal::Everything` with the `feed` it is for), `Depth` and `gapBetween()` in the planner (the longest span of the offers that give the queue; for an offer that takes a range, a walk back one span at a time below the oldest bar until `kWalkEmptyDays` of what was found empty runs below it, each range recorded as a closed empty span so a hole in an old history is passed), `Record::emptyRunBelow()`, `Range` passed to `Adapter::fetch`, and `Coordinator::wantEverything()` (planned again after each answer, so a walk goes on by itself); nothing in the app calls it. Steps 1 and 2: Step 2: `src/load/Coordinator.{h,cpp}` (queue, pacing, retries, memory, the record, two injected clocks; a synchronous state machine with `want()`, `next()`, `fetch()`, `finished()`), `Adapter.h`, and `HistoryLoader` as a thin threaded wrapper (one worker thread, not one per adapter), tested with dummy adapters and a fake clock in `tests/LoadCoordinatorTests.cpp`. Step 1: `src/load/` has `Offer.h`, `Need.h`, `Record.{h,cpp}`, `RecordStore.h` (with `SqliteRecordStore.cpp`) and `Planner.{h,cpp}`: the offers as
+data, the record with its marks, empty spans and tallies, and the pure planner with the four gap rules, tested alone in `tests/LoadPlannerTests.cpp`. The five
+history adapters declare their offers (`HistoryProvider::offers()`, and `needFor()` where a period's queues are not what the provider gives), and
+`HistoryLoader` plans from them in place of `need()`/`lifetime()`/`batchSize()`, writing the record as answers come: an answer that does not close its gap is
+not asked for again in the session. The record is kept in `asked.sqlite` beside the summaries directory (a file of its own, not a table of the summary
+files: those are per dataset, behind an interface the server's MariaDB stores and the tests implement too; a cache that starts over on another schema), and
+the server keeps none until step 7. Steps 2 to 7 are not started.
 
 What the program loads, and when, is decided in several places. This plan puts the decisions in one, a **load coordinator** that works with
 every adapter through what the adapter *declares* (what it can give, at which resolutions, over which spans, for which edges, how often, in what
 batches) and that knows what is *wanted*, what is *held* and what was *asked*. An adapter then only says how to ask and how to read the answer; it
 is not a scheduler. The coordinator is a pure planner and a thin executor, so it can be tested with dummy adapters and a fake clock, without
 threads, sleeps or HTTP.
+
+## Where the scheduling is today
+
+| Where | What it decides |
+|---|---|
+| `SourceRunner` (`source/SourceRunner.cpp`) | One thread per source: `load()` every `refreshInterval()`, the realtime sources together on a grid of the clock, `loadDetails()` in batches every `detailsInterval()` until the source says there are no more. |
+| `HistoryLoader` (`history/HistoryLoader.cpp`) | The queue of the edges the Browser wants (the rows on screen and a margin), pacing between requests, retries, "missing", "refused", "offline", "later", batches of one provider and one request. |
+| `HistoryProvider` (`history/HistoryProvider.h`) | Per adapter, in code: `need()` (whether it can load an edge at all, which request an edge needs for a period, and whether the store has it already), `lifetime()` (how long a request stays good), `keep()` (the window the summary keeps), `batchSize()`, `pause()`. |
+| `Store::want()` | Reads the summary queues of the rows on screen from the disk into memory, on a thread of the store's own, under the memory budget of the queues. |
+| `periodCovered()` (`model/Period.cpp`) | Whether the queues the edge has cover a period: how far back they reach, and when they were fetched. |
+| Several adapters | Their own refresh intervals, retries after a failure and pauses between requests, and one that uses `loadDetails()` as a poll to see whether its list of instruments is out of date. |
+
+## What goes wrong
+
+- **A gap is not noticed.** `periodCovered()` measures a period back from the later of the queue's last bar and the day of the edge's quote
+  (`lastDayOf`), and accepts a first bar up to a third of the period late; it never looks between the first bar and the last. A request with no
+  lifetime is never repeated while it counts as covered. A program that was closed for ten days has its list source append today's bar to a daily
+  queue that ends ten days ago, and the month and the quarter draw a straight line over the hole: the queue's *last* bar is today's, so it looks
+  current, and the hole is inside it. (In an adapter whose daily request has no lifetime; the week, the day and the year have one and are asked
+  for again, so they cannot keep a gap.)
+- **`fetched` says when a queue changed, not when a request was answered.** The store sets it whenever any source writes a bar to the queue or
+  says its last bar again (`MemoryStore`): the list source does that to the daily queue every few minutes. A rule that reads it as "when the
+  history was last asked for" is wrong for every queue a list also writes to.
+- **Every adapter re-derives the same decisions**: the request a period needs, how long it stays good, what to do about a gap, how to pace. The
+  next adapter will do it again, and differently.
+- **Only what is on the screen is kept current.** A holding that is not in view is stale until it is.
+- **The decisions cannot be tested alone.** `tests/HistoryTests.cpp` needs a loader thread, a fake `Http`, a fake provider and waits to see
+  whether an edge was asked for; a rule such as "after ten days off, ask for the daily bars again" has no unit of its own to test.
+
+## The design
+
+Five things are kept apart.
+
+- **Offers**: what an adapter *can give*, and for which edges, declared as data.
+- **Needs**: what the program *wants*, derived from the rows shown, the holdings and the periods, by the coordinator, never by an adapter.
+- **Coverage**: what is *held*, from the summary (`Snapshot::coverage()`: the keys of the first and last bar, the count, when the queue last
+  changed), on the disk or in memory alike.
+- **The record of what was asked**: per edge and resolution, what the last history answer covered and what was found empty (below). It is kept
+  where the data is, so a restart plans from it as from the coverage.
+- **Time**: an injected clock, so that "now" is never read from the system inside a decision.
+
+Residency (which queues are in memory to be drawn) is not a load: the coverage counts a queue on the disk as held, so nothing is fetched for it,
+and `Store::want()` stays the mechanism that reads the queues of the rows on screen into memory under the memory budget. The coordinator calls it
+with the queues of the visible and margin needs, as the Browser does today; it is not an offer, and the planner does not plan it.
+
+### Offers (declared by an adapter)
+
+An adapter lists its offers, one per kind of request it can make. An offer is a plain struct:
+
+```cpp
+struct Offer {
+  int id;                              // the adapter's own number for the request
+  std::vector<std::string> datasets;   // the datasets whose edges it can load
+  std::function<bool(const Snapshot &, const EdgeKey &)> serves;  // whether it can load this edge (it has the id it asks by: an order book,
+                                       // a symbol, an identifier; the kind of instrument it is for); none: every edge of the datasets
+  std::vector<Resolution> gives;       // the resolutions an answer holds (a request may give several, and may give a coarser one than asked)
+  std::vector<Period> fills;           // the periods whose needs it may be used for; empty: any period that reads what it gives
+  std::chrono::seconds span;           // how far back from the newest bar an answer reaches (zero: one bar, today's)
+  bool byRange = false;                // a date range can be asked for; otherwise the answer is always the whole window of `span`
+  size_t edgesPerRequest = 1;          // how many edges one request takes
+  std::chrono::milliseconds pause{0};  // the wait after a request of this offer, if longer than the coordinator's
+  int cost = 1;                        // a relative cost of one request: the planner takes the cheapest offer that does the job
+  Freshness freshness;                 // how long what it gives stays good: a duration, `Settled` (history that does not change), or `Live`
+  EmptyAfter empty;                    // when an answer with nothing for a span counts as "there is nothing": a number of answers and a
+                                       // cut-off after the session (hours, for a provider that publishes late)
+};
+```
+
+What an adapter's `need()` decides about an edge today becomes data in two places. **Which edges** is `serves`: an offer for an edge the adapter
+cannot ask for is never planned (Nordnet's need an order book, Yahoo's a symbol, the funds' an identifier, every adapter's a listing). Where the
+kind of instrument changes the request (a fund's day and week are its daily bars at Nordnet), the adapter declares two offers whose `serves`
+split the kinds, not one offer that decides inside. **Which needs** is `fills`: an adapter whose bars are only wanted for some periods (Yahoo's
+daily bars for 3 and 10 years, since the list's daily bars serve the shorter ones) says so, and the planner does not take it for a hole in a
+month however cheap it is. Nordnet's full depth (one request for every resolution) is one offer whose `gives` are all of them.
+
+What the summary keeps of each resolution (`keep()` today) stays a declaration of its own per adapter, a number per resolution, and is not
+derived from the offers' spans: an offer added later that reaches further back must not lengthen a queue without anyone saying so.
+
+### Needs (derived by the coordinator)
+
+A need is: an edge, the period it is wanted for, the queues the period reads (`Period.h`: `readsOf`, `info().days`, `feeds`, `primary`; the table
+of periods is the one place that knows which resolution feeds which period), and a **tier**:
+
+1. **Visible**: the rows on screen.
+2. **Margin**: the rows around them.
+3. **Watched**: what the portfolios hold and what a watchlist names, even when not in view, so that a holding is current when the user looks.
+4. **Background**: anything else a policy wants kept (none to begin with).
+
+A need is met by any of the period's **primary** feeds (`PeriodInfo::primary`); a stand-in feed draws a trace but does not meet it. The Browser says
+the first two tiers as it does now (`want(edges, period)`); the watched set is read from the store.
+
+**Budgets.** Each adapter has a rate (requests per minute, declared where it publishes one, a constant otherwise). The visible tier may use all of
+it. Each lower tier has a ceiling, a share of the rate, and uses only what the tiers above leave in that minute, so a long fill of the watched set
+or the background cannot keep a visible row waiting and takes the whole rate when nothing is on the screen that needs loading.
+
+### The record of what was asked
+
+The store's `fetched` cannot say when a history was asked for (see above), so the coordinator keeps its own record, per edge and resolution,
+written when a history answer comes:
+
+- **The mark**: when the last answer of a history offer came for the queue (`answered`), the span it reached back to, and the queue's **deficit**
+  then: the weekdays between its first and last bar that have no bar (for a weekly queue, the weeks), read from the coverage
+  (`first_key`, `last_key`, `count`) and nothing else. The deficit is what the market's holidays and the provider's own holes come to, and is
+  accepted as it is when the answer comes.
+- **Empty spans**: an edge, a resolution and a span that a provider was asked for `EmptyAfter` times after the cut-off and had nothing for (a
+  delisting, a market shut for a reason no one told us of). It is not asked for again, and a restart does not ask again either.
+
+It is kept where the data is: in the app beside the summary's queues (a table of the summary file, which is a cache: its schema version is
+bumped and an old file starts over), on the server in the catalog's adapter state (`plans/server.md`: "what was loaded, when, how far"), which
+this is the shape of. In the coordinator's memory it is read once, then kept up to date as answers come.
+
+### The planner (a pure function)
+
+```cpp
+std::vector<Task> plan(const std::vector<Need> &, const CoverageView &, const AskedRecord &, const std::vector<Offer> &, const Memory &,
+                       NewestBar newest, Timestamp now);
+```
+
+For each need it finds what is missing, in this order:
+
+1. **Reach**: no primary queue reaches back over the period (the rule of `periodCovered()`), or the queue does not exist.
+2. **The end**: the queue's last bar is older than the newest bar there should be. `newest` is a function the planner is given: until a market
+   calendar exists (`plans/calendars.md`) it is the day of the edge's quote where the edge has one, and today only where it has none; a queue is
+   behind it when more than three calendar days are missing, so a weekend or one holiday is not a gap. An edge whose quote stops (a delisting) has
+   a reference that stops with it, so it is not asked for again day after day.
+3. **A hole inside**: the queue's deficit has grown by more than its tolerance since the mark (two weekdays for a daily queue, which lets Easter's
+   Friday and Monday and any single holiday through; one week for a weekly queue). It is read from the coverage alone, so a queue that is only on
+   the disk is checked without being read. Where the deficit falls (the window has moved past an old holiday) the coordinator lowers the mark's
+   deficit with it, so a later hole is measured from what is there now. An intraday window is not checked inside: it is replaced whole when it
+   goes stale.
+4. **Staleness**: the mark's `answered` is older than the offer's freshness (the day's intraday window after a quarter of an hour, a settled
+   history never). It is the record's time, never the queue's `fetched`, so a list writing today's bar does not make a history look fresh.
+
+A gap is asked for until an answer comes, and not for ever. Inside, an answer that did not fill the hole moves the mark and with it the accepted
+deficit, so the same hole is not seen again (rule 3 measures from the mark). At the end, an answer that brought nothing newer counts towards
+`EmptyAfter` (only answers after the offer's cut-off for the missing session count), and the span then goes to the empty spans. A span in the
+empty spans is never a gap.
+
+Then it picks the **cheapest offer** that `serves` the edge, whose `fills` allows the need's period, whose `gives` includes a primary feed of
+it, and whose `span` reaches back past the gap plus a margin: from the mark's last bar for a hole found by the deficit (where the queue is in memory
+the planner may read the keys of its bars and reach back only past the hole itself), from the last bar for the end. A gap of ten days takes the
+smallest offer that reaches back far enough, not the longest; where `byRange`, only the missing range is asked for. Needs for different edges that
+choose the same offer are grouped into one task of at most `edgesPerRequest`, in the order of their tier and then of the order they were wanted, so
+the rows on the screen come first. `Memory` (below) leaves out what is in flight, what failed for the session, and what waits for a time.
+
+A provider that answers with a coarser resolution than a need's primary feeds moves the mark of the resolutions it gave only. The need stays
+unmet; the planner tries the next offer that gives a primary feed, and where none is left the need is remembered as unmet for the session (in
+`Memory`, beside `Missing`), so it is not planned again until the next start. The stand-in it gave draws the trace meanwhile.
+
+A `Task` is an offer, its edges, a tier and a not-before time. The planner has no threads and reads no clock but the one it is given.
+
+### The executor
+
+The coordinator keeps the **memory** of the session that is not in the record: what is in flight, what an adapter said is missing (not asked
+again this session), who has refused (that adapter stops for the session), who is offline (all its tasks wait a time), which edges were answered
+"not ready" (they wait a time of their own and nothing else does), and the needs no offer could meet. These are the outcomes
+`HistoryProvider::Outcome` has today (`Ok`, `Missing`, `Refused`, `Offline`, `Later`), with the same meaning; what moves is who acts on them. What
+is *held* is never in the memory: it is the summary, and what was *asked* is the record, so after a restart the coordinator plans again from the
+disk.
+
+An adapter implements one call, which the coordinator makes from a worker of its own (one per adapter, as the history loader has one thread
+for all today, and the source runner one per source):
+
+```cpp
+virtual std::vector<Outcome> fetch(Store &, Http &, const Offer &, const std::vector<EdgeKey> &, const Wait &);
+```
+
+It writes what it gets to the store and says what happened to each edge, and which resolutions it gave. It does not queue, pace, retry, expire or
+remember. The coordinator writes the mark for each edge and resolution that was answered.
+
+### Polls and backfills (later)
+
+A source that is *loaded* (a list read every few minutes, the realtime sources together on a grid of the clock) is a different shape of the
+same idea: an offer with `Live` freshness for many edges at once and no need to name them. The coordinator can run those as **polls** (an interval,
+a grid, a retry after a failure) and the details of the instruments as **backfills** (a batch size, until done), so that the source runner's
+timers and `loadDetails()` go too, and a source that has no list to read no longer uses `loadDetails()` as a timer. That is the second half of
+the work, and the history comes first. A poll does not write the record: what it writes to a queue (today's bar) is not a history answer.
+
+### Realtime, and streams
+
+The realtime sources are to be read **as often as they allow**, and a source that can push is not to be polled at all. Only one adapter will push
+(the one with a stream); every other realtime source is **polled**, so the poll path is the one that carries the program and the stream is an
+optimisation for that one adapter, and the coordinator must work without it.
+
+- **Polls.** An adapter that is read by asking declares a `Live` offer with the least interval it allows (and the edges one request takes). The
+  coordinator reads it at that rate, the realtime sources together on the grid of the clock as the source runner does today (so that their
+  prices are of one moment), and spends a request on the edges that matter first (visible, then watched, then the rest) where one request names
+  one edge. The adapter's rate (above, under Budgets) is the limit, not a guess of the right interval: a source with a published limit (a price API
+  with a quota per minute, say) declares it, and the coordinator spends it, and no more, by tier as the history's requests are.
+- **Streams** (for the one adapter that has them: Nordnet's, a server-sent-events connection for each of its lists). A stream is made of **channels**: a
+  connection that carries the prices of a set of edges the adapter knows (WORLDMAP, COMMODITIES, FI_INDEX, SE_INDEX, NO_INDEX, DK_INDEX, DE_INDEX). There
+  is no subscription of edges and no limit: the adapter declares its channels (`StreamOffer`), the coordinator keeps all of them connected while the stream
+  is followed, and a channel carries what it carries (`StreamAdapter::carries(channel)`, asked when the channel opens, plus every edge a message names). The
+  coordinator **stops polling an edge while a healthy channel carries it** (a message or a heartbeat within `silence`). When a channel breaks (it says
+  so, or it is silent) the edges only it carried are polled at once, it is connected again with a back-off per channel (doubling for each break, starting
+  over when the channel says something), and when it is back the edges it carried have their **gap closed** by the history offers
+  (`Coordinator::expire()`: what was asked of them is no longer good): a stream is never trusted to have lost nothing. What a message writes is what a
+  poll writes (`setQuote`, the day's bar), so nothing that reads the store knows which was used.
+- **A channel for one instrument** (Nordnet has one: `market-data/v1/streaming/returns/<orderBookId>?period=...`). It fits the same model, a channel
+  that carries one edge, but each is a connection, so it is only for a handful of edges, never a tier's worth: the ones on screen that no list channel
+  carries, or an instrument the person has opened. The adapter declares them as channels that come and go (a later change: `StreamOffer` has fixed channels
+  today), with a ceiling of its own; everything else is a list channel or the poll path.
+- `Streams` (`load/Stream.h`) is the decisions, a state machine with an injected clock; `StreamSession` joins it to a `StreamAdapter` (`connect(channel)`,
+  `disconnect(channel)`, `carries(channel)`) and takes its events (`opened`, `message`, `heartbeat`, `dropped`, each of a channel, from any thread once a
+  real adapter has threads, under its owner's lock). The test adapter scripts connects, messages, silences and drops. The poll path that reads
+  `shouldPoll()` and `takePollNow()` is the `Live` offer of step 5's second half, which does not exist yet: the first user is Nordnet's adapter, which
+  also decides how a message becomes a quote and a bar.
 
 ## Where the scheduling is today
 
@@ -283,6 +496,10 @@ Each step is a pull request that keeps the program working.
 - **One planner, a worker per adapter**: the planning is one thread's work and cheap; the waiting is per adapter, as it is today, so that a slow
   adapter does not hold the others up. (Decided; the alternative of one thread for everything is simpler and wrong for a source that pauses
   for seconds between requests.)
+- **Where the app keeps the record** (decided): in `asked.sqlite` beside the summaries directory, not in a table of the summary files. The summary
+  store is per dataset behind an interface that the server's MariaDB store and the tests implement too, and the record is only a cache. The server's
+  record is the catalog's adapter state (step 7); until then a `market-server` restart plans from the coverage alone, which asks again for the
+  edges whose daily queues have holidays in them.
 - **Gaps from the coverage and a record, not from the bars** (decided): a queue on the disk is checked without being read, and the record is what
   makes a hole that cannot be filled stop being asked for. The price is the tolerance: a hole of two weekdays inside a daily queue is not seen until
   a calendar exists.

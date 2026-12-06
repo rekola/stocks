@@ -56,8 +56,8 @@ class NordnetHistory : public HistoryProvider {
   std::string dataset() const override;
   // Nordnet's edges, and the indicators' (Morningstar's prices, which Nordnet passes on): both are asked for by the order book.
   std::vector<std::string> datasets() const override;
-  std::optional<Need> need(const Snapshot &, const EdgeKey &, Period) const override;
-  std::chrono::milliseconds lifetime(int request) const override;
+  std::vector<load::Offer> offers() const override;
+  Period needFor(const Snapshot &, const EdgeKey &, Period) const override;
   std::optional<std::chrono::seconds> keep(Resolution) const override;
   Outcome load(Store &, Http &, const EdgeKey &, int request, const Wait &) override;
 

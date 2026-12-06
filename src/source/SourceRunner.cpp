@@ -32,7 +32,8 @@ class SourceRunner::Listener : public SourceListener {
 
 SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique_ptr<Source>> sources,
                            std::function<void()> onChanged, std::function<void(std::string)> onMessage,
-                           std::chrono::milliseconds realtimePeriod) {
+                           std::chrono::milliseconds realtimePeriod)
+    : schedule_(load::systemClock(), realtimePeriod) {
   // What each source says of its datasets' timeliness: a row follows the fastest kind it has (Group.h).
   for (const std::unique_ptr<Source> & source : sources) {
     const Timeliness how = source->timeliness();
@@ -44,62 +45,75 @@ SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique
       }
     }
   }
-  for (const std::unique_ptr<Source> & source : sources) status_.push_back({source->name(), source->datasetCodes(), std::nullopt, {}});
+  for (const std::unique_ptr<Source> & source : sources) {
+    status_.push_back({source->name(), source->datasetCodes(), std::nullopt, {}});
+    schedule_.add();  // all of them before any thread runs: the schedule is shared
+  }
   // A source of its own thread each, with an Http of its own: one that is slow or waits between requests does not hold up the others.
   size_t index = 0;
   for (std::unique_ptr<Source> & owned : sources) {
     https_.push_back(makeHttp());
-    threads_.emplace_back([this, index = index++, store, source = std::move(owned), http = https_.back().get(), onChanged, onMessage, realtimePeriod]() {
-      using Clock = std::chrono::steady_clock;
+    threads_.emplace_back([this, index = index++, store, source = std::move(owned), http = https_.back().get(), onChanged, onMessage]() {
+      const load::Clock clock = load::systemClock();
       Listener listener(stop_, mutex_, wake_, onChanged, onMessage);
-      // When the source is loaded again, and when it is asked for another batch of its details; max: not again.
-      Clock::time_point loadDue = Clock::now(), detailsDue = Clock::time_point::max();
       std::unique_lock lock(mutex_);
       while (!stop_) {
-        const Clock::time_point next = std::min(loadDue, detailsDue);
-        if (next == Clock::time_point::max()) return;  // nothing is refreshed: done
-        wake_.wait_until(lock, next, [this] { return stop_.load(); });
-        if (stop_) return;
+        const std::optional<load::Due> due = schedule_.next(index);
+        if (!due) return;  // nothing is refreshed: done
+        const int64_t wait = due->at - clock.steady_ms();
+        if (wait > 0) {
+          wake_.wait_for(lock, std::chrono::milliseconds(wait), [this] { return stop_.load(); });
+          if (stop_) return;
+          if (clock.steady_ms() < due->at) continue;
+        }
         lock.unlock();
-        if (loadDue <= Clock::now()) {
-          // A load that throws (a write the store refuses: data with no market) is said, and the schedule goes on: the
-          // next load, the details.
-          std::string thrown;
-          try {
-            source->load(*store, *http, listener);
-          } catch (const std::exception & e) {
-            thrown = e.what();
-          } catch (...) {
-            thrown = "failed";
+        switch (due->work) {
+          case load::Work::Poll: {
+            // A load that throws (a write the store refuses: data with no market) is said, and the schedule goes on: the next load, the details.
+            std::string thrown;
+            try {
+              source->load(*store, *http, listener);
+            } catch (const std::exception & e) {
+              thrown = e.what();
+            } catch (...) {
+              thrown = "failed";
+            }
+            if (!thrown.empty()) listener.message(source->name() + ": " + thrown);
+            if (!stop_) {  // a load that a stop cut short says nothing of the source
+              std::lock_guard status_lock(status_mutex_);
+              if (thrown.empty()) status_[index].last_load = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+              status_[index].error = thrown;
+            }
+            lock.lock();
+            schedule_.polled(index, {source->refreshInterval(), source->timeliness() == Timeliness::Realtime, source->checkInterval()});
+            break;
           }
-          if (!thrown.empty()) listener.message(source->name() + ": " + thrown);
-          if (!stop_) {  // a load that a stop cut short says nothing of the source
-            std::lock_guard status_lock(status_mutex_);
-            if (thrown.empty()) status_[index].last_load = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-            status_[index].error = thrown;
+          case load::Work::Backfill: {
+            bool more = false;  // after a throw, the details are asked for again after the next load
+            try {
+              more = source->loadDetails(*store, *http, listener);
+            } catch (const std::exception & e) {
+              listener.message(source->name() + ": " + e.what());
+            } catch (...) {
+              listener.message(source->name() + ": failed");
+            }
+            lock.lock();
+            schedule_.backfilled(index, more, source->detailsInterval());
+            break;
           }
-          const auto interval = source->refreshInterval();
-          if (source->timeliness() == Timeliness::Realtime && realtimePeriod.count() > 0) {
-            // The next multiple of the period on the clock: the realtime sources start together, whatever each load took.
-            const auto sinceEpoch = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
-            loadDue = Clock::now() + (realtimePeriod - sinceEpoch % realtimePeriod);
-          } else {
-            loadDue = interval.count() > 0 ? Clock::now() + interval : Clock::time_point::max();
+          case load::Work::Check: {
+            try {
+              source->check(*store, *http, listener);
+            } catch (const std::exception & e) {
+              listener.message(source->name() + ": " + e.what());
+            } catch (...) {
+              listener.message(source->name() + ": failed");
+            }
+            lock.lock();
+            schedule_.checked(index, source->checkInterval());
+            break;
           }
-          if (detailsDue == Clock::time_point::max()) detailsDue = Clock::now();  // a load may have found instruments to fill in
         }
-        if (!stop_ && detailsDue <= Clock::now()) {
-          bool more = false;  // after a throw, the details are asked for again after the next load
-          try {
-            more = source->loadDetails(*store, *http, listener);
-          } catch (const std::exception & e) {
-            listener.message(source->name() + ": " + e.what());
-          } catch (...) {
-            listener.message(source->name() + ": failed");
-          }
-          detailsDue = more ? Clock::now() + source->detailsInterval() : Clock::time_point::max();
-        }
-        lock.lock();
       }
     });
   }

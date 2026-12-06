@@ -16,7 +16,7 @@
 
 // What wants the history on the server, which has no screen to say which rows are on it (the application's loader is told by the browser,
 // HistoryLoader::want). A thread that goes through the edges of the Store in batches and, for each period, says to the loader what it wants:
-// the loader and the providers decide what is stored and what is asked (HistoryProvider::need and lifetime), so an edge that is full costs no
+// the loader and the providers decide what is stored and what is asked (the providers' offers and the planner, load/Planner.h), so an edge that is full costs no
 // request, one that the provider has no more of (Missing) is not asked again, and one that went stale is asked for again once its provider's
 // lifetime says it has. This class knows no provider and holds no rule about when an edge is due: it only offers every edge, again and again,
 // until it is stopped. (The load coordinator of plans/load-coordinator.md will replace it with the server's goal, "everything, then gapless".)

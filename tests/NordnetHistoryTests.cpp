@@ -327,8 +327,11 @@ TEST(a_wanted_edge_is_requested_again_once_its_request_has_expired_and_not_befor
   FakeHttp http;
   http.answer = [](const std::string &) { return ok(intraday("MIN_5", 3, 300, 9.5)); };
   NordnetHistory::Options o;
-  o.day_lifetime = std::chrono::milliseconds(150);
-  HistoryLoader loader(w.store, borrow(http), quickly(), [] {});
+  o.day_lifetime = std::chrono::seconds(60);
+  std::atomic<TimestampMs> clock{1'000'000'000'000};
+  HistoryLoader::Options options = quickly();
+  options.clock = [&] { return clock.load(); };
+  HistoryLoader loader(w.store, borrow(http), options, [] {});
   loader.addProvider(std::make_shared<NordnetHistory>(o));
   loader.want({a, b}, Period::Day);
   loader.waitIdle();
@@ -336,7 +339,7 @@ TEST(a_wanted_edge_is_requested_again_once_its_request_has_expired_and_not_befor
   loader.want({a, b}, Period::Day);
   loader.waitIdle();
   CHECK(http.urls.size() == 2);  // the store has the bars and the request is young
-  std::this_thread::sleep_for(std::chrono::milliseconds(250));
+  clock += 120'000;
   loader.want({a}, Period::Day);  // b is not wanted: it is not asked for, whatever its age
   loader.waitIdle();
   CHECK(http.urls.size() == 3 && http.urls[2].find("book-a") != std::string::npos);
@@ -354,13 +357,16 @@ TEST(an_expired_request_queued_again_by_want_is_fetched_and_not_dropped_as_done)
   FakeHttp http;
   http.answer = [](const std::string &) { return ok(intraday("MIN_5", 3, 300, 9.5)); };
   NordnetHistory::Options o;
-  o.day_lifetime = std::chrono::milliseconds(30);
-  HistoryLoader loader(w.store, borrow(http), quickly(), [] {});
+  o.day_lifetime = std::chrono::seconds(30);
+  std::atomic<TimestampMs> clock{1'000'000'000'000};
+  HistoryLoader::Options options = quickly();
+  options.clock = [&] { return clock.load(); };
+  HistoryLoader loader(w.store, borrow(http), options, [] {});
   loader.addProvider(std::make_shared<NordnetHistory>(o));
   for (size_t round = 1; round <= 3; round++) {
     loader.want({a}, Period::Day);  // expired since the last round: queued, popped by run() (which finds it in done_) and loaded
     loader.waitIdle();
     CHECK(http.urls.size() == round);
-    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    clock += 60'000;
   }
 }

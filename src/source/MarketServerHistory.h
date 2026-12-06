@@ -65,10 +65,8 @@ class MarketServerHistory : public HistoryProvider {
 
   std::string dataset() const override;
   std::vector<std::string> datasets() const override;
-  std::optional<Need> need(const Snapshot &, const EdgeKey &, Period) const override;
-  std::chrono::milliseconds lifetime(int) const override { return lifetime_; }
+  std::vector<load::Offer> offers() const override;
   std::optional<std::chrono::seconds> keep(Resolution) const override;
-  size_t batchSize() const override { return kBatch; }
   Outcome load(Store &, Http &, const EdgeKey &, int request, const Wait &) override;
   std::vector<Outcome> loadBatch(Store &, Http &, const std::vector<EdgeKey> &, int request, const Wait &) override;
 

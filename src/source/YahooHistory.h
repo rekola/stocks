@@ -21,8 +21,10 @@ class YahooHistory : public HistoryProvider {
   explicit YahooHistory(std::shared_ptr<YahooSession> session = std::make_shared<YahooSession>()) : session_(std::move(session)) {}
 
   std::string dataset() const override;
-  std::optional<Need> need(const Snapshot &, const EdgeKey &, Period) const override;
-  std::chrono::milliseconds lifetime(int) const override { return session_->pace().lifetime; }
+  std::vector<load::Offer> offers() const override;
+  // The daily queue first, whatever the period: the row's price, change and trace are made of it (Yahoo has no intraday bars, so the day and the week
+  // are its too). Only a queue counts as having it; the placeholder quote that an entry starts with is not data.
+  Period needFor(const Snapshot &, const EdgeKey &, Period) const override;
   Outcome load(Store &, Http &, const EdgeKey &, int request, const Wait &) override;
   // No pause of its own: the session paces every request, and the loader's own pause comes on top.
 

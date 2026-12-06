@@ -1,3 +1,4 @@
+#include "PlanHelper.h"
 #include "source/DatasetCodes.h"
 #include "TestFramework.h"
 
@@ -850,28 +851,29 @@ TEST(yahoo_history_loads_ten_years_of_weekly_bars_for_the_long_periods_once_the_
   auto history = yahoo.historyProvider();
   CHECK(history != nullptr);
   CHECK(history->dataset() == kYahooDataset);
-  const auto daily = history->need(*snapshot, edge, Period::Year);  // the daily bars (the fill has loaded them) are what the other periods need
-  CHECK(daily && daily->request == YahooHistory::kDaily && daily->stored);
-  const auto need = history->need(*snapshot, edge, Period::Year10);
-  CHECK(need && !need->stored);
-  CHECK(history->need(*snapshot, edge, Period::Year3));
+  const load::Record filled = answeredRecord(*snapshot, edge);
+  CHECK(!requestFor(*history, *snapshot, edge, Period::Year, filled));  // the daily bars (the fill has loaded them) are what the other periods need
+  const auto need = requestFor(*history, *snapshot, edge, Period::Year10, filled);
+  CHECK(need == YahooHistory::kWeekly);
+  CHECK(requestFor(*history, *snapshot, edge, Period::Year3, filled));
 
   std::string body = R"({"chart":{"result":[{"meta":{"gmtoffset":0},"timestamp":[)";
   std::string closes;
   const int weeks = 520;
   for (int i = 0; i < weeks; i++) {
-    body += (i ? "," : "") + std::to_string(1700000000 - 604800LL * (weeks - 1 - i));
+    body += (i ? "," : "") + std::to_string(1795192199 - 604800LL * (weeks - 1 - i));
     closes += (i ? "," : "") + std::to_string(10 + i % 7);
   }
   body += R"(],"indicators":{"quote":[{"open":[)" + closes + R"(],"high":[)" + closes + R"(],"low":[)" + closes + R"(],"close":[)" + closes +
           R"(],"volume":[)" + closes + "]}]}}]}}";
   http.urls.clear();
   http.answer = [&](const std::string &) { return ok(body); };
-  CHECK(history->load(*store, http, edge, need->request, [] { return true; }) == HistoryProvider::Outcome::Ok);
+  CHECK(history->load(*store, http, edge, *need, [] { return true; }) == HistoryProvider::Outcome::Ok);
   CHECK(http.urls.size() == 1 && http.urls[0].find("range=10y&interval=1wk") != std::string::npos);
   CHECK(store->snapshot()->candles(edge, Resolution::Week).candles.size() == static_cast<size_t>(weeks));
-  CHECK(history->need(*store->snapshot(), edge, Period::Year10)->stored);
-  CHECK(history->need(*store->snapshot(), edge, Period::Year3)->stored);
+  const load::Record weekly = answeredRecord(*store->snapshot(), edge);
+  CHECK(!requestFor(*history, *store->snapshot(), edge, Period::Year10, weekly));
+  CHECK(!requestFor(*history, *store->snapshot(), edge, Period::Year3, weekly));
   CHECK(periodView(*store->snapshot(), edge, Period::Year3, true).closes.size() > 100);
 
   http.answer = [](const std::string &) { return failed(429); };
@@ -934,4 +936,31 @@ TEST(a_browsers_user_agent_and_client_hints_name_the_same_chrome) {
   CHECK(hints.find("\"Google Chrome\";v=\"" + major + "\"") != std::string::npos);
   CHECK(hints.find("\"Chromium\";v=\"" + major + "\"") != std::string::npos);
   CHECK(hints.find("Brand\";v=\"") != std::string::npos);
+}
+
+namespace {
+// A source read once, with a check on an interval of its own.
+class CheckingSource : public Source {
+ public:
+  CheckingSource(std::atomic<int> & loads, std::atomic<int> & checks) : loads_(loads), checks_(checks) {}
+  std::string name() const override { return "checking"; }
+  std::string description() const override { return "test"; }
+  void load(Store &, Http &, SourceListener &) override { loads_++; }
+  void check(Store &, Http &, SourceListener &) override { checks_++; }
+  std::chrono::milliseconds checkInterval() const override { return std::chrono::milliseconds(15); }
+
+ private:
+  std::atomic<int> & loads_;
+  std::atomic<int> & checks_;
+};
+}  // namespace
+
+TEST(a_runner_checks_a_source_on_its_own_interval_and_loads_it_once) {
+  std::shared_ptr<Store> store = makeMemoryStore();
+  std::atomic<int> loads{0}, checks{0};
+  std::vector<std::unique_ptr<Source>> sources;
+  sources.push_back(std::make_unique<CheckingSource>(loads, checks));
+  SourceRunner runner(store, std::move(sources), [] {}, [](std::string) {});
+  for (int i = 0; i < 200 && checks < 4; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  CHECK(loads == 1 && checks >= 4);
 }

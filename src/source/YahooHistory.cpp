@@ -10,15 +10,31 @@ using nlohmann::json;
 
 std::string YahooHistory::dataset() const { return kYahooDataset; }
 
-std::optional<HistoryProvider::Need> YahooHistory::need(const Snapshot & snapshot, const EdgeKey & edge, Period period) const {
-  auto listing = snapshot.listing(edge);
-  if (!listing || listing->symbol.empty() || session_->isMissing(listing->symbol)) return std::nullopt;
-  // The daily queue first, whatever the period: the row's price, change and trace are made of it. Only a queue counts as having it; the placeholder
-  // quote that an entry starts with is not data.
-  const auto days = snapshot.coverage(edge, Resolution::Day);
-  if (!days || (period != Period::Year3 && period != Period::Year10)) return Need{kDaily, days.has_value(), days ? days->fetched : 0};
-  const Covered covered = periodCovered(snapshot, edge, period);
-  return Need{kWeekly, covered.covered, covered.fetched};
+Period YahooHistory::needFor(const Snapshot & snapshot, const EdgeKey & edge, Period period) const {
+  if (period == Period::Day || period == Period::Week || !snapshot.coverage(edge, Resolution::Day)) return Period::Quarter;
+  return period;
+}
+
+// A year of daily bars for the periods that read them, ten years of weekly ones for the 3 and the 10 years, by the listing's symbol (not one that Yahoo
+// has said it has none of).
+std::vector<load::Offer> YahooHistory::offers() const {
+  const auto session = session_;
+  const auto offer = [&](int id, Resolution gives, std::vector<Period> fills, int64_t span) {
+    load::Offer o;
+    o.id = id;
+    o.datasets = {dataset()};
+    o.serves = [session](const Snapshot & s, const EdgeKey & e) {
+      const auto listing = s.listing(e);
+      return listing && !listing->symbol.empty() && !session->isMissing(listing->symbol);
+    };
+    o.gives = {gives};
+    o.fills = std::move(fills);
+    o.span = load::days(span);
+    o.freshness = load::freshnessOf(session->pace().lifetime);
+    return o;
+  };
+  return {offer(kDaily, Resolution::Day, {Period::Month, Period::Quarter, Period::Year}, 365),
+          offer(kWeekly, Resolution::Week, {Period::Year3, Period::Year10}, 3650)};
 }
 
 bool YahooHistory::parse(const std::string & body, std::vector<Candle> & bars, std::string & error) {

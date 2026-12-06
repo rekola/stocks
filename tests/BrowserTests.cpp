@@ -2005,7 +2005,7 @@ TEST(the_history_loader_is_told_the_edges_of_the_positions_on_screen) {
       if (url.find("identifier/" + book + "?") != std::string::npos) return true;
     return false;
   };
-  CHECK(!asked("book-held") && !asked("book-other"));  // the first preset has neither
+  CHECK(asked("book-held") && !asked("book-other"));  // the first preset shows neither, but what is held is watched, shown or not
   app->execute("next-context");
   app->present();
   history->waitIdle();

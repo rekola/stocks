@@ -145,11 +145,23 @@ std::vector<Resolution> MarketServerHistory::resolutionsOf(int request) {
   }
 }
 
-std::optional<HistoryProvider::Need> MarketServerHistory::need(const Snapshot & snapshot, const EdgeKey & edge, Period period) const {
-  if (!snapshot.listing(edge)) return std::nullopt;
-  // What the store has for the period already (in memory, or the summary on the disk) is used until it has expired.
-  const Covered covered = periodCovered(snapshot, edge, period);
-  return Need{requestOf(period), covered.covered, covered.fetched};
+// A request for each queue the server keeps, as many edges at once as it takes; each is good for a few minutes, since the server changes only when it
+// ingests.
+std::vector<load::Offer> MarketServerHistory::offers() const {
+  const auto offer = [&](Request id, std::vector<Period> fills) {
+    load::Offer o;
+    o.id = id;
+    o.datasets = datasets();
+    o.serves = [](const Snapshot & s, const EdgeKey & e) { return s.listing(e).has_value(); };
+    o.gives = resolutionsOf(id);
+    o.fills = std::move(fills);
+    o.span = defaultKeep(o.gives.front()).value_or(std::chrono::seconds(0));
+    o.edgesPerRequest = kBatch;
+    o.freshness = load::freshnessOf(lifetime_);
+    return o;
+  };
+  return {offer(Intraday, {Period::Day}), offer(Hourly, {Period::Week}), offer(Daily, {Period::Month, Period::Quarter}),
+          offer(Weekly, {Period::Year, Period::Year3, Period::Year10})};
 }
 
 std::optional<std::chrono::seconds> MarketServerHistory::keep(Resolution resolution) const {

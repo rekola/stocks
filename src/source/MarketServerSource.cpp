@@ -131,9 +131,8 @@ void MarketServerSource::report(SourceListener & listener, const std::string & t
 
 void MarketServerSource::load(Store & store, Http & http, SourceListener & listener) { read(store, http, listener); }
 
-bool MarketServerSource::loadDetails(Store & store, Http & http, SourceListener & listener) {
+void MarketServerSource::check(Store & store, Http & http, SourceListener & listener) {
   if (history_->takeListOutOfDate() && !listener.cancelled()) read(store, http, listener);
-  return true;
 }
 
 void MarketServerSource::read(Store & store, Http & http, SourceListener & listener) {

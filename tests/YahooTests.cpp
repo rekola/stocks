@@ -1,3 +1,4 @@
+#include "PlanHelper.h"
 #include "TestFramework.h"
 
 #include "FakeHttp.h"
@@ -290,17 +291,16 @@ TEST(a_placeholder_is_replaced_by_the_first_real_quote_and_is_not_data) {
   // A placeholder is no queue: the edge needs the daily request, for every period, and the store has nothing of it.
   auto history = source.historyProvider();
   for (Period p : {Period::Day, Period::Quarter, Period::Year, Period::Year3, Period::Year10}) {
-    const auto need = history->need(*store->snapshot(), edge, p);
-    CHECK(need && need->request == YahooHistory::kDaily && !need->stored);
+    CHECK(requestFor(*history, *store->snapshot(), edge, p) == YahooHistory::kDaily);
   }
   // The first real answer: the chart's own last price at its own time.
   CHECK(history->load(*store, http, edge, YahooHistory::kDaily, [] { return true; }) == HistoryProvider::Outcome::Ok);
   const auto quote = store->snapshot()->quote(edge);
   CHECK(quote && quote->last == 6.444 && quote->time == 1795192199);
   CHECK(store->snapshot()->candles(edge, Resolution::Day).candles.size() > 400);
-  const auto need = history->need(*store->snapshot(), edge, Period::Quarter);
-  CHECK(need && need->stored && need->fetched > 0);
-  CHECK(history->need(*store->snapshot(), edge, Period::Year10)->request == YahooHistory::kWeekly);  // the daily bars are there: the weekly ones now
+  const load::Record record = answeredRecord(*store->snapshot(), edge);
+  CHECK(!requestFor(*history, *store->snapshot(), edge, Period::Quarter, record));
+  CHECK(requestFor(*history, *store->snapshot(), edge, Period::Year10, record) == YahooHistory::kWeekly);  // the daily bars are there: the weekly ones now
 }
 
 TEST(a_wanted_edge_with_only_a_placeholder_is_loaded_once_through_the_loader_and_then_has_bars) {
@@ -475,7 +475,7 @@ TEST(a_ticker_yahoo_has_none_of_is_not_asked_again_by_the_fill_or_the_loader) {
   source.load(*store, http, listener);
   CHECK(http.urls.size() == 5);
   const auto edge = *yahooEdge(*store->snapshot(), kNokia, "EUR", "XHEL");
-  CHECK(!source.historyProvider()->need(*store->snapshot(), edge, Period::Quarter));  // the loader does not even queue it
+  CHECK(!requestFor(*source.historyProvider(), *store->snapshot(), edge, Period::Quarter));  // the loader does not even queue it
   // An answer with no data is the same.
   auto other = makeMemoryStore();
   FakeHttp empty;

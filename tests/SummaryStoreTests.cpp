@@ -1,3 +1,4 @@
+#include "load/RecordStore.h"
 #include "AttributeView.h"
 #include "HistoryWorld.h"
 #include "Quotes.h"
@@ -937,12 +938,16 @@ TEST(the_loader_asks_the_summary_before_the_network_and_only_a_missing_or_expire
     if (url.find("MIN_5") != std::string::npos) return ok(answer("MIN_5", 12));
     return ok(answer("DAY", 95));
   };
+  const auto asked = load::makeMemoryRecordStore();  // what the loader asked, kept as a file would
   {
     auto store = std::shared_ptr<Store>(makeMemoryStore(d.options()));
     makeWorld(*store);
     for (const EdgeKey & k : {a, b}) store->setListing({k, "SYM", "", "book-" + std::to_string(k.base.value), "STOCK", "Name"});
     store->setQuote(b, {5, 4.9, 5.1, midnight(kLast) + 3600});  // b has a price and no queue
-    HistoryLoader loader(store, borrow(http), quickly(), [] {});
+    HistoryLoader::Options first = quickly();
+    first.clock = [&] { return d.now; };
+    first.record = asked;
+    HistoryLoader loader(store, borrow(http), first, [] {});
     loader.addProvider(std::make_shared<NordnetHistory>());
     loader.want({a}, Period::Quarter);  // a's daily queue is fetched
     loader.waitIdle();
@@ -959,6 +964,7 @@ TEST(the_loader_asks_the_summary_before_the_network_and_only_a_missing_or_expire
     auto store = std::shared_ptr<Store>(makeMemoryStore(d.options()));
     HistoryLoader::Options o = quickly();
     o.clock = [at] { return at; };
+    o.record = asked;
     HistoryLoader loader(store, borrow(http), o, [] {});
     loader.addProvider(std::make_shared<NordnetHistory>());
     body(loader, *store);
