@@ -58,10 +58,12 @@ reachable from where this was measured, and nothing here was checked against the
 What was not measured: the API's rate against a reference EUR/USD rate (the ECB hosts were not reachable from there, and the ECB
 source in this repo loads only the €STR).
 
-Change this implies, not made yet: `GoldApiSource`'s `currencies` becomes `{"USD"}` (halving the requests), the "made in euros
-and in dollars from gold-api.com" estimate of `PhysicalSource` is made in dollars and converted with the currency source's rate (or
-shows the dollar row only), and the comment in `GoldApiSource.h` that says the euro price "is the API's own and not a conversion of
-ours" is corrected. The gold row's mix with Nordnet's gold then meets gold-api's price through the same conversion.
+The change made with it: `GoldApiSource` asks for dollars only (its `currencies` default is `{"USD"}`; the argument stays, a test asks for
+EUR and USD to keep the path covered), which halves the requests (one a symbol); the comment that called the euro price "the API's own"
+is corrected. `PhysicalSource` is unchanged: it makes an edge for each currency a spot has in the store, so gold-api.com's gold now gives the
+dollar estimate only (a euro one comes from a spot another source has in euros, such as goldprice.dev's, and from nowhere else), and a
+euro price of a physical item is the portfolio's conversion of the dollar one. Not checked yet: goldprice.dev's other currencies (it asks
+for EUR and USD), by the same tests.
 
 ## The other case: prices from different markets
 
