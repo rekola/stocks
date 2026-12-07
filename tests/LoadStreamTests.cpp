@@ -165,3 +165,24 @@ TEST(stream_gives_up_a_connection_that_is_never_made) {
   r.session->tick();
   CHECK(r.adapter->count("connect WORLD") == 2);
 }
+
+TEST(stream_extra_channels_are_connected_kept_and_disconnected_as_they_are_named) {
+  Rig r;
+  r.start();
+  r.session->watch({"returns:a", "returns:b", "WORLD"});  // WORLD is the offer's: not an extra
+  r.session->tick();
+  CHECK(r.adapter->count("connect returns:a") == 1 && r.adapter->count("connect returns:b") == 1);
+  CHECK(r.adapter->count("connect WORLD") == 1);
+  r.session->events().opened("returns:a");
+  r.session->events().heartbeat("returns:a");
+  CHECK(r.session->streams().healthy("returns:a"));
+  r.session->watch({"returns:b"});
+  r.session->tick();
+  CHECK(r.adapter->count("disconnect returns:a") == 1 && r.adapter->count("disconnect returns:b") == 0);
+  CHECK(!r.session->streams().healthy("returns:a"));
+  r.session->events().message("returns:a", r.edges[0]);  // a late word of a channel gone: nothing
+  r.session->watch({});
+  r.session->tick();
+  CHECK(r.adapter->count("disconnect returns:b") == 1 && r.adapter->count("disconnect WORLD") == 0);
+  CHECK(r.session->streams().healthy("WORLD"));
+}

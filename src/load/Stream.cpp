@@ -52,6 +52,28 @@ void Streams::dropped(const std::string & channel) {
   if (c && c->state != State::Disconnected) break_(*c, false);
 }
 
+void Streams::setExtraChannels(const std::vector<std::string> & names) {
+  const auto fixed = [&](const std::string & n) { return std::find(offer_.channels.begin(), offer_.channels.end(), n) != offer_.channels.end(); };
+  std::vector<std::string> wanted;
+  for (const std::string & n : names)
+    if (!fixed(n) && std::find(wanted.begin(), wanted.end(), n) == wanted.end()) wanted.push_back(n);
+  for (const std::string & old : extra_) {
+    if (std::find(wanted.begin(), wanted.end(), old) != wanted.end()) continue;
+    const auto it = channels_.find(old);
+    if (it == channels_.end()) continue;
+    if (it->second.state != State::Disconnected || it->second.disconnect) to_close_.push_back(old);
+    carried_.erase(old);
+    channels_.erase(it);
+  }
+  for (const std::string & n : wanted)
+    if (channels_.find(n) == channels_.end()) {
+      Channel & c = channels_[n];
+      c.backoff = offer_.backoff_min;
+      // A name closed and wanted again before a step: the old connection goes first.
+    }
+  extra_ = std::move(wanted);
+}
+
 void Streams::break_(Channel & c, bool disconnect) {
   // What it carried is read by polling at once, and has a gap until the channel is back.
   std::vector<EdgeKey> edges;
@@ -92,6 +114,7 @@ StreamStep Streams::step(const std::function<std::vector<EdgeKey>(const std::str
   StreamStep out;
   const int64_t now = clock_.steady_ms();
   const auto want_again = [&](int64_t at) { out.until = out.until ? std::min(*out.until, at) : at; };
+  for (const std::string & name : std::exchange(to_close_, {})) out.disconnect.push_back(name);
   for (auto & [name, c] : channels_) {
     if (!following_) {
       if (c.state != State::Disconnected) {

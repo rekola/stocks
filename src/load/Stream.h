@@ -73,6 +73,11 @@ class Streams {
   void heartbeat(const std::string & channel);
   void dropped(const std::string & channel);
 
+  // The channels beyond the offer's, which come and go with what the person looks at (an adapter's single-instrument channels): exactly these, besides
+  // the offer's, are kept. A new one is connected by the next `step()`, one no longer named is disconnected by it and forgotten (what it carried is not
+  // read by polling for it: it was not followed for the sake of a gap). An offer's channel is never removed by this, and a name the offer has is ignored.
+  void setExtraChannels(const std::vector<std::string> & names);
+
   // `carries` is what the adapter says a channel carries, asked when a channel breaks and when it is back.
   StreamStep step(const std::function<std::vector<EdgeKey>(const std::string &)> & carries);
   // Whether an edge is read by polling now: unless a healthy channel carries it (it has been named by a message, or is on a healthy channel's list).
@@ -101,6 +106,8 @@ class Streams {
   StreamOffer offer_;
   bool following_ = false;
   std::map<std::string, Channel> channels_;
+  std::vector<std::string> extra_;       // the channels set by setExtraChannels()
+  std::vector<std::string> to_close_;    // removed extra channels to be disconnected by the next step
   std::map<std::string, std::vector<EdgeKey>> carried_;  // what a healthy channel carries, as the adapter said when it opened
 };
 
@@ -110,6 +117,8 @@ class StreamSession {
   // `expire` is told of the edges whose gap is to be closed (the coordinator's `expire()`).
   StreamSession(std::shared_ptr<StreamAdapter>, Clock, std::function<void(const std::vector<EdgeKey> &)> expire);
   void follow(bool on) { streams_.follow(on); }
+  // The extra channels now wanted (`Streams::setExtraChannels()`), for the next `tick()`.
+  void watch(const std::vector<std::string> & channels) { streams_.setExtraChannels(channels); }
   StreamEvents & events() { return events_; }
   // Does what is due; the time to call again (steady, ms), if any.
   std::optional<int64_t> tick();
