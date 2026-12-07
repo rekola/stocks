@@ -964,3 +964,64 @@ TEST(a_runner_checks_a_source_on_its_own_interval_and_loads_it_once) {
   for (int i = 0; i < 200 && checks < 4; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
   CHECK(loads == 1 && checks >= 4);
 }
+
+namespace {
+// A source of three polls, each on an interval of its own: the first two quick, the last once. `refuse`: the one that says it was refused.
+class PollingSource : public Source {
+ public:
+  PollingSource(std::mutex & m, std::vector<std::string> & log, std::string refuse = "") : m_(m), log_(log), refuse_(std::move(refuse)) {}
+  std::string name() const override { return "polling"; }
+  std::string description() const override { return "test"; }
+  void load(Store &, Http &, SourceListener &) override {
+    std::lock_guard l(m_);
+    log_.push_back("load");
+  }
+  std::vector<SourcePoll> polls() const override { return {{"fast", std::chrono::milliseconds(20)}, {"slow", std::chrono::milliseconds(200)}, {"once", std::chrono::milliseconds(0)}}; }
+  PollResult poll(const std::string & name, Store &, Http &, SourceListener &) override {
+    std::lock_guard l(m_);
+    log_.push_back(name);
+    return name == refuse_ ? PollResult::Refused : PollResult::Done;
+  }
+
+ private:
+  std::mutex & m_;
+  std::vector<std::string> & log_;
+  std::string refuse_;
+};
+}  // namespace
+
+TEST(a_runner_reads_each_poll_of_a_source_on_its_own_interval_and_never_the_whole_load) {
+  std::shared_ptr<Store> store = makeMemoryStore();
+  std::mutex m;
+  std::vector<std::string> log;
+  std::vector<std::unique_ptr<Source>> sources;
+  sources.push_back(std::make_unique<PollingSource>(m, log));
+  SourceRunner runner(store, std::move(sources), [] {}, [](std::string) {});
+  const auto count = [&](const std::string & what) {
+    std::lock_guard l(m);
+    return std::count(log.begin(), log.end(), what);
+  };
+  for (int i = 0; i < 300 && count("fast") < 5; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  // The first read of each is at the start, in order; "once" is read once, "load" never, and the quick one many times before the slow one is read again.
+  CHECK(count("fast") >= 5 && count("slow") >= 1 && count("once") == 1 && count("load") == 0);
+  std::vector<std::string> seen;
+  {
+    std::lock_guard l(m);
+    seen = log;
+  }
+  CHECK(seen.size() >= 3 && seen[0] == "fast" && seen[1] == "slow" && seen[2] == "once");
+  CHECK(count("slow") <= count("fast") / 3 + 1);
+}
+
+TEST(a_refusal_of_one_poll_holds_back_the_others_of_its_source) {
+  std::shared_ptr<Store> store = makeMemoryStore();
+  std::mutex m;
+  std::vector<std::string> log;
+  std::vector<std::unique_ptr<Source>> sources;
+  sources.push_back(std::make_unique<PollingSource>(m, log, "slow"));
+  SourceRunner runner(store, std::move(sources), [] {}, [](std::string) {});
+  std::this_thread::sleep_for(std::chrono::milliseconds(400));
+  std::lock_guard l(m);
+  // Read at the start in order until "slow" was refused: then none is read, "fast" (due every 20 ms) and "once" (due at the start) included, for a minute at least.
+  CHECK((log == std::vector<std::string>{"fast", "slow"}));
+}

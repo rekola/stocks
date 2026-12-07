@@ -47,7 +47,7 @@ SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique
   }
   for (const std::unique_ptr<Source> & source : sources) {
     status_.push_back({source->name(), source->datasetCodes(), std::nullopt, {}});
-    schedule_.add();  // all of them before any thread runs: the schedule is shared
+    schedule_.add(source->polls().size());  // all of them before any thread runs: the schedule is shared
   }
   // A source of its own thread each, with an Http of its own: one that is slow or waits between requests does not hold up the others.
   size_t index = 0;
@@ -55,6 +55,7 @@ SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique
     https_.push_back(makeHttp());
     threads_.emplace_back([this, index = index++, store, source = std::move(owned), http = https_.back().get(), onChanged, onMessage]() {
       const load::Clock clock = load::systemClock();
+      const std::vector<SourcePoll> polls = source->polls();  // none: the whole source is one poll
       Listener listener(stop_, mutex_, wake_, onChanged, onMessage);
       std::unique_lock lock(mutex_);
       while (!stop_) {
@@ -71,8 +72,10 @@ SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique
           case load::Work::Poll: {
             // A load that throws (a write the store refuses: data with no market) is said, and the schedule goes on: the next load, the details.
             std::string thrown;
+            PollResult result = PollResult::Done;
             try {
-              source->load(*store, *http, listener);
+              if (polls.empty()) source->load(*store, *http, listener);
+              else result = source->poll(polls.at(due->poll).name, *store, *http, listener);
             } catch (const std::exception & e) {
               thrown = e.what();
             } catch (...) {
@@ -84,8 +87,17 @@ SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique
               if (thrown.empty()) status_[index].last_load = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
               status_[index].error = thrown;
             }
+            // Between two polls the source's own pause, as between its requests (cut short when the runner stops).
+            if (!stop_ && !polls.empty() && source->pollPause().count() > 0) listener.pause(source->pollPause());
             lock.lock();
-            schedule_.polled(index, {source->refreshInterval(), source->timeliness() == Timeliness::Realtime, source->checkInterval()});
+            schedule_.polled(index, due->poll,
+                             {polls.empty() ? source->refreshInterval() : polls.at(due->poll).interval, source->timeliness() == Timeliness::Realtime, source->checkInterval()});
+            // A refusal is for the whole provider: nothing of it is read again before its refresh interval, or its longest poll if it has none.
+            if (result == PollResult::Refused) {
+              std::chrono::milliseconds back_off = source->refreshInterval();
+              for (const SourcePoll & p : polls) back_off = std::max(back_off, p.interval);
+              schedule_.refused(index, std::max(back_off, std::chrono::milliseconds(60000)));
+            }
             break;
           }
           case load::Work::Backfill: {

@@ -492,8 +492,14 @@ Each step is a pull request that keeps the program working.
    the record is in the database (`load/RecordStore.h`: `asked.sqlite` in the SQLite backend's directory, the `load_marks`/`load_spans`/`load_tallies`
    tables in MariaDB, `market::recordStoreOf()`), so a restart does not ask again for what was answered. A request that reached the whole gap and
    brought only part of it (`Answer::reached`) records that nothing is older, so the walk stops and staleness can be asked again. Coverage is the
-   summary queues'. **Outside this plan:** `plans/server.md`'s discovery schedule, each list on its own interval, as polls; and a market calendar,
-   which makes the gap rules exact.
+   summary queues'. **Outside this plan:** a market calendar, which makes the gap rules exact.
+8. **Discovery as polls** (done): a source declares the parts it reads (`Source::polls()`: a name and an interval each; Nordnet's lists: a list's own
+   `interval`, else the refresh interval) and `Source::poll(name)` reads one; `load::Schedule` keeps a timer for each poll of a source (`add(polls)`,
+   `polled(source, poll, pace)`), so a fund list that is priced once an hour is not skipped from inside a load made every five minutes. `SourceRunner` waits
+   for the schedule and runs the polls on the source's thread, with the source's own pause between two (`pollPause()`); a poll that says `Refused` (403, 429)
+   holds back every poll of that source for at least a minute (`Schedule::refused`). `load()` stays what reads every list that is due, in a row, for a caller
+   that has no schedule. The polls are blocking reads on a thread of their own, so they are not requests of the coordinator's queue: the coordinator
+   plans what is asked of edges, the schedule what is read as a whole.
 
 ## Decisions and open questions
 

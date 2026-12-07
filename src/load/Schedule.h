@@ -32,19 +32,25 @@ enum class Work : uint8_t { Poll, Backfill, Check };
 
 struct Due {
   Work work = Work::Poll;
-  int64_t at = 0;  // steady ms: not before
+  int64_t at = 0;    // steady ms: not before
+  size_t poll = 0;   // Work::Poll: which of the source's polls (a source that reads several parts, each on a timer of its own: the lists of a discovery)
 };
 
 class Schedule {
  public:
   explicit Schedule(Clock clock, std::chrono::milliseconds grid = std::chrono::seconds(20)) : clock_(std::move(clock)), grid_(grid) {}
 
-  // A source, in the order they are given: its first poll is due now. Returns its number.
-  size_t add();
+  // A source, in the order they are given: its first poll is due now. Returns its number. A source has `polls` of them (one by default), each on a timer
+  // of its own and each due now at the start; on a tie the first is first.
+  size_t add(size_t polls = 1);
   // What the source does next, and not before when; none when nothing is scheduled (a source that polls once and has nothing to fill in).
   std::optional<Due> next(size_t source) const;
   // A poll ended (however it went): when the next is, and a backfill is due now if none is scheduled; the check starts with the first.
-  void polled(size_t source, const Pace &);
+  void polled(size_t source, const Pace & pace) { polled(source, 0, pace); }
+  // The same for one of a source's polls: only its own timer moves.
+  void polled(size_t source, size_t poll, const Pace &);
+  // The provider refused (403, 429): none of the source's polls is due before `back_off` from now, whatever its own timer said.
+  void refused(size_t source, std::chrono::milliseconds back_off);
   // A batch of the backfill ended: another after `again` if there is more, else it waits for the next poll.
   void backfilled(size_t source, bool more, std::chrono::milliseconds again);
   // A check ended: the next after `again`.
@@ -53,7 +59,8 @@ class Schedule {
  private:
   static constexpr int64_t kNone = INT64_MAX;
   struct Timers {
-    int64_t poll = 0, backfill = kNone, check = kNone;
+    std::vector<int64_t> polls;  // one timer for each of the source's polls
+    int64_t backfill = kNone, check = kNone;
     bool checking = false;
   };
   Clock clock_;

@@ -28,6 +28,13 @@ class SourceListener {
   }
 };
 
+// One part of what a source reads, on a timer of its own: a discovery list that is priced once a day beside one that is read every few minutes.
+struct SourcePoll {
+  std::string name;
+  std::chrono::milliseconds interval{0};  // read again this long after the end of the last read; zero: once
+};
+enum class PollResult { Done, Refused };  // Refused: the provider refused (403, 429): the source's other polls wait too
+
 // A data adapter: reads one provider and writes what it finds into the store, as its own dataset. Blocking; the
 // SourceRunner gives it a thread. The user picks which adapters run.
 class Source {
@@ -42,6 +49,13 @@ class Source {
   // see `suppliesAllDataClash`).
   virtual bool suppliesAllData() const { return false; }
   virtual void load(Store &, Http &, SourceListener &) = 0;
+  // The parts it reads, each on a timer of its own (load::Schedule): `poll()` reads one of them, and `load()` and `refreshInterval()` are not used by a
+  // runner then (`load()` stays what reads them all in a row, for a caller that has no schedule). Empty (the default): the whole source is one poll, `load()`
+  // every `refreshInterval()`.
+  virtual std::vector<SourcePoll> polls() const { return {}; }
+  virtual PollResult poll(const std::string & /*name*/, Store &, Http &, SourceListener &) { return PollResult::Done; }
+  // The wait after a poll, before the next (the source's pause between its requests, kept between its polls).
+  virtual std::chrono::milliseconds pollPause() const { return std::chrono::milliseconds(0); }
   // How timely what this source writes is (Group.h): the runner says it as a fact of each of the datasets above, and a row follows the fastest kind it has a
   // price of. A realtime source is loaded often, and together with the other realtime sources, on a grid of the clock (SourceRunner), so that their prices are
   // of the same moment; its own `refreshInterval` is not asked. Unknown (it says nothing) unless the source says otherwise.
