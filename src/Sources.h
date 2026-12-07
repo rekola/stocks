@@ -56,7 +56,8 @@ bool makeSources(const std::vector<std::string> & names, const Environment & env
 std::shared_ptr<load::StreamAdapter> makeStreamAdapter(const std::vector<std::unique_ptr<Source>> & sources, Store & store);
 
 // THE ONE PLACE THE STREAM IS WIRED (the application's main.cpp and the server's Runtime both call it, before any source runs): makes the adapter, has the
-// loader follow it (`HistoryLoader::followStreams`) and gives the adapter the loader's `streamEvents()`; `say` is what its connections tell a person. Null
+// loader follow it (`HistoryLoader::followStreams`) and gives the adapter the loader's `streamEvents()`; `say` is what its connections tell a person, `changed` what it calls (any thread) after it wrote prices to the store: the program tells its display (the stream writes
+// to the store itself, so nothing else would). Null
 // where no source pushes. The handle ends the adapter's connections when it goes, and must go BEFORE the loader does (the adapter's threads call into it):
 // declare it after the loader, or reset it first.
 class StreamHandle {
@@ -78,6 +79,6 @@ class StreamHandle {
   ChannelsFor channels_for_;
 };
 std::unique_ptr<StreamHandle> followStream(HistoryLoader & loader, const std::vector<std::unique_ptr<Source>> & sources, Store & store,
-                                           std::function<void(const std::string &)> say);
+                                           std::function<void(const std::string &)> say, std::function<void()> changed = {});
 
 }  // namespace sources
