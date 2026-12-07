@@ -7,6 +7,7 @@
 #include "source/Sse.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <chrono>
 #include <functional>
 #include <map>
@@ -79,7 +80,8 @@ class NordnetStream : public load::StreamAdapter {
     // What to show a person: "nordnet stream: WORLDMAP: HTTP 403".
     std::function<void(const std::string &)> say;
   };
-  // Where the events go. Before the first `connect()`.
+  // Where the events go. A connection made before this waits for it (its thread does, `connect()` never does), so the owner may start following the stream
+  // (`HistoryLoader::followStreams()`, which connects at once) and hand over its `streamEvents()` after.
   void attach(load::StreamEvents & events) { attach(events, Hooks()); }
   void attach(load::StreamEvents &, Hooks);
 
@@ -129,6 +131,7 @@ class NordnetStream : public load::StreamAdapter {
   Options options_;
 
   mutable std::mutex mutex_;
+  std::condition_variable attached_;  // events_ was set, or a connection was stopped (mutex_)
   load::StreamEvents * events_ = nullptr;
   Hooks hooks_;
   std::map<std::string, std::shared_ptr<Connection>> live_;  // by channel

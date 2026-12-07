@@ -2,6 +2,7 @@
 
 #include "market/Api.h"
 #include "market/HistoryDriver.h"
+#include "Sources.h"
 #include "history/HistoryLoader.h"
 #include "model/Store.h"
 #include "source/Source.h"
@@ -82,6 +83,7 @@ class Runtime {
   std::unique_ptr<ApiServer> api_;
   mutable std::mutex mutex_;  // the three below
   std::unique_ptr<HistoryLoader> loader_;
+  std::unique_ptr<sources::StreamHandle> stream_;  // the loader's stream adapter's connections: ended before the loader goes
   std::unique_ptr<SourceRunner> runner_;
   std::unique_ptr<HistoryDriver> driver_;
   std::atomic<bool> ready_{false}, stopping_{false};

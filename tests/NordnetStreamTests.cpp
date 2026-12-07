@@ -707,3 +707,21 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
   CHECK(adapter->connections() == 0);
   adapter->closeAll();
 }
+
+TEST(a_connection_made_before_the_events_are_attached_waits_for_them_and_one_closed_meanwhile_never_opens) {
+  Discovery found({"indices-de"}, {{"DE_INDEX", fixture("indicators-de-index.json")}});
+  Server server;
+  server.plan("DE_INDEX", {200, pieces(fixture("stream-de-index.txt"), 300), true});
+  server.plan("WORLDMAP", {200, {kHeartbeat}, true});
+  Recorder recorder;
+  nordnet::NordnetStream adapter(*found.store, found.source->books(), [&] { return std::make_unique<ScriptedHttp>(server); }, nordnet::NordnetStream::Options());
+  adapter.connect("DE_INDEX");  // as `followStreams` does, before the owner has the events to give
+  adapter.connect("WORLDMAP");
+  adapter.disconnect("WORLDMAP");
+  std::this_thread::sleep_for(50ms);
+  CHECK(server.connections("DE_INDEX") == 0 && server.connections("WORLDMAP") == 0);  // nothing was opened that nobody could hear
+  adapter.attach(recorder);
+  CHECK(waitFor([&] { return recorder.count("opened DE_INDEX") == 1 && recorder.count("message DE_INDEX") == 7; }));
+  CHECK(server.connections("WORLDMAP") == 0 && recorder.count("opened WORLDMAP") == 0 && recorder.count("dropped WORLDMAP") == 0);
+  adapter.closeAll();
+}

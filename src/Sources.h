@@ -3,7 +3,9 @@
 #include "source/InstrumentLists.h"
 #include "source/Source.h"
 
+#include <functional>
 #include <memory>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -11,6 +13,8 @@
 // both build their sources here, so the server is not a second list that drifts from the first). A name is what the user picks a source
 // with (`--source`, `"sources"` in market.json); `funds:NAME` and `metals:NAME` are the fund and metal adapters with the schema NAME (the
 // data directory's data/funds/NAME.json, or a schema file by its path).
+class HistoryLoader;
+
 namespace sources {
 
 // Which program a source is built for. Only where a source has something to say it differs: Nordnet's history is the recent windows of the
@@ -47,13 +51,28 @@ std::unique_ptr<Source> makeSource(const std::string & name, const Environment &
 // (`suppliesAllDataClash`) are refused. False, with `error` as a sentence for the person who typed the names, and `out` empty.
 bool makeSources(const std::vector<std::string> & names, const Environment & environment, std::vector<std::unique_ptr<Source>> & out, std::string & error);
 
-// THE ONE PLACE THE STREAM IS WIRED (nothing calls it yet): the stream adapter of the sources that run, made for the store they write to, or null where none of
-// them pushes (today only Nordnet's does: `Source::streamAdapter`). What the program does with it, when the poll path that reads `shouldPoll()` is there:
-//   auto adapter = sources::makeStreamAdapter(sources, store);
-//   load::StreamSession session(adapter, clock, expire);      // `expire`: the coordinator's `expire()`
-//   adapter->attach(session.events(), {&sessionLock, wake, say});  // before the first tick; every call on `session` under `sessionLock`
-//   session.follow(true);  then  session.tick()  now and when the time it returns, or `wake`, comes
-// and, before the session goes, `adapter->closeAll()` (see NordnetStream.h). What it needs of the app is in the report that came with this.
+// The stream adapter of the sources that run, made for the store they write to, or null where none of them pushes (today only Nordnet's does:
+// `Source::streamAdapter`).
 std::shared_ptr<load::StreamAdapter> makeStreamAdapter(const std::vector<std::unique_ptr<Source>> & sources, Store & store);
+
+// THE ONE PLACE THE STREAM IS WIRED (the application's main.cpp and the server's Runtime both call it, before any source runs): makes the adapter, has the
+// loader follow it (`HistoryLoader::followStreams`) and gives the adapter the loader's `streamEvents()`; `say` is what its connections tell a person. Null
+// where no source pushes. The handle ends the adapter's connections when it goes, and must go BEFORE the loader does (the adapter's threads call into it):
+// declare it after the loader, or reset it first.
+class StreamHandle {
+ public:
+  explicit StreamHandle(std::function<void()> close) : close_(std::move(close)) {}
+  ~StreamHandle() { close(); }
+  StreamHandle(const StreamHandle &) = delete;
+  StreamHandle & operator=(const StreamHandle &) = delete;
+  void close() {
+    if (auto close = std::exchange(close_, nullptr)) close();
+  }
+
+ private:
+  std::function<void()> close_;
+};
+std::unique_ptr<StreamHandle> followStream(HistoryLoader & loader, const std::vector<std::unique_ptr<Source>> & sources, Store & store,
+                                           std::function<void(const std::string &)> say);
 
 }  // namespace sources

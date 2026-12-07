@@ -173,6 +173,8 @@ int main(int argc, char ** argv) {
   // A source that has the history of what it found, but not with the rest, hands the loader what loads it when it is wanted. This is
   // before any source has run: each source is asked for it once, here.
   for (const auto & s : sources) history->addProvider(s->historyProvider());
+  // The stream of the source that pushes (Nordnet's lists), kept by the loader; its connections end before the loader goes (declared after it).
+  const auto stream = sources::followStream(*history, sources, *store, [&inbox](const std::string & text) { inbox.post(SourceMessage{text}); });
   Browser browser(*app, store, icons, history);
   SourceRunner runner(
       store, std::move(sources), [&inbox] { inbox.post(StoreChanged{}); },
