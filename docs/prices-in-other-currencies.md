@@ -104,7 +104,7 @@ last tick 15:29:13), inverted to units of the currency per dollar:
 | JPY | 160.361 | 160.340 | |
 
 goldprice.dev's rates follow the market: within 0.1% of Nordnet's, which a 15-minute delay accounts for. gold-api's 0.9241 is a rate that has
-not moved in hours, 0.4% off, about €15 an ounce of gold: it sits near the day's high, and at no other time of the day is it the rate.
+not moved in hours, 0.4% off, about €15 an ounce of gold: it is inside the day's range, near its high, so it may have been right once, and is not now.
 Neither is a reason to take a euro price from the source. The rate to convert with is the one we already have, realtime, from Nordnet.
 
 
