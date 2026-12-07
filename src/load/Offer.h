@@ -18,7 +18,7 @@ struct Freshness {
   Kind kind = Kind::Settled;
   std::chrono::seconds good{0};  // Lasts: how long after an answer it is asked for again
   static Freshness settled() { return {Kind::Settled, std::chrono::seconds(0)}; }  // history that does not change: never asked for again for staleness
-  static Freshness live() { return {Kind::Live, std::chrono::seconds(0)}; }        // read by polling (the plan's second half), never planned as history
+  static Freshness live() { return {Kind::Live, std::chrono::seconds(0)}; }        // read by polling (Coordinator::wantLive), never planned as history
   static Freshness lasts(std::chrono::seconds s) { return {Kind::Lasts, s}; }
 };
 
@@ -49,6 +49,11 @@ struct Offer {
   int perMinute = 0;                            // the rate the provider publishes, in requests a minute (zero: none is published, the pause is the rate)
   int cost = 1;                                 // a relative cost of one request: the planner takes the cheapest offer that does the job
   Freshness freshness;                          // how long what it gives stays good
+  // A `Live` offer (what is read by asking, an edge's price): the least time between two reads of one edge, and whether the reads of all its edges fall on the grid
+  // of the clock (the multiples of `interval` since the epoch, so that the prices of the realtime sources are of one moment) and not `interval` after the last.
+  // Such an offer gives no bars (`gives` is empty): it is never planned as history, and it writes what a poll writes (the quote, the day's bar).
+  std::chrono::milliseconds interval{0};
+  bool onGrid = false;
   EmptyAfter empty;                             // when nothing for a span is "there is nothing"
   int adapter = 0;                              // which adapter declared it (the coordinator's number; ids are only unique within one adapter)
 };

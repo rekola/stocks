@@ -520,6 +520,116 @@ TEST(coordinator_everything_is_planned_a_slice_of_edges_at_a_time_and_every_edge
   CHECK(a->calls.size() == asked);
 }
 
+// ---- live reads (the second half of step 5)
+
+namespace {
+Offer liveOffer(Dummy & d, int id, int64_t interval_ms, bool grid = false) {
+  Offer o = d.offer(id, 1);
+  o.gives.clear();
+  o.freshness = Freshness::live();
+  o.interval = Millis(interval_ms);
+  o.onGrid = grid;
+  return o;
+}
+// Asks what is ready now; false if nothing was.
+bool poll(Rig & r, Coordinator & c) {
+  Next n = c.next();
+  if (!n.batch) return false;
+  c.finished(*n.batch, c.fetch(*n.batch, r.http, r.wait()));
+  return true;
+}
+}  // namespace
+
+TEST(coordinator_reads_a_live_edge_again_an_interval_after_the_last_and_not_before) {
+  Rig r;
+  const EdgeKey k = r.edge();
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  a->offered = {liveOffer(*a, 7, 20000)};
+  auto c = r.make();
+  c->addAdapter(a);
+  c->wantLive({k});
+  CHECK(poll(r, *c));
+  CHECK(a->calls.size() == 1 && a->calls[0].offer == 7);
+  CHECK(!poll(r, *c));
+  const Next later = c->next();
+  CHECK(!later.batch && later.until.has_value());
+  // Not before the interval has passed since the answer (the pause of the request itself moved the clock by half a second).
+  r.clock.ms += 19000;
+  CHECK(!poll(r, *c));
+  r.clock.ms += 2000;
+  CHECK(poll(r, *c));
+  CHECK(a->calls.size() == 2);
+  // A read of a price is not a history answer: the record has nothing of it.
+  CHECK(c->record().entries().empty());
+}
+
+TEST(coordinator_reads_the_live_edges_together_on_the_grid_of_the_clock) {
+  Rig r;
+  const EdgeKey k = r.edge();
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  a->offered = {liveOffer(*a, 7, 20000, true)};
+  auto c = r.make();
+  c->addAdapter(a);
+  c->wantLive({k});
+  CHECK(poll(r, *c));
+  // The next is at the next multiple of 20 s of the wall clock, whenever the last was.
+  const TimestampMs last = r.clock.wall0 + r.clock.ms;
+  const TimestampMs due = (last / 20000 + 1) * 20000;
+  r.clock.ms += due - last - 1;
+  CHECK(!poll(r, *c));
+  r.clock.ms += 2;
+  CHECK(poll(r, *c));
+}
+
+TEST(coordinator_does_not_read_a_live_edge_a_healthy_stream_carries_and_reads_it_at_once_when_it_breaks) {
+  Rig r;
+  const EdgeKey carried = r.edge(), other = r.edge();
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  a->offered = {liveOffer(*a, 7, 20000)};
+  auto c = r.make();
+  c->addAdapter(a);
+  bool healthy = true;
+  c->setPollFilter([&](const EdgeKey & e) { return !(healthy && e == carried); });
+  c->wantLive({carried, other});
+  while (poll(r, *c)) {}
+  CHECK(a->asked(other) == 1 && a->asked(carried) == 0);
+  r.clock.ms += 30000;
+  while (poll(r, *c)) {}
+  CHECK(a->asked(carried) == 0 && a->asked(other) == 2);
+  // The channel breaks: the edge is read now, not an interval after something that never was.
+  healthy = false;
+  c->pollNow({carried});
+  r.clock.ms += 1000;  // the pause after the last request
+  CHECK(poll(r, *c));
+  CHECK(a->asked(carried) == 1);
+  // Read, and then again when its interval is up, though its other reads were long ago.
+  c->pollNow({other});
+  r.clock.ms += 1000;
+  CHECK(poll(r, *c));
+  CHECK(a->asked(other) == 3);
+}
+
+TEST(coordinator_reads_the_prices_of_the_rows_before_the_history_is_asked_for) {
+  Rig r;
+  const EdgeKey k = r.edge(), l = r.edge();
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  a->writes = true;
+  a->offered = {a->offer(0, 1), liveOffer(*a, 7, 20000)};
+  auto c = r.make();
+  c->addAdapter(a);
+  c->wantEverything({k});
+  c->wantLive({l});
+  CHECK(poll(r, *c));
+  CHECK(!a->calls.empty() && a->calls[0].offer == 7 && a->calls[0].edges == std::vector<EdgeKey>{l});
+  // And the history goes on meanwhile.
+  r.runUntilIdle(*c, 5000);
+  CHECK(a->asked(k) >= 1);
+}
+
 TEST(coordinator_wanting_the_rows_does_not_drop_what_is_wanted_to_the_full) {
   Rig r;
   const EdgeKey deep = r.edge(), row = r.edge();

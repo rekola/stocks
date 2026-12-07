@@ -102,6 +102,63 @@ void HistoryLoader::wantEverything(const std::vector<EdgeKey> & edges) {
   wake_.notify_all();
 }
 
+void HistoryLoader::wantLive(const std::vector<EdgeKey> & edges, size_t visible) {
+  {
+    std::lock_guard lock(mutex_);
+    coordinator_.wantLive(edges, visible);
+    wants_++;
+  }
+  wake_.notify_all();
+}
+
+// The adapter's events under the loader's lock, and the loop woken to look at what they mean.
+class HistoryLoader::LockedEvents : public load::StreamEvents {
+ public:
+  explicit LockedEvents(HistoryLoader & loader) : loader_(loader) {}
+  void opened(const std::string & c) override { forward([&] { loader_.streams_->events().opened(c); }); }
+  void message(const std::string & c, const EdgeKey & e) override { forward([&] { loader_.streams_->events().message(c, e); }); }
+  void heartbeat(const std::string & c) override { forward([&] { loader_.streams_->events().heartbeat(c); }); }
+  void dropped(const std::string & c) override { forward([&] { loader_.streams_->events().dropped(c); }); }
+
+ private:
+  template <class F>
+  void forward(F && f) {
+    {
+      std::lock_guard lock(loader_.mutex_);
+      f();
+      loader_.wants_++;
+    }
+    loader_.wake_.notify_all();
+  }
+  HistoryLoader & loader_;
+};
+
+void HistoryLoader::followStreams(std::shared_ptr<load::StreamAdapter> adapter) {
+  if (!adapter) return;
+  {
+    std::lock_guard lock(mutex_);
+    streams_ = std::make_unique<load::StreamSession>(std::move(adapter), load::systemClock(), [this](const std::vector<EdgeKey> & edges) { coordinator_.expire(edges); });
+    stream_events_ = std::make_unique<LockedEvents>(*this);
+    load::StreamSession * session = streams_.get();
+    coordinator_.setPollFilter([session](const EdgeKey & edge) { return session->shouldPoll(edge); });
+    streams_->follow(true);
+    wants_++;
+  }
+  wake_.notify_all();
+}
+
+void HistoryLoader::wantExtraChannels(const std::vector<std::string> & channels) {
+  {
+    std::lock_guard lock(mutex_);
+    if (!streams_) return;
+    streams_->wantExtra(channels);
+    wants_++;
+  }
+  wake_.notify_all();
+}
+
+load::StreamEvents & HistoryLoader::streamEvents() { return *stream_events_; }
+
 void HistoryLoader::run() {
   std::unique_lock lock(mutex_);
   // Between two requests of one fetch: the loader's pause, cut short when it stops.
@@ -111,9 +168,16 @@ void HistoryLoader::run() {
     return !stop_;
   };
   while (!stop_) {
+    // What the stream decided: connections to make or close, and the edges a broken channel carried, read by polling at once.
+    std::optional<int64_t> stream_until;
+    if (streams_) {
+      stream_until = streams_->tick();
+      coordinator_.pollNow(streams_->takePollNow());
+    }
     load::Next next = coordinator_.next();
     if (!next.batch) {
       if (coordinator_.idle()) idle_.notify_all();
+      if (stream_until && (!next.until || *stream_until < *next.until)) next.until = stream_until;
       const uint64_t seen = wants_;
       const auto woken = [&] { return stop_ || wants_ != seen; };
       if (next.until) wake_.wait_until(lock, std::chrono::steady_clock::time_point(std::chrono::milliseconds(*next.until)), woken);

@@ -677,7 +677,7 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
     CHECK(session.shouldPoll(dax));  // broken: polled again
     CHECK(session.takePollNow().size() == 7);  // at once, every edge it carried
   });
-  CHECK(adapter->connections() == 12);  // the quiet connection was closed
+  CHECK(waitFor([&] { return adapter->connections() == 12; }));  // the quiet connection was closed (its thread says so a moment after tick())
   CHECK(waitFor([&] { return rig.server.connections("DE_INDEX") == 1; }));
 
   // After its back-off the session connects it again; the server says the snapshot again, and the gap of what it carried is to be closed.
@@ -691,7 +691,7 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
     CHECK(session.streams().healthy("DE_INDEX") && !session.shouldPoll(dax));
     CHECK(expired.size() == 7 && std::find(expired.begin(), expired.end(), dax) != expired.end());
   });
-  CHECK(adapter->connections() == 13 && rig.server.connections("DE_INDEX") == 2);
+  CHECK(waitFor([&] { return adapter->connections() == 13 && rig.server.connections("DE_INDEX") == 2; }));
 
   // The program ends: the stream stops following, and then the adapter's threads go before the session does.
   locked([&] { session.follow(false); });
