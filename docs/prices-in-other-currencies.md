@@ -62,8 +62,41 @@ The change made with it: `GoldApiSource` asks for dollars only (its `currencies`
 EUR and USD to keep the path covered), which halves the requests (one a symbol); the comment that called the euro price "the API's own"
 is corrected. `PhysicalSource` is unchanged: it makes an edge for each currency a spot has in the store, so gold-api.com's gold now gives the
 dollar estimate only (a euro one comes from a spot another source has in euros, such as goldprice.dev's, and from nowhere else), and a
-euro price of a physical item is the portfolio's conversion of the dollar one. Not checked yet: goldprice.dev's other currencies (it asks
-for EUR and USD), by the same tests.
+euro price of a physical item is the portfolio's conversion of the dollar one. goldprice.dev is below.
+
+## A second example: goldprice.dev (a conversion at a live rate; the change is not made)
+
+Measured 2026-12-07, 13:51 to 13:57 UTC (the prices are 15 minutes late: `delayed_minutes` 15, and the first answer, at 14:06, had
+`computed_at` 13:51:00), one plain GET of `/v1/prices` every 10 s, 35 requests, all 200, no rate-limit header (only
+`Cache-Control: max-age=5`, and a notice about a free key). One request answers every symbol in every currency.
+
+- **Only gold has other currencies.** XAU is in 31 currencies (AUD, BGN, BRL, CAD, CHF, CNY, CZK, DKK, EUR, GBP, HKD, HUF, IDR, ILS, INR,
+  ISK, JPY, KRW, MXN, MYR, NOK, NZD, PHP, PLN, RON, SEK, SGD, THB, TRY, USD, ZAR); XAG, XPT, XPD and copper (HG) are in USD only. So
+  a euro price exists for gold alone, and `GoldPriceSource`'s `{"EUR", "USD"}` gives silver and copper in dollars regardless.
+- **One time for all.** All 31 rows of XAU have the same `computed_at` (to the microsecond), one every minute, none stale.
+- **A pegged currency is exactly the peg.** BGN is fixed to the euro at 1.95583; `price_bgn / price_eur` was 1.955826 to 1.955839 in the
+  7 snapshots, which is the peg to the rounding of two-decimal prices (a hundredth of 3 458 is 3e-6). Two markets would not agree to that.
+- **The ratio is a rate that moves.** Not constant as at gold-api (where it was 0.9241 for 6 minutes), but it moves like exchange rates do,
+  a few hundredths of a percent a minute, for each currency by its own amount:
+
+| computed_at | XAU USD | XAU EUR | EUR / USD | GBP / USD | CHF / USD | SEK / USD |
+|---|---|---|---|---|---|---|
+| 13:51:00 | 3769.57 | 3467.10 | 0.91976 | 0.76951 | 0.85224 | 10.30842 |
+| 13:53:00 | 3759.13 | 3458.40 | 0.92000 | 0.76952 | 0.85227 | 10.30902 |
+| 13:55:00 | 3760.71 | 3459.89 | 0.92001 | 0.76962 | 0.85256 | 10.31074 |
+| 13:57:00 | 3758.64 | 3457.61 | 0.91991 | 0.76966 | 0.85261 | 10.31079 |
+
+What the data say: the other currencies of gold are the dollar's price at the same instant times a live rate, not prices of their own
+(one time for all, no other metal has them, a peg holds to the rounding). What they cannot say is that no market is behind a euro
+price: a rate that moves is also what an independent price would look like, and the ECB's rate (not reachable from where this was
+measured) would be the check that the implied EUR/USD is the market's. So the case is weaker than gold-api's, which has an `exchangeRate`
+field and an exact product. **Proposed (not made): `GoldPriceSource`'s `currencies` becomes `{"USD"}`**, as gold-api's did; the bars are in dollars
+only without a key anyway (`GoldPriceHistory`). Its docs were not readable here either (goldprice.dev is blocked by the proxy; the
+search result's summary says the quote currency is set in the symbol, `XAU-EUR-SPOT`, and that conversions are among its 35 currency legs).
+
+The two providers disagree about the euro: at 14:12:50 gold-api's `exchangeRate` was still 0.9241 (EUR 3470.46 for USD 3755.50), and
+goldprice.dev's implied rate at 13:57 was 0.9199. A half hour apart, but 0.45%, about €16 an ounce of gold, so one of the rates is
+stale. That is a reason to take neither's euro.
 
 ## The other case: prices from different markets
 
