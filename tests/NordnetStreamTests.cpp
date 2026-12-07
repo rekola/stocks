@@ -230,7 +230,9 @@ struct Rig {
   std::vector<std::string> said;
   nordnet::NordnetStream::Options options;
   std::shared_ptr<nordnet::NordnetStream> adapter;
-  Rig(std::initializer_list<const char *> lists, std::map<std::string, std::string> answers) : found(lists, std::move(answers)) {
+  // `coalesce`: none by default, so that a message is in the store when it is told; the tests of the flush ask for one.
+  Rig(std::initializer_list<const char *> lists, std::map<std::string, std::string> answers, std::chrono::milliseconds coalesce = 0ms) : found(lists, std::move(answers)) {
+    options.coalesce = coalesce;
     adapter = std::make_shared<nordnet::NordnetStream>(*found.store, found.source->books(), [this] { return std::make_unique<ScriptedHttp>(server); }, options);
     nordnet::NordnetStream::Hooks hooks;
     hooks.say = [this](const std::string & s) {
@@ -663,6 +665,7 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
   locked([&] { session.follow(true); });
   locked([&] { session.tick(); });
   CHECK(waitFor([&] { return adapter->connections() == 13; }));
+  CHECK(heardAll(1));  // every list is connected and has said its first: a push to a connection not yet there would be lost
   CHECK(waitFor([&] { return rig.recorder.count("opened DE_INDEX") == 1 && rig.recorder.count("message DE_INDEX") == 7 && rig.recorder.count("heartbeat WORLDMAP") == 1; }));
   locked([&] { session.tick(); });  // asks what the channels carry
   locked([&] {
@@ -724,4 +727,43 @@ TEST(a_connection_made_before_the_events_are_attached_waits_for_them_and_one_clo
   CHECK(waitFor([&] { return recorder.count("opened DE_INDEX") == 1 && recorder.count("message DE_INDEX") == 7; }));
   CHECK(server.connections("WORLDMAP") == 0 && recorder.count("opened WORLDMAP") == 0 && recorder.count("dropped WORLDMAP") == 0);
   adapter.closeAll();
+}
+
+TEST(coalesced_messages_of_every_connection_are_written_together_and_are_what_one_by_one_writes) {
+  const std::string list = fixture("indicators-de-index.json");
+  const std::string recording = fixture("stream-de-index.txt");
+  // One by one, as the earlier tests have it.
+  Rig direct({"indices-de"}, {{"DE_INDEX", list}});
+  direct.server.plan("DE_INDEX", {200, pieces(recording, 211), false});
+  direct.adapter->connect("DE_INDEX");
+  CHECK(waitFor([&] { return direct.recorder.count("dropped DE_INDEX") == 1; }));
+  // Coalesced: the same messages, told as before, written at the flush.
+  Rig rig({"indices-de"}, {{"DE_INDEX", list}}, 150ms);
+  const uint64_t before = rig.snapshot()->version();
+  rig.server.plan("DE_INDEX", {200, pieces(recording, 211), false});
+  rig.adapter->connect("DE_INDEX");
+  CHECK(waitFor([&] { return rig.recorder.count("dropped DE_INDEX") == 1; }));
+  CHECK(rig.recorder.count("message DE_INDEX") == 7 && rig.recorder.count("heartbeat DE_INDEX") == 2);  // told as it arrived
+  rig.adapter->closeAll();  // what was said is written before it returns
+  const auto a = direct.snapshot(), b = rig.snapshot();
+  size_t compared = 0;
+  for (const char * isin : {"DE0008469008", "DE0008469594", "DE0008467416", "DE0008469016", "DE0009653394", "DE0009653386", "DE0007203275"}) {
+    const EdgeKey ea = indexEdge(*a, isin), eb = indexEdge(*b, isin);
+    CHECK(a->quote(ea) && b->quote(eb) && *a->quote(ea) == *b->quote(eb));
+    CHECK(a->ranges(ea) == b->ranges(eb));
+    compared++;
+  }
+  CHECK(compared == 7);
+  // Seven messages in a few milliseconds of recording: a publication or two, not seven.
+  CHECK(rig.snapshot()->version() - before <= 3);
+}
+
+TEST(a_coalesced_message_is_in_the_store_within_the_interval_without_another_to_push_it) {
+  Rig rig({"indices-de"}, {{"DE_INDEX", fixture("indicators-de-index.json")}}, 100ms);
+  rig.server.plan("DE_INDEX", {200, pieces(fixture("stream-de-index.txt"), 5000), true});  // says its snapshot and goes quiet, still open
+  rig.adapter->connect("DE_INDEX");
+  CHECK(waitFor([&] { return rig.recorder.count("message DE_INDEX") == 7; }));
+  const EdgeKey dax = indexEdge(*rig.snapshot(), "DE0008469008");
+  CHECK(waitFor([&] { const auto q = rig.snapshot()->quote(dax); return q && q->last == 25917.05; }));
+  rig.adapter->closeAll();
 }
