@@ -1,5 +1,6 @@
 #include "Sources.h"
 
+#include "history/HistoryLoader.h"
 #include "source/EcbSource.h"
 #include "source/DataDirectory.h"
 #include "source/FundSource.h"
@@ -8,6 +9,7 @@
 #include "source/MarketServerSource.h"
 #include "source/MetalSource.h"
 #include "source/NordnetSource.h"
+#include "source/NordnetStream.h"
 #include "source/PhysicalSource.h"
 #include "source/SchemaFile.h"
 #include "source/SifterSource.h"
@@ -99,6 +101,18 @@ std::shared_ptr<load::StreamAdapter> makeStreamAdapter(const std::vector<std::un
   for (const std::unique_ptr<Source> & source : sources)
     if (auto adapter = source->streamAdapter(store)) return adapter;  // one adapter streams: the session has one
   return nullptr;
+}
+
+std::unique_ptr<StreamHandle> followStream(HistoryLoader & loader, const std::vector<std::unique_ptr<Source>> & sources, Store & store,
+                                           std::function<void(const std::string &)> say) {
+  const auto adapter = std::dynamic_pointer_cast<nordnet::NordnetStream>(makeStreamAdapter(sources, store));  // the adapters are listed here, and only here
+  if (!adapter) return nullptr;
+  // The loader connects as soon as it follows, and an adapter waits for its events: so the order of the two does not matter.
+  loader.followStreams(adapter);
+  nordnet::NordnetStream::Hooks hooks;  // no lock: the loader's events take its own, and wake its loop
+  hooks.say = std::move(say);
+  adapter->attach(loader.streamEvents(), std::move(hooks));
+  return std::make_unique<StreamHandle>([adapter] { adapter->closeAll(); });
 }
 
 bool makeSources(const std::vector<std::string> & names, const Environment & environment, std::vector<std::unique_ptr<Source>> & out, std::string & error) {

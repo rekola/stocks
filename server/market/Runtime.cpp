@@ -51,6 +51,7 @@ void Runtime::start() {
   // The loader and the runner say what they have to say through the log; nothing here needs to be told that the store changed (the API reads it live).
   loader_ = std::make_unique<HistoryLoader>(store_, makeHttp(), options_.loader, [] {}, say);
   for (const auto & source : pending_) loader_->addProvider(source->historyProvider());  // before any source runs: each is asked once, here
+  stream_ = sources::followStream(*loader_, pending_, *store_, say);  // before any source runs
   runner_ = std::make_unique<SourceRunner>(store_, std::move(pending_), [] {}, say, options_.realtime_period);
   pending_.clear();
   if (options_.drive_history) {
@@ -78,14 +79,17 @@ void Runtime::stop() {
     std::unique_ptr<HistoryDriver> driver;
     std::unique_ptr<SourceRunner> runner;
     std::unique_ptr<HistoryLoader> loader;
+    std::unique_ptr<sources::StreamHandle> stream;
     {
       std::lock_guard lock(mutex_);
       driver = std::move(driver_);
       runner = std::move(runner_);
       loader = std::move(loader_);
+      stream = std::move(stream_);
     }
     driver.reset();
     runner.reset();
+    stream.reset();  // the adapter's connections end before the loader they call into
     loader.reset();
     store_->flush();  // what the sources last said is in the database before the program ends
     if (options_.log) {

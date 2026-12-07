@@ -41,6 +41,7 @@ void NordnetStream::attach(load::StreamEvents & events, Hooks hooks) {
   std::lock_guard<std::mutex> lock(mutex_);
   events_ = &events;
   hooks_ = std::move(hooks);
+  attached_.notify_all();
 }
 
 load::StreamOffer NordnetStream::offer() const {
@@ -49,6 +50,7 @@ load::StreamOffer NordnetStream::offer() const {
   offer.silence = options_.silence;
   offer.backoff_min = options_.backoff_min;
   offer.backoff_max = options_.backoff_max;
+  offer.max_extra = options_.max_instrument_channels;
   return offer;
 }
 
@@ -118,6 +120,7 @@ void NordnetStream::connect(const std::string & channel) {
   if (const auto old = live_.find(channel); old != live_.end()) {  // a connection still there: it is over, whatever its thread is doing
     old->second->stopped = true;
     old->second->http->cancel();
+    attached_.notify_all();
     retired_.push_back(old->second);
     live_.erase(old);
   }
@@ -137,6 +140,7 @@ void NordnetStream::disconnect(const std::string & channel) {
   if (it != live_.end()) {
     it->second->stopped = true;  // before the cancel: nothing it was in the middle of is told
     it->second->http->cancel();
+    attached_.notify_all();
     retired_.push_back(it->second);
     live_.erase(it);
   }
@@ -156,6 +160,7 @@ void NordnetStream::closeAll() {
       c->stopped = true;
       c->http->cancel();
     }
+    attached_.notify_all();
   }
   for (auto & c : all)
     if (c->thread.joinable()) c->thread.join();
@@ -177,6 +182,14 @@ void NordnetStream::tell(Connection & c, const std::function<void(load::StreamEv
 }
 
 void NordnetStream::run(const std::shared_ptr<Connection> & c) {
+  {  // nothing is opened that nobody is to hear
+    std::unique_lock<std::mutex> lock(mutex_);
+    attached_.wait(lock, [&] { return events_ || c->stopped; });
+  }
+  if (c->stopped) {
+    c->done = true;
+    return;
+  }
   const std::string url = urlOf(c->channel, c.get());
   HttpResult result;
   if (url.empty()) {

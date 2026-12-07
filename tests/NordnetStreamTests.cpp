@@ -666,7 +666,15 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
   // Twenty seconds on, the other lists beat once more; DE_INDEX says nothing (a quiet market sends heartbeats: this one has stopped).
   locked([&] { time.ms += 20'000; });
   others([&](const std::string & name) { rig.server.push(name, kHeartbeat); });
-  CHECK(waitFor([&] { return rig.recorder.count("heartbeat WORLDMAP") == 2 && rig.recorder.count("heartbeat DE_CURRENCY") == 2; }));
+  // Every other list's beat is heard before the clock moves on: one not yet heard would be silent for the whole 36 s of the next tick.
+  const auto allBeat = [&](size_t n) {
+    return waitFor([&] {
+      bool all = true;
+      others([&](const std::string & name) { all = all && rig.recorder.count("heartbeat " + name) == n; });
+      return all;
+    });
+  };
+  CHECK(allBeat(2));
   locked([&] { session.tick(); });
   locked([&] { CHECK(session.streams().healthy("DE_INDEX")); });  // 20 s is not yet 35
 
@@ -683,7 +691,7 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
   // After its back-off the session connects it again; the server says the snapshot again, and the gap of what it carried is to be closed.
   locked([&] { time.ms += 1'100; });
   others([&](const std::string & name) { rig.server.push(name, kHeartbeat); });
-  CHECK(waitFor([&] { return rig.recorder.count("heartbeat WORLDMAP") == 3; }));
+  CHECK(allBeat(3));
   locked([&] { session.tick(); });
   CHECK(waitFor([&] { return rig.recorder.count("opened DE_INDEX") == 2 && rig.recorder.count("message DE_INDEX") == 14; }));
   locked([&] { session.tick(); });
@@ -698,4 +706,22 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
   locked([&] { session.tick(); });
   CHECK(adapter->connections() == 0);
   adapter->closeAll();
+}
+
+TEST(a_connection_made_before_the_events_are_attached_waits_for_them_and_one_closed_meanwhile_never_opens) {
+  Discovery found({"indices-de"}, {{"DE_INDEX", fixture("indicators-de-index.json")}});
+  Server server;
+  server.plan("DE_INDEX", {200, pieces(fixture("stream-de-index.txt"), 300), true});
+  server.plan("WORLDMAP", {200, {kHeartbeat}, true});
+  Recorder recorder;
+  nordnet::NordnetStream adapter(*found.store, found.source->books(), [&] { return std::make_unique<ScriptedHttp>(server); }, nordnet::NordnetStream::Options());
+  adapter.connect("DE_INDEX");  // as `followStreams` does, before the owner has the events to give
+  adapter.connect("WORLDMAP");
+  adapter.disconnect("WORLDMAP");
+  std::this_thread::sleep_for(50ms);
+  CHECK(server.connections("DE_INDEX") == 0 && server.connections("WORLDMAP") == 0);  // nothing was opened that nobody could hear
+  adapter.attach(recorder);
+  CHECK(waitFor([&] { return recorder.count("opened DE_INDEX") == 1 && recorder.count("message DE_INDEX") == 7; }));
+  CHECK(server.connections("WORLDMAP") == 0 && recorder.count("opened WORLDMAP") == 0 && recorder.count("dropped WORLDMAP") == 0);
+  adapter.closeAll();
 }
