@@ -445,6 +445,8 @@ void Browser::requestHistory() {
   std::swap(history_edges_, history_scratch_);
   history_->want(history_edges_, period_, visible);
   history_->wantLive(history_edges_, visible);  // the prices of the same rows, where an adapter is read by asking edge by edge
+  // A stream of its own for the rows on screen that no list stream carries, as many as the adapter allows.
+  if (extra_channels_) history_->wantExtraChannels(extra_channels_(std::vector<EdgeKey>(history_edges_.begin(), history_edges_.begin() + static_cast<std::ptrdiff_t>(std::min(visible, history_edges_.size())))));
   // What the portfolios hold and the lists name is kept current whether or not it is shown, behind the rows.
   std::vector<std::string> lists;
   for (const UserList & list : kLists) lists.push_back(list.code);

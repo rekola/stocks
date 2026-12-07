@@ -738,6 +738,41 @@ TEST(the_rows_on_screen_have_their_history_loaded_and_the_table_follows) {
   CHECK(http.urls.size() == requested);
 }
 
+TEST(the_browser_names_the_rows_on_screen_to_the_stream_that_picks_single_instrument_channels) {
+  std::shared_ptr<Store> store = makeMemoryStore();
+  InstrumentId usd = store->addInstrument("USD", "US dollar", InstrumentKind::Currency);
+  MarketId market = store->addMarket("XHEL", "Nasdaq Helsinki");
+  DatasetId nordnet = store->addDataset(kNordnetDataset);
+  std::vector<EdgeKey> edges;
+  for (int i = 0; i < 40; i++) {
+    InstrumentId inst = store->addInstrument("", "Stock " + std::to_string(i), InstrumentKind::Company, testIsin(100000 + i));
+    EdgeKey k{inst, usd, market, nordnet};
+    store->appendCandles(k, Resolution::Day, {{dayNumber(2026, 12, 1), kUndefined, 1, 1, 1, kUndefined}});
+    store->setListing({k, std::string(i < 10 ? "S0" : "S") + std::to_string(i), "", "book-" + std::to_string(i), "ESH", "Stock " + std::to_string(i)});
+    edges.push_back(k);
+  }
+  struct Silent : Http {
+    HttpResult get(const std::string &, const HttpHeaders &) override { return failed(404); }
+  };
+  HistoryLoader::Options quick;
+  quick.pause = std::chrono::milliseconds(0);
+  auto history = std::make_shared<HistoryLoader>(store, std::make_unique<Silent>(), quick, [] {});
+  auto owned = std::make_unique<test::TestBackend>(24, 100);
+  auto app = Application::adopt(std::move(owned));
+  Browser browser(*app, store, nullptr, history);
+  std::vector<std::vector<EdgeKey>> asked;
+  browser.setExtraChannels([&](const std::vector<EdgeKey> & looked_at) {
+    asked.push_back(looked_at);
+    return std::vector<std::string>();
+  });
+  app->execute("show-nasdaq-helsinki");
+  app->present();
+  CHECK(!asked.empty());
+  // The rows on screen, the first first, and not the margin around them.
+  CHECK(!asked.back().empty() && asked.back().size() < edges.size() && asked.back().front() == edges[0]);
+  CHECK(asked.back().size() <= static_cast<size_t>(browser.table().visibleRows()));
+}
+
 namespace {
 
 // Sixty shares on Helsinki as Yahoo's first start leaves them: a row each, with an old price and no bar. With `nordnet`, the other source's

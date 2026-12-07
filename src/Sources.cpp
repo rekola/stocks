@@ -112,7 +112,7 @@ std::unique_ptr<StreamHandle> followStream(HistoryLoader & loader, const std::ve
   nordnet::NordnetStream::Hooks hooks;  // no lock: the loader's events take its own, and wake its loop
   hooks.say = std::move(say);
   adapter->attach(loader.streamEvents(), std::move(hooks));
-  return std::make_unique<StreamHandle>([adapter] { adapter->closeAll(); });
+  return std::make_unique<StreamHandle>([adapter] { adapter->closeAll(); }, [adapter](const std::vector<EdgeKey> & edges) { return adapter->instrumentChannelsFor(edges); });
 }
 
 bool makeSources(const std::vector<std::string> & names, const Environment & environment, std::vector<std::unique_ptr<Source>> & out, std::string & error) {

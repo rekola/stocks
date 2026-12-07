@@ -176,6 +176,7 @@ int main(int argc, char ** argv) {
   // The stream of the source that pushes (Nordnet's lists), kept by the loader; its connections end before the loader goes (declared after it).
   const auto stream = sources::followStream(*history, sources, *store, [&inbox](const std::string & text) { inbox.post(SourceMessage{text}); });
   Browser browser(*app, store, icons, history);
+  if (stream) browser.setExtraChannels([&stream](const std::vector<EdgeKey> & edges) { return stream->extraChannelsFor(edges); });
   SourceRunner runner(
       store, std::move(sources), [&inbox] { inbox.post(StoreChanged{}); },
       [&inbox](std::string text) { inbox.post(SourceMessage{std::move(text)}); });

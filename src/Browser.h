@@ -47,6 +47,10 @@ class Browser {
   Browser(cellui::Application & app, std::shared_ptr<Store> store, std::shared_ptr<IconLoader> icons = nullptr,
           std::shared_ptr<HistoryLoader> history = nullptr);
 
+  // What names the single-instrument stream channels for the rows on screen that no list channel carries (`sources::StreamHandle::extraChannelsFor`); without it
+  // there are none. Called on the UI thread, with the edges on screen, most wanted first.
+  void setExtraChannels(std::function<std::vector<std::string>(const std::vector<EdgeKey> &)> f) { extra_channels_ = std::move(f); }
+
   cellui::Table & table() { return table_; }
   cellui::TagBar & tags() { return tags_; }
   cellui::TagBar & periodTags() { return periods_; }
@@ -177,6 +181,7 @@ class Browser {
   std::shared_ptr<Store> store_;
   std::shared_ptr<IconLoader> icons_;
   std::shared_ptr<HistoryLoader> history_;
+  std::function<std::vector<std::string>(const std::vector<EdgeKey> &)> extra_channels_;
   cellui::TagBar tags_, periods_;
   Period period_ = kDefaultPeriod;
   // How much room the display gives the markets table: narrow (under 110 cells) hides the high and low columns and has narrow ones, wide (140 and up) has

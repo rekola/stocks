@@ -61,16 +61,21 @@ std::shared_ptr<load::StreamAdapter> makeStreamAdapter(const std::vector<std::un
 // declare it after the loader, or reset it first.
 class StreamHandle {
  public:
-  explicit StreamHandle(std::function<void()> close) : close_(std::move(close)) {}
+  using ChannelsFor = std::function<std::vector<std::string>(const std::vector<EdgeKey> &)>;
+  explicit StreamHandle(std::function<void()> close, ChannelsFor channels_for = {}) : close_(std::move(close)), channels_for_(std::move(channels_for)) {}
   ~StreamHandle() { close(); }
   StreamHandle(const StreamHandle &) = delete;
   StreamHandle & operator=(const StreamHandle &) = delete;
   void close() {
     if (auto close = std::exchange(close_, nullptr)) close();
   }
+  // The single-instrument channels for the edges looked at, most wanted first (what `HistoryLoader::wantExtraChannels` takes): the adapter's choice, and
+  // none where it has no such channels.
+  std::vector<std::string> extraChannelsFor(const std::vector<EdgeKey> & looked_at) const { return channels_for_ ? channels_for_(looked_at) : std::vector<std::string>(); }
 
  private:
   std::function<void()> close_;
+  ChannelsFor channels_for_;
 };
 std::unique_ptr<StreamHandle> followStream(HistoryLoader & loader, const std::vector<std::unique_ptr<Source>> & sources, Store & store,
                                            std::function<void(const std::string &)> say);
