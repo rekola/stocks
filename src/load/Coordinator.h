@@ -111,6 +111,15 @@ class Coordinator {
   // time is asked for again, the gap closed, after what is wanted now.
   void expire(const std::vector<EdgeKey> & edges);
 
+  // What is kept current by reading its price (the offers with `Live` freshness): the first `visible` edges are Visible, the rest Margin, each read `interval`
+  // after the last (or on the grid of the clock), at its adapter's rate and behind nothing: a price comes before the history. An edge the poll filter says no
+  // to (a stream carries it) is not read. Replaces what was live before; a Live read writes what a poll writes and does not touch the record.
+  void wantLive(const std::vector<EdgeKey> & edges, size_t visible = SIZE_MAX);
+  // Whether an edge is to be read now: false while a healthy stream carries it (`Streams::shouldPoll`). Asked each time the live reads are planned.
+  void setPollFilter(std::function<bool(const EdgeKey &)>);
+  // These are to be read at once, whatever their interval (a stream that carried them broke: `StreamSession::takePollNow`).
+  void pollNow(const std::vector<EdgeKey> &);
+
   Next next();
   Fetched fetch(const Batch &, Http &, const Wait &) const;
   Report finished(const Batch &, Fetched);
@@ -142,6 +151,8 @@ class Coordinator {
   // `release` is when the oldest request that counts leaves the minute.
   bool allowed(const Ask &, Tier, int64_t now, int64_t & release) const;
   Tier tierOf(const Ask &) const;
+  // Queues the live reads that are due, and says when the next one is (steady, ms; kForever: none).
+  int64_t planLive(int64_t now);
 
   std::shared_ptr<Store> store_;
   CoordinatorOptions options_;
@@ -158,6 +169,10 @@ class Coordinator {
   std::unordered_map<int, std::deque<std::pair<int64_t, Tier>>> sent_;  // the requests of the last minute, by adapter (steady, ms)
   size_t everything_cursor_ = 0;                           // the first edge of the slice of `everything_` that is planned (Coordinator.cpp)
   std::vector<EdgeKey> everything_;                        // the last `wantEverything()`
+  std::vector<EdgeKey> live_edges_;                        // the last `wantLive()`
+  size_t live_visible_ = SIZE_MAX;
+  std::function<bool(const EdgeKey &)> poll_filter_;
+  std::unordered_map<Ask, TimestampMs, AskHash> live_last_;  // when each live read was last answered (wall, ms)
   std::list<Ask> queue_;
   std::unordered_map<Ask, Planned, AskHash> planned_;      // what the planner said of the asks it queued
   std::unordered_set<Ask, AskHash> in_flight_;

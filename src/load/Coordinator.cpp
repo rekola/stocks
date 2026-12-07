@@ -250,10 +250,68 @@ bool Coordinator::allowed(const Ask & ask, Tier tier, int64_t now, int64_t & rel
   return false;
 }
 
+void Coordinator::wantLive(const std::vector<EdgeKey> & edges, size_t visible) {
+  live_edges_ = edges;
+  live_visible_ = visible;
+}
+
+void Coordinator::setPollFilter(std::function<bool(const EdgeKey &)> filter) { poll_filter_ = std::move(filter); }
+
+void Coordinator::pollNow(const std::vector<EdgeKey> & edges) {
+  const std::unordered_set<EdgeKey> set(edges.begin(), edges.end());
+  std::erase_if(live_last_, [&](const auto & entry) { return set.count(entry.first.edge) != 0; });
+}
+
+int64_t Coordinator::planLive(int64_t now) {
+  int64_t until = kForever;
+  if (live_edges_.empty()) return until;
+  const auto snapshot = store_->snapshot();
+  const TimestampMs wall = clock_.wall_ms();
+  std::vector<Offer> offers;  // the live ones
+  for (size_t i = 0; i < adapters_.size(); i++)
+    for (Offer o : adapters_[i]->offers())
+      if (o.freshness.kind == Freshness::Kind::Live) {
+        o.adapter = static_cast<int>(i);
+        offers.push_back(std::move(o));
+      }
+  if (offers.empty()) return until;
+  for (size_t i = 0; i < live_edges_.size(); i++) {
+    const EdgeKey & edge = live_edges_[i];
+    const std::string dataset = datasetCode(edge.dataset);
+    if (dataset.empty()) continue;
+    const int adapter = adapterOf(dataset);
+    if (adapter < 0 || stopped(adapter, now)) continue;
+    if (poll_filter_ && !poll_filter_(edge)) continue;  // a healthy stream carries it
+    const auto offer = std::find_if(offers.begin(), offers.end(), [&](const Offer & o) { return o.adapter == adapter && usableFor(o, *snapshot, edge); });
+    if (offer == offers.end()) continue;
+    const Ask ask{edge, adapter, offer->id};
+    if (missing_.count(ask) || in_flight_.count(ask) || std::find(queue_.begin(), queue_.end(), ask) != queue_.end()) continue;
+    if (const auto waiting = not_before_.find(ask); waiting != not_before_.end() && waiting->second > now) {
+      until = std::min(until, waiting->second);
+      continue;
+    }
+    if (const auto last = live_last_.find(ask); last != live_last_.end()) {
+      const int64_t every = std::max<int64_t>(1, offer->interval.count());
+      const TimestampMs due = offer->onGrid ? (last->second / every + 1) * every : last->second + every;
+      if (due > wall) {
+        until = std::min(until, now + (due - wall));
+        continue;
+      }
+    }
+    // Queued by tier, behind the live reads of its own tier and ahead of the history: a price comes before it.
+    const Tier tier = i < live_visible_ ? Tier::Visible : Tier::Margin;
+    const auto place = std::find_if(queue_.begin(), queue_.end(), [&](const Ask & a) { return tierOf(a) > tier; });
+    queue_.insert(place, ask);
+    planned_[ask] = Planned{Gap{}, tier, std::make_shared<const Offer>(*offer), adapter};
+  }
+  return until;
+}
+
 Next Coordinator::next() {
   const int64_t now = clock_.steady_ms();
   for (;;) {
-    if (queue_.empty()) return {};
+    const int64_t live = planLive(now);
+    if (queue_.empty()) return live == kForever ? Next{} : Next{std::nullopt, live};
     if (now < offline_until_) return {std::nullopt, offline_until_};  // no answer lately: wait it out
     // The first ask that is not waiting for its time (an edge answered "not ready" waits; the others do not) and that its tier may ask for now.
     int64_t earliest = kForever;
@@ -267,7 +325,7 @@ Next Coordinator::next() {
       earliest = std::min(earliest, release);
       return false;
     });
-    if (first == queue_.end()) return {std::nullopt, earliest};
+    if (first == queue_.end()) return {std::nullopt, std::min(earliest, live)};
     if (now < next_at_) return {std::nullopt, next_at_};  // the pause after the last request
     const Ask head = *first;
     queue_.erase(first);
@@ -401,7 +459,9 @@ Report Coordinator::finished(const Batch & batch, Fetched fetched) {
         break;
       case Outcome::Ok:
         not_before_.erase(ask);
-        if (const auto planned = planned_.find(ask); planned != planned_.end() && fetched.before && fetched.after) answered(ask, planned->second, *fetched.before, *fetched.after);
+        if (const auto planned = planned_.find(ask); planned != planned_.end() && planned->second.offer && planned->second.offer->freshness.kind == Freshness::Kind::Live)
+          live_last_[ask] = clock_.wall_ms();  // a read of a price: not a history answer, the record is not touched
+        else if (planned != planned_.end() && fetched.before && fetched.after) answered(ask, planned->second, *fetched.before, *fetched.after);
         report.wrote = true;
         break;
     }

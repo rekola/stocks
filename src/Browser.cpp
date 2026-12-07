@@ -407,6 +407,7 @@ void Browser::requestHistory() {
   history_minute_ = minute;
   std::swap(history_edges_, history_scratch_);
   history_->want(history_edges_, period_, visible);
+  history_->wantLive(history_edges_, visible);  // the prices of the same rows, where an adapter is read by asking edge by edge
   // What the portfolios hold and the lists name is kept current whether or not it is shown, behind the rows.
   std::vector<std::string> lists;
   for (const UserList & list : kLists) lists.push_back(list.code);
