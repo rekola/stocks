@@ -1,3 +1,4 @@
+#include "source/Http.h"
 #include "Browser.h"
 #include "load/Watched.h"
 
@@ -144,12 +145,14 @@ constexpr int kMaxPresetLines = 4;
 
 // Wide enough for "Link: Full speed, 480 kB/s, RTT 38 ms (pinned)".
 constexpr int kLinkCols = 52;
+// Wide enough for "Down: 123 MB/s, 999 GB in all ".
+constexpr int kDownCols = 32;
 
 }  // namespace
 
 Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_ptr<IconLoader> icons,
                  std::shared_ptr<HistoryLoader> history)
-    : app_(app), store_(std::move(store)), icons_(std::move(icons)), history_(std::move(history)), tags_(app.root()), periods_(app.root()), table_(app.root(), app.charts()), top_(app.root(), app.charts()), info_(app.root()), hint_(app.root()), link_(app.root()), status_(app.root()), price_popup_(app.root()) {
+    : app_(app), store_(std::move(store)), icons_(std::move(icons)), history_(std::move(history)), tags_(app.root()), periods_(app.root()), table_(app.root(), app.charts()), top_(app.root(), app.charts()), info_(app.root()), hint_(app.root()), down_(app.root()), link_(app.root()), status_(app.root()), price_popup_(app.root()) {
   tags_.attach(app.widgets());
   periods_.attach(app.widgets());
   table_.attach(app.widgets());
@@ -157,6 +160,7 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
   top_.show(false);
   info_.attach(app.widgets());
   hint_.attach(app.widgets());
+  down_.attach(app.widgets());
   link_.attach(app.widgets());
   status_.attach(app.widgets());
   std::vector<std::string> tags;
@@ -168,12 +172,15 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
   info_.setColors(&StyleProvider::info_line_fg_color, &StyleProvider::info_line_bg_color);
   hint_.setVisible(false);
   link_.setColors(&StyleProvider::info_line_fg_color, &StyleProvider::info_line_bg_color);
+  down_.setColors(&StyleProvider::info_line_fg_color, &StyleProvider::info_line_bg_color);
+  down_.setStyle({TextFont::PROPORTIONAL, TextOverflow::ELLIPSIS, kPlainFace, TextAlign::RIGHT});
   link_.setStyle({TextFont::PROPORTIONAL, TextOverflow::ELLIPSIS, kPlainFace, TextAlign::RIGHT});
   setColumns();
   defineCommands();
   bindKeys();
   showHelp();
   showLink();
+  showDownload();
   layout(app.rows(), app.cols());
   resized_ = app.resized.connect([this](int rows, int cols) { layout(rows, cols); });
   // The keymap profile (the help's key names) and the theme's colours come with the display.
@@ -181,6 +188,7 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     showHelp();
     info_.render();
     showLink();
+    showDownload();
   });
   // A change of the link shows in the info line, so a frame is wanted.
   app.backend().setLinkHandler([this](const LinkStatus &) {
@@ -249,6 +257,7 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
   frame_ = app.frame_started.connect([this](double seconds) {
     requestIcons();
     requestHistory();
+    const bool moving = sampleDownload();
     const bool waiting = flushUpdates();
     if (context_ == Context::Top) {
       requestTopHistory();
@@ -256,7 +265,7 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
       return;
     }
     if (price_popup_.visible()) updatePricePopup(hover_row_, hover_column_);
-    if (table_.tick(seconds) || waiting) app_.requestFrame();
+    if (table_.tick(seconds) || waiting || moving) app_.requestFrame();
   });
 }
 
@@ -435,6 +444,7 @@ void Browser::requestHistory() {
   history_minute_ = minute;
   std::swap(history_edges_, history_scratch_);
   history_->want(history_edges_, period_, visible);
+  history_->wantLive(history_edges_, visible);  // the prices of the same rows, where an adapter is read by asking edge by edge
   // What the portfolios hold and the lists name is kept current whether or not it is shown, behind the rows.
   std::vector<std::string> lists;
   for (const UserList & list : kLists) lists.push_back(list.code);
@@ -614,10 +624,27 @@ void Browser::layout(int rows, int cols) {
     if (shown_top_ >= 0 && top_count_ != 2 * cellui::CardView::columnsFor(top_.getDim().second)) showTop(shown_top_);
     else top_.redraw();
   }
-  layoutColumns(rows - 2, 0, 1, cols, {{.widget = &info_, .fill = 1}, {.widget = &link_, .size = std::min(kLinkCols, cols / 2)}});
+  layoutColumns(rows - 2, 0, 1, cols, {{.widget = &info_, .fill = 1}, {.widget = &down_, .size = std::min(kDownCols, cols / 4)}, {.widget = &link_, .size = std::min(kLinkCols, cols / 2)}});
 }
 
 void Browser::showLink() { link_.setText(linkStatusText(app_.backend().linkStatus()) + " "); }
+
+void Browser::showDownload() { down_.setText(downloadText(meter_) + "  "); }
+
+// Reads the byte count of every real Http; the meter shows once a half second (and at once when it first moves), and a frame is wanted
+// for as long as data is coming or the rate has yet to fall to nothing.
+bool Browser::sampleDownload() {
+  const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  const uint64_t total = httpBytesDownloaded();
+  const bool active = total != meter_.total() || meter_.rate() > 0;
+  meter_.sample(total, now);
+  if (now - last_download_shown_ >= 0.5 || (active && shown_total_ == 0)) {
+    last_download_shown_ = now;
+    shown_total_ = total;
+    showDownload();
+  }
+  return active;
+}
 
 void Browser::showHelp() {
   info_.setText(" stocks.  " + app_.bindingFor("command-palette") + ": commands, click a heading: sort, Tab: switch context, " +

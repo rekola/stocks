@@ -119,9 +119,8 @@ bool eventually(F && done, std::chrono::milliseconds limit = 10s) {
   return done();
 }
 
-HistoryDriver::Options quickDriver(size_t batch) {
+HistoryDriver::Options quickDriver() {
   HistoryDriver::Options o;
-  o.batch = batch;
   o.sweep_pause = 10ms;
   o.empty_pause = 10ms;
   o.slice = 5ms;
@@ -142,20 +141,14 @@ TEST(history_driver_orders_the_edges_by_market_cap_the_largest_first) {
 TEST(history_driver_asks_in_batches_in_decreasing_market_cap) {
   const auto store = seeded({{"A", 10}, {"B", 50}, {"C", 30}, {"D", -1}, {"E", 40}, {"F", 20}});
   auto provider = std::make_shared<ScriptedProvider>();
-  provider->batch = 10;  // the provider takes more than the driver gives it at once
+  provider->batch = 4;  // the provider takes four at a time: the order holds across its requests
   HistoryLoader loader(store, std::make_unique<FakeHttp>(), quickLoader(), [] {});
   loader.addProvider(provider);
-  HistoryDriver driver(store, loader, quickDriver(4));
+  HistoryDriver driver(store, loader, quickDriver());
   CHECK(eventually([&] { return provider->askedCount() >= 6; }));
   driver.stop();
   const auto asked = provider->askedList();
   CHECK((std::vector<std::string>(asked.begin(), asked.begin() + 6) == std::vector<std::string>{"B", "E", "C", "F", "A", "D"}));
-  // Four edges at a time at most: the first batch holds the four largest, and what is left is the second.
-  {
-    std::lock_guard lock(provider->mutex);
-    CHECK(!provider->batches.empty() && provider->batches.front() == 4);
-    CHECK(std::all_of(provider->batches.begin(), provider->batches.end(), [](size_t n) { return n <= 4; }));
-  }
 }
 
 TEST(history_driver_does_not_ask_for_what_is_stored_or_missing) {
@@ -165,7 +158,7 @@ TEST(history_driver_does_not_ask_for_what_is_stored_or_missing) {
   provider->missing = {"GONE"};  // the provider has nothing of it: asked once
   HistoryLoader loader(store, std::make_unique<FakeHttp>(), quickLoader(), [] {});
   loader.addProvider(provider);
-  HistoryDriver driver(store, loader, quickDriver(2));
+  HistoryDriver driver(store, loader, quickDriver());
   CHECK(eventually([&] { return driver.sweeps() >= 4; }));  // sweeps go on, and none of them asks again
   driver.stop();
   CHECK(provider->count("FULL") == 0);
@@ -179,7 +172,7 @@ TEST(history_driver_wants_an_edge_that_went_stale_again) {
   provider->life = 1s;  // what is loaded is good for a second
   HistoryLoader loader(store, std::make_unique<FakeHttp>(), quickLoader(), [] {});
   loader.addProvider(provider);
-  HistoryDriver driver(store, loader, quickDriver(10));
+  HistoryDriver driver(store, loader, quickDriver());
   CHECK(eventually([&] { return provider->count("OLD") >= 3 && provider->count("FRESH") >= 3; }));
   driver.stop();
 }
@@ -189,7 +182,7 @@ TEST(history_driver_takes_the_edges_a_source_finds_later) {
   auto provider = std::make_shared<ScriptedProvider>();
   HistoryLoader loader(store, std::make_unique<FakeHttp>(), quickLoader(), [] {});
   loader.addProvider(provider);
-  HistoryDriver driver(store, loader, quickDriver(10));
+  HistoryDriver driver(store, loader, quickDriver());
   CHECK(eventually([&] { return provider->count("FIRST") == 1; }));
   store->batch([&](Batch & b) {
     const DatasetId dataset = b.addDataset("SCRIPT", "Script");
@@ -209,7 +202,7 @@ TEST(history_driver_stops_promptly_while_the_loader_is_busy) {
   provider->loadDelay = 100ms;  // 40 edges take four seconds
   HistoryLoader loader(store, std::make_unique<FakeHttp>(), quickLoader(), [] {});
   loader.addProvider(provider);
-  HistoryDriver::Options options = quickDriver(40);
+  HistoryDriver::Options options = quickDriver();
   options.sweep_pause = 1h;
   auto driver = std::make_unique<HistoryDriver>(store, loader, options);
   CHECK(eventually([&] { return provider->askedCount() >= 2; }));
@@ -222,7 +215,7 @@ TEST(history_driver_stops_promptly_while_the_loader_is_busy) {
   auto none = std::make_shared<ScriptedProvider>();
   HistoryLoader loader2(idle, std::make_unique<FakeHttp>(), quickLoader(), [] {});
   loader2.addProvider(none);
-  HistoryDriver::Options slow = quickDriver(10);
+  HistoryDriver::Options slow = quickDriver();
   slow.sweep_pause = 1h;
   HistoryDriver sleeping(idle, loader2, slow);
   CHECK(eventually([&] { return sleeping.sweeps() >= 1; }));
@@ -237,7 +230,7 @@ TEST(history_driver_looks_again_soon_when_there_is_no_edge_yet) {
   auto provider = std::make_shared<ScriptedProvider>();
   HistoryLoader loader(store, std::make_unique<FakeHttp>(), quickLoader(), [] {});
   loader.addProvider(provider);
-  HistoryDriver::Options options = quickDriver(10);
+  HistoryDriver::Options options = quickDriver();
   options.sweep_pause = 1h;
   options.empty_pause = 20ms;
   HistoryDriver driver(store, loader, options);

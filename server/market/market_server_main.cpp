@@ -110,6 +110,7 @@ int main(int argc, char ** argv) {
     options.listen = config.listen;
     options.port = config.port;
     options.log = say;
+    options.loader.record = market::recordStoreOf(config.database, say);  // what was asked, kept beside the data: a restart plans from it
     options.loader.refusal_pause = std::chrono::hours(1);  // a provider that refused tries again after an hour, not at the next start
     market::Runtime runtime(std::move(store), std::move(chosen), std::move(options));
     if (!runtime.bind(error)) {

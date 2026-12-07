@@ -5,7 +5,6 @@
 
 HistoryDriver::HistoryDriver(std::shared_ptr<Store> store, HistoryLoader & loader, Options options)
     : store_(std::move(store)), loader_(loader), options_(std::move(options)) {
-  if (options_.batch == 0) options_.batch = 1;
   thread_ = std::thread([this] { run(); });
 }
 
@@ -52,17 +51,10 @@ void HistoryDriver::run() {
   };
   while (!stopped()) {
     const std::vector<EdgeKey> edges = order(*store_->snapshot());
-    for (size_t from = 0; from < edges.size() && !stopped(); from += options_.batch) {
-      const std::vector<EdgeKey> batch(edges.begin() + static_cast<std::ptrdiff_t>(from),
-                                       edges.begin() + static_cast<std::ptrdiff_t>(std::min(edges.size(), from + options_.batch)));
-      for (Period period : options_.periods) {
-        if (stopped()) return;
-        loader_.want(batch, period);
-        // want() replaces what was wanted: the next period is named when the loader has done with this one.
-        while (!loader_.waitIdleFor(options_.slice))
-          if (stopped()) return;
-      }
-    }
+    // The coordinator plans the whole history of every edge, a slice of them at a time; a sweep is over when it has nothing left to ask.
+    loader_.wantEverything(edges);
+    while (!loader_.waitIdleFor(options_.slice))
+      if (stopped()) return;
     if (stopped()) return;
     sweeps_++;
     if (options_.log) options_.log("history: sweep " + std::to_string(sweeps_.load()) + " over " + std::to_string(edges.size()) + " edges done");

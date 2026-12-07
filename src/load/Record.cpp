@@ -92,7 +92,10 @@ bool Record::answered(const Answer & a) {
   auto tally = std::find_if(tallies_.begin(), tallies_.end(), [&](const Tally & t) { return t.edge == a.edge && t.resolution == a.resolution && t.gap == a.gap; });
   if (progress) {
     if (tally != tallies_.end()) tallies_.erase(tally);
-    return false;
+    if (!a.reached || end || walk) return false;
+    // A request that reached the whole gap and brought only part of it: the provider has no more, and nothing is older than what it gave.
+    spans_.push_back({a.edge, a.resolution, kNever, dayOfKey(a.resolution, m.first_key) - 1});
+    return true;
   }
   if (tally == tallies_.end() || tally->at_key != at) {
     if (tally != tallies_.end()) tallies_.erase(tally);

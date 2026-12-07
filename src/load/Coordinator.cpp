@@ -144,6 +144,7 @@ void Coordinator::wantWatched(const std::vector<EdgeKey> & edges, Period period)
 
 void Coordinator::wantEverything(const std::vector<EdgeKey> & edges) {
   everything_ = edges;
+  everything_cursor_ = 0;
   replan(true);
 }
 
@@ -183,39 +184,60 @@ void Coordinator::replan(bool replace) {
     if (adapter < 0 || stopped(adapter, now) || !seen.insert(k).second) continue;
     needs.push_back({k, adapters_[static_cast<size_t>(adapter)]->needFor(*snapshot, k, watched_period_), Tier::Watched});
   }
-  for (const EdgeKey & k : everything_) {
-    const std::string dataset = datasetCode(k.dataset);
-    if (dataset.empty()) continue;
-    const int adapter = adapterOf(dataset);
-    if (adapter < 0 || stopped(adapter, now)) continue;
-    std::vector<Resolution> feeds;
-    for (const Offer & o : offers)
-      if (o.adapter == adapter && usableFor(o, *snapshot, k))
-        for (Resolution r : o.gives)
-          if (std::find(feeds.begin(), feeds.end(), r) == feeds.end()) feeds.push_back(r);
-    for (Resolution r : feeds) needs.push_back({k, kDefaultPeriod, Tier::Background, Goal::Everything, r});
-  }
   const Timestamp wall = clock_.wall_ms() / 1000;
-  const std::vector<Task> tasks = plan(needs, *snapshot, coverageOf(*snapshot), record_, offers, memory(now), newestFromQuotes(*snapshot, wall), wall);
-  // The most wanted first, whatever offer they are asked with: a tier is never behind a lower one.
-  struct Queued {
-    Ask ask;
-    Planned planned;
-  };
-  std::vector<Queued> queued;
-  for (const Task & task : tasks) {
-    const auto offer = std::make_shared<const Offer>(offers[task.offer]);
-    for (size_t i = 0; i < task.edges.size(); i++) {
-      const Ask ask{task.edges[i], offer->adapter, offer->id};
-      if (!replace && (in_flight_.count(ask) || std::find(queue_.begin(), queue_.end(), ask) != queue_.end())) continue;
-      queued.push_back({ask, Planned{task.gaps[i], task.tiers[i], offer, offer->adapter}});
+  // What is wanted to the full is planned a slice of edges at a time, from the cursor: a server has a hundred thousand edges and plans after every answer.
+  // The cursor stays at a slice that has something to do (asked for, or being asked), and goes on to the next when it has none; `wantEverything()` starts
+  // it again at the first, which is the sweep that finds what has gone stale or been found since.
+  const size_t slice = std::max<size_t>(1, options_.everything_slice);
+  size_t from = everything_cursor_;
+  const std::vector<Need> base = needs;
+  do {
+    needs = base;
+    const size_t to = std::min(everything_.size(), from + slice);
+    for (size_t i = from; i < to; i++) {
+      const EdgeKey & k = everything_[i];
+      const std::string dataset = datasetCode(k.dataset);
+      if (dataset.empty()) continue;
+      const int adapter = adapterOf(dataset);
+      if (adapter < 0 || stopped(adapter, now)) continue;
+      std::vector<Resolution> feeds;
+      for (const Offer & o : offers)
+        if (o.adapter == adapter && usableFor(o, *snapshot, k))
+          for (Resolution r : o.gives)
+            if (std::find(feeds.begin(), feeds.end(), r) == feeds.end()) feeds.push_back(r);
+      for (Resolution r : feeds) needs.push_back({k, kDefaultPeriod, Tier::Background, Goal::Everything, r});
     }
-  }
-  std::stable_sort(queued.begin(), queued.end(), [](const Queued & a, const Queued & b) { return a.planned.tier < b.planned.tier; });
-  for (Queued & q : queued) {
-    queue_.push_back(q.ask);
-    planned_[q.ask] = std::move(q.planned);
-  }
+    const std::vector<Task> tasks = plan(needs, *snapshot, coverageOf(*snapshot), record_, offers, memory(now), newestFromQuotes(*snapshot, wall), wall);
+    // The most wanted first, whatever offer they are asked with: a tier is never behind a lower one.
+    struct Queued {
+      Ask ask;
+      Planned planned;
+    };
+    std::vector<Queued> queued;
+    bool slice_has_work = false;
+    for (const Task & task : tasks) {
+      const auto offer = std::make_shared<const Offer>(offers[task.offer]);
+      for (size_t i = 0; i < task.edges.size(); i++) {
+        const Ask ask{task.edges[i], offer->adapter, offer->id};
+        if (task.tiers[i] == Tier::Background) slice_has_work = true;
+        if (!replace && (in_flight_.count(ask) || std::find(queue_.begin(), queue_.end(), ask) != queue_.end())) continue;
+        queued.push_back({ask, Planned{task.gaps[i], task.tiers[i], offer, offer->adapter}});
+      }
+    }
+    // The base needs are queued with the first pass only: what they made is queued already when the cursor moves on.
+    if (!queued.empty() || slice_has_work || to >= everything_.size() || everything_.empty()) {
+      std::stable_sort(queued.begin(), queued.end(), [](const Queued & a, const Queued & b) { return a.planned.tier < b.planned.tier; });
+      for (Queued & q : queued) {
+        if (std::find(queue_.begin(), queue_.end(), q.ask) != queue_.end()) continue;
+        queue_.push_back(q.ask);
+        planned_[q.ask] = std::move(q.planned);
+      }
+      everything_cursor_ = slice_has_work ? from : std::min(to, everything_.size());
+      break;
+    }
+    from = to;  // nothing in this slice to do: the next
+    everything_cursor_ = from;
+  } while (true);
 }
 
 Tier Coordinator::tierOf(const Ask & ask) const {
@@ -249,10 +271,68 @@ bool Coordinator::allowed(const Ask & ask, Tier tier, int64_t now, int64_t & rel
   return false;
 }
 
+void Coordinator::wantLive(const std::vector<EdgeKey> & edges, size_t visible) {
+  live_edges_ = edges;
+  live_visible_ = visible;
+}
+
+void Coordinator::setPollFilter(std::function<bool(const EdgeKey &)> filter) { poll_filter_ = std::move(filter); }
+
+void Coordinator::pollNow(const std::vector<EdgeKey> & edges) {
+  const std::unordered_set<EdgeKey> set(edges.begin(), edges.end());
+  std::erase_if(live_last_, [&](const auto & entry) { return set.count(entry.first.edge) != 0; });
+}
+
+int64_t Coordinator::planLive(int64_t now) {
+  int64_t until = kForever;
+  if (live_edges_.empty()) return until;
+  const auto snapshot = store_->snapshot();
+  const TimestampMs wall = clock_.wall_ms();
+  std::vector<Offer> offers;  // the live ones
+  for (size_t i = 0; i < adapters_.size(); i++)
+    for (Offer o : adapters_[i]->offers())
+      if (o.freshness.kind == Freshness::Kind::Live) {
+        o.adapter = static_cast<int>(i);
+        offers.push_back(std::move(o));
+      }
+  if (offers.empty()) return until;
+  for (size_t i = 0; i < live_edges_.size(); i++) {
+    const EdgeKey & edge = live_edges_[i];
+    const std::string dataset = datasetCode(edge.dataset);
+    if (dataset.empty()) continue;
+    const int adapter = adapterOf(dataset);
+    if (adapter < 0 || stopped(adapter, now)) continue;
+    if (poll_filter_ && !poll_filter_(edge)) continue;  // a healthy stream carries it
+    const auto offer = std::find_if(offers.begin(), offers.end(), [&](const Offer & o) { return o.adapter == adapter && usableFor(o, *snapshot, edge); });
+    if (offer == offers.end()) continue;
+    const Ask ask{edge, adapter, offer->id};
+    if (missing_.count(ask) || in_flight_.count(ask) || std::find(queue_.begin(), queue_.end(), ask) != queue_.end()) continue;
+    if (const auto waiting = not_before_.find(ask); waiting != not_before_.end() && waiting->second > now) {
+      until = std::min(until, waiting->second);
+      continue;
+    }
+    if (const auto last = live_last_.find(ask); last != live_last_.end()) {
+      const int64_t every = std::max<int64_t>(1, offer->interval.count());
+      const TimestampMs due = offer->onGrid ? (last->second / every + 1) * every : last->second + every;
+      if (due > wall) {
+        until = std::min(until, now + (due - wall));
+        continue;
+      }
+    }
+    // Queued by tier, behind the live reads of its own tier and ahead of the history: a price comes before it.
+    const Tier tier = i < live_visible_ ? Tier::Visible : Tier::Margin;
+    const auto place = std::find_if(queue_.begin(), queue_.end(), [&](const Ask & a) { return tierOf(a) > tier; });
+    queue_.insert(place, ask);
+    planned_[ask] = Planned{Gap{}, tier, std::make_shared<const Offer>(*offer), adapter};
+  }
+  return until;
+}
+
 Next Coordinator::next() {
   const int64_t now = clock_.steady_ms();
   for (;;) {
-    if (queue_.empty()) return {};
+    const int64_t live = planLive(now);
+    if (queue_.empty()) return live == kForever ? Next{} : Next{std::nullopt, live};
     if (now < offline_until_) return {std::nullopt, offline_until_};  // no answer lately: wait it out
     // The first ask that is not waiting for its time (an edge answered "not ready" waits; the others do not) and that its tier may ask for now.
     int64_t earliest = kForever;
@@ -266,7 +346,7 @@ Next Coordinator::next() {
       earliest = std::min(earliest, release);
       return false;
     });
-    if (first == queue_.end()) return {std::nullopt, earliest};
+    if (first == queue_.end()) return {std::nullopt, std::min(earliest, live)};
     if (now < next_at_) return {std::nullopt, next_at_};  // the pause after the last request
     const Ask head = *first;
     queue_.erase(first);
@@ -348,6 +428,7 @@ void Coordinator::answered(const Ask & ask, const Planned & p, const Snapshot & 
     answer.empty = offer.empty;
     answer.now = now;
     answer.newest_day = newest(ask.edge);
+    answer.reached = std::max<int64_t>(1, offer.span.count() / 86400) >= p.gap.to_day - p.gap.from_day + 1;
     record_.answered(answer);
     record_dirty_ = true;
   }
@@ -399,7 +480,9 @@ Report Coordinator::finished(const Batch & batch, Fetched fetched) {
         break;
       case Outcome::Ok:
         not_before_.erase(ask);
-        if (const auto planned = planned_.find(ask); planned != planned_.end() && fetched.before && fetched.after) answered(ask, planned->second, *fetched.before, *fetched.after);
+        if (const auto planned = planned_.find(ask); planned != planned_.end() && planned->second.offer && planned->second.offer->freshness.kind == Freshness::Kind::Live)
+          live_last_[ask] = clock_.wall_ms();  // a read of a price: not a history answer, the record is not touched
+        else if (planned != planned_.end() && fetched.before && fetched.after) answered(ask, planned->second, *fetched.before, *fetched.after);
         report.wrote = true;
         break;
     }

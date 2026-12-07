@@ -1,5 +1,6 @@
 #pragma once
 
+#include "load/RecordStore.h"
 #include "model/BarStore.h"
 #include "model/Facts.h"
 #include "market/MariaDb.h"
@@ -32,3 +33,5 @@ void dropDatabase(const Config &);
 std::shared_ptr<FactStore> openMariaDbFactStore(const maria::Config &, FactLog log = {});
 std::shared_ptr<SummaryStores> openMariaDbSummaries(const maria::Config &, FactLog log = {});
 std::shared_ptr<BarStore> openMariaDbBarStore(const maria::Config &, FactLog log = {});
+// The record of what was asked (load/RecordStore.h), the catalog's adapter state: marks, empty spans and tallies, written whole in one transaction.
+std::shared_ptr<load::RecordStore> openMariaDbRecordStore(const maria::Config &, FactLog log = {});

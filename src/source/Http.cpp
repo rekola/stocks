@@ -12,6 +12,8 @@
 
 namespace {
 
+std::atomic<uint64_t> g_downloaded{0};
+
 // One browser, kept in step: the user agent and the client hints both follow the Chrome major version.
 constexpr int kChromeMajor = 158;
 
@@ -77,6 +79,23 @@ class HttpClientHttp : public Http {
     return send(request, headers);
   }
 
+  HttpResult stream(const std::string & url, const HttpHeaders & headers, const std::function<void(int)> & onOpen,
+                    const std::function<bool(std::string_view)> & onChunk, int silenceSeconds) override {
+    if (cancelled()) return cancelledResult();
+    httpclient::HTTPRequest request(httpclient::Method::GET, url);
+    request.setFollowLocation(true);
+    request.setConnectTimeout(client_->getConnectTimeout());
+    request.setReadTimeout(silenceSeconds);  // no bytes for this long ends it; the whole answer has no limit
+    request.setConnectionTimeout(0);
+    for (const auto & [name, value] : headers) request.addHeader(name, value);
+    StreamResponse response(*this, onOpen, onChunk);
+    client_->request(request, client_->noAuth, response);
+    HttpResult r;
+    r.status = response.getResultCode();
+    r.error = cancelled() ? "cancelled" : response.getErrorText();
+    return r;
+  }
+
   HttpResult post(const std::string & url, const std::string & body, const HttpHeaders & headers) override {
     httpclient::HTTPRequest request(httpclient::Method::POST, url);
     request.setContent(body);
@@ -107,10 +126,35 @@ class HttpClientHttp : public Http {
    public:
     explicit Response(const Http & http) : http_(http) {}
     bool onIdle() override { return !http_.cancelled(); }
-    bool handleChunk(std::string_view chunk) override { return !http_.cancelled() && HTTPResponse::handleChunk(chunk); }
+    bool handleChunk(std::string_view chunk) override {
+      g_downloaded += chunk.size();
+      return !http_.cancelled() && HTTPResponse::handleChunk(chunk);
+    }
 
    private:
     const Http & http_;
+  };
+  // The same for an answer that is read as it comes: the first bytes say it has begun, and a 2xx answer's chunks go on to the caller, never kept.
+  class StreamResponse : public httpclient::HTTPResponse {
+   public:
+    StreamResponse(const Http & http, const std::function<void(int)> & onOpen, const std::function<bool(std::string_view)> & onChunk)
+        : http_(http), onOpen_(onOpen), onChunk_(onChunk) {}
+    bool onIdle() override { return !http_.cancelled(); }
+    bool handleChunk(std::string_view chunk) override {
+      g_downloaded += chunk.size();
+      if (http_.cancelled()) return false;
+      if (!begun_) {
+        begun_ = true;
+        onOpen_(getResultCode());
+      }
+      return isSuccess() ? onChunk_(chunk) : HTTPResponse::handleChunk(chunk);  // an error's body is the error, not the stream
+    }
+
+   private:
+    const Http & http_;
+    const std::function<void(int)> & onOpen_;
+    const std::function<bool(std::string_view)> & onChunk_;
+    bool begun_ = false;
   };
   static HttpResult cancelledResult() {
     HttpResult r;
@@ -123,6 +167,17 @@ class HttpClientHttp : public Http {
 };
 
 }  // namespace
+
+uint64_t httpBytesDownloaded() { return g_downloaded; }
+
+HttpResult Http::stream(const std::string & url, const HttpHeaders & headers, const std::function<void(int)> & onOpen,
+                        const std::function<bool(std::string_view)> & onChunk, int /*silenceSeconds*/) {
+  HttpResult r = get(url, headers);
+  if (r.status != 0) onOpen(r.status);
+  if (r.ok() && !r.body.empty()) onChunk(r.body);
+  r.body.clear();
+  return r;
+}
 
 HttpHeaders browserHeaders(const std::string & url, const HttpHeaders & own, BrowserRequest kind) {
   const auto given = [&](const char * name) -> const std::string * {

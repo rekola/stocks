@@ -2,6 +2,7 @@
 
 #include "history/HistoryProvider.h"
 #include "load/Coordinator.h"
+#include "load/Stream.h"
 #include "model/Period.h"
 #include "model/Store.h"
 #include "source/Http.h"
@@ -67,6 +68,19 @@ class HistoryLoader {
   void wantEach(const std::vector<std::pair<EdgeKey, Period>> & edges, size_t visible = SIZE_MAX);
   // What is kept current whether or not it is shown (load/Watched.h): the holdings and the lists. After the rows, under their budget.
   void wantWatched(const std::vector<EdgeKey> & edges, Period period = kDefaultPeriod);
+  // The server's goal: the whole history of every edge, in the order given (the coordinator's Goal::Everything, planned a slice at a time).
+  void wantEverything(const std::vector<EdgeKey> & edges);
+
+  // What is kept current by reading its price (the adapters' `Live` offers: Coordinator::wantLive); the first `visible` are on the screen. Nothing happens for an
+  // edge whose adapter offers no such read.
+  void wantLive(const std::vector<EdgeKey> & edges, size_t visible = SIZE_MAX);
+  // An adapter that pushes prices (Source::streamAdapter): its channels are kept connected, and an edge a healthy channel carries is not read by polling
+  // (a broken channel's edges are read at once, and their history's gap closed when it is back). Call once, before the adapter runs.
+  void followStreams(std::shared_ptr<load::StreamAdapter>);
+  // Channels that come and go with what is looked at (StreamOffer::max_extra), the most wanted first.
+  void wantExtraChannels(const std::vector<std::string> &);
+  // Where the stream adapter says what its connections do: any thread (it takes the loader's lock and wakes it). Valid after followStreams.
+  load::StreamEvents & streamEvents();
 
   // What loads the history of one dataset's edges (a source hands one over: Source::historyProvider). A refusal stops that provider and
   // not the others.
@@ -92,6 +106,9 @@ class HistoryLoader {
   mutable std::mutex mutex_;
   std::condition_variable wake_, idle_;
   load::Coordinator coordinator_;  // under the lock, except what it fetches
+  class LockedEvents;
+  std::unique_ptr<load::StreamSession> streams_;        // under the lock
+  std::unique_ptr<load::StreamEvents> stream_events_;   // what the adapter's threads call: takes the lock
   uint64_t wants_ = 0;             // how many times something was wanted or added: what a waiting thread wakes for
   bool stop_ = false;
   std::thread thread_;  // last: it starts in the constructor

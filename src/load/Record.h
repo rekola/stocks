@@ -52,6 +52,7 @@ struct Answer {
   Timestamp now = 0;
   int64_t newest_day = 0;                      // the newest day there should be a bar for
   bool walk = false;                           // a Reach that asked for the range gap_from_day..gap_to_day below the oldest bar: found empty, only that range is
+  bool reached = false;                        // the offer's span covered the whole gap: what it gave is all there is, so a Reach that brought some bars but not the days asked for found nothing older
 };
 
 class Record {

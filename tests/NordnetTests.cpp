@@ -345,6 +345,53 @@ TEST(a_row_of_an_indicator_list_with_a_bad_isin_is_left_out_and_the_next_list_is
   for (const NordnetIndicator & i : source.indicators()) CHECK(i.isin != bad);
 }
 
+TEST(the_german_index_list_is_discovered_like_the_other_national_index_lists) {
+  auto store = makeMemoryStore();
+  FakeHttp http;
+  http.answer = [](const std::string &) { return ok(fixture("indicators-de-index.json")); };
+  auto lists = listsNamed({"indices-de"});
+  Listener listener;
+  NordnetSource source(lists, std::chrono::milliseconds(0));
+  source.load(*store, http, listener);
+  CHECK(http.urls.size() == 1 && http.urls[0] == "https://api.prod.nntech.io/instrument-screening/v1/indicator/web/list/DE_INDEX");
+  CHECK(http.urls[0].find("spark") == std::string::npos);
+  CHECK(source.indicators().size() == 7 && source.indicators()[0].list == "indices-de");  // DAX, MDAX, SDAX (price and performance), TecDAX, HDAX, the Mini DAX future
+  auto s = store->snapshot();
+  const DatasetId morningstar = *s->findDataset(kMorningstarDataset);  // every row says MORNINGSTAR
+  const InstrumentId dax = *s->findInstrumentByIsin("DE0008469008");
+  CHECK(s->kind(dax) == InstrumentKind::Index && asText(*s->attribute(dax, "country")) == "DE");
+  const EdgeKey onDax{dax, *s->findInstrument("pts"), *s->findMarket("XXXX"), morningstar};  // an index: in points, on no market
+  CHECK(s->symbol(onDax) == "DAX" && s->listing(onDax)->orderBook == "dd5ccb41-53bd-4ef8-97ef-364861479aa2" && s->listing(onDax)->type == "INDEX");
+  CHECK(s->quote(onDax) && s->quote(onDax)->last == 25917.05 && s->quote(onDax)->time == 1796403000);
+  CHECK(s->ranges(onDax).high[static_cast<size_t>(Period::Day)] == 25996.25 && s->ranges(onDax).low[static_cast<size_t>(Period::Day)] == 25683.29);
+  CHECK(s->candles(onDax, Resolution::Day).candles.empty());  // the price is a quote, no bar
+  for (const NordnetIndicator & i : source.indicators()) CHECK(i.written && s->quote(i.edge));
+}
+
+TEST(the_national_index_lists_are_read_from_their_own_addresses_and_all_rows_become_edges) {
+  auto store = makeMemoryStore();
+  FakeHttp http;
+  http.answer = [](const std::string & url) {
+    for (auto [list, file] : {std::pair{"FI_INDEX", "indicators-fi-index.json"}, {"SE_INDEX", "indicators-se-index.json"}, {"NO_INDEX", "indicators-no-index.json"},
+                              {"DK_INDEX", "indicators-dk-index.json"}, {"DE_INDEX", "indicators-de-index.json"}})
+      if (url.find(std::string("/list/") + list) != std::string::npos) return ok(fixture(file));
+    return failed(404);
+  };
+  auto lists = listsNamed({"indices-fi", "indices-se", "indices-no", "indices-dk", "indices-de"});
+  CHECK(lists.size() == 5);
+  Listener listener;
+  NordnetSource source(lists, std::chrono::milliseconds(0));
+  source.load(*store, http, listener);
+  CHECK(http.urls.size() == 5);
+  size_t rows = 0;
+  for (const char * file : {"indicators-fi-index.json", "indicators-se-index.json", "indicators-no-index.json", "indicators-dk-index.json", "indicators-de-index.json"})
+    rows += nlohmann::json::parse(fixture(file)).size();
+  CHECK(rows == 50 && source.indicators().size() == rows);  // none left out: each has an ISIN, and all are priced
+  CHECK(!saidLeftOut(listener, "left out"));
+  auto s = store->snapshot();
+  for (const NordnetIndicator & i : source.indicators()) CHECK(i.written && s->quote(i.edge) && s->listing(i.edge)->orderBook == i.orderBookId);
+}
+
 TEST(a_national_currency_list_is_loaded_like_the_global_one) {
   auto store = makeMemoryStore();
   FakeHttp http;
@@ -679,22 +726,26 @@ TEST(a_stock_bar_carries_the_volume_when_the_answer_has_it) {
 
 TEST(the_default_lists_are_the_etfs_the_certificates_the_funds_and_the_stocks) {
   auto lists = NordnetSource::defaultLists();
-  CHECK(lists.size() == 13);
-  // The three small indicator lists go first, the commodities (the gold spot that physical gold is estimated from) before the pairs
+  CHECK(lists.size() == 18);
+  // The small indicator lists go first, the commodities (the gold spot that physical gold is estimated from) before the pairs
   // (that value it in euros): none of them waits for the minutes the big lists take.
   CHECK(lists[0].name == "commodities" && lists[1].name == "currencies" && lists[2].name == "currencies-no" &&
         lists[3].name == "currencies-se" && lists[4].name == "currencies-fi" && lists[5].name == "currencies-dk" &&
         lists[6].name == "currencies-de" && lists[7].name == "indices");
   for (size_t i = 2; i < 7; i++) CHECK(lists[i].url.find("_CURRENCY") != std::string::npos);
+  // The national index lists follow the world map.
+  CHECK(lists[8].name == "indices-fi" && lists[9].name == "indices-se" && lists[10].name == "indices-no" && lists[11].name == "indices-dk" && lists[12].name == "indices-de");
+  for (size_t i = 8; i < 13; i++) CHECK(lists[i].url.find("/instrument-screening/v1/indicator/web/list/") != std::string::npos && lists[i].url.find("_INDEX") != std::string::npos);
+  CHECK(lists[12].url == "https://api.prod.nntech.io/instrument-screening/v1/indicator/web/list/DE_INDEX");
   for (const auto & l : lists) CHECK(l.url.find("spark") == std::string::npos);  // no list asks for a sparkline
-  for (size_t i = 0; i < 8; i++) CHECK(lists[i].shape == NordnetSource::List::Shape::Indicators);
-  CHECK(lists[7].market == "Indices");
-  CHECK(lists[8].name == "etflist" && lists[9].name == "certificatelist" && lists[10].name == "fundlist" && lists[11].name == "stocklist");
-  CHECK(lists[11].url.find("/stocklist?") != std::string::npos && lists[11].pageSize == 1000);
-  for (size_t i = 8; i < 12; i++) CHECK(lists[i].shape != NordnetSource::List::Shape::Indicators);
+  for (size_t i = 0; i < 13; i++) CHECK(lists[i].shape == NordnetSource::List::Shape::Indicators);
+  for (size_t i = 7; i < 13; i++) CHECK(lists[i].market == "Indices");
+  CHECK(lists[13].name == "etflist" && lists[14].name == "certificatelist" && lists[15].name == "fundlist" && lists[16].name == "stocklist");
+  CHECK(lists[16].url.find("/stocklist?") != std::string::npos && lists[16].pageSize == 1000);
+  for (size_t i = 13; i < 17; i++) CHECK(lists[i].shape != NordnetSource::List::Shape::Indicators);
   // The news is last: its items are about the instruments the lists before it have found.
-  CHECK(lists[12].name == "news" && lists[12].shape == NordnetSource::List::Shape::News &&
-        lists[12].url.find("/news/v1/news/preview/main?includeInstruments=true") != std::string::npos);
+  CHECK(lists[17].name == "news" && lists[17].shape == NordnetSource::List::Shape::News &&
+        lists[17].url.find("/news/v1/news/preview/main?includeInstruments=true") != std::string::npos);
 }
 
 TEST(

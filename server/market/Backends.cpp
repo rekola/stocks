@@ -1,5 +1,6 @@
 #include "market/Backends.h"
 
+#include "load/RecordStore.h"
 #include "model/SqliteBarStore.h"
 #include "model/SqliteSummaryStore.h"
 
@@ -61,6 +62,14 @@ StoreOptions storeOptionsOf(const DbConfig & db, const FactLog & log) {
   }
 #endif
   throw std::runtime_error("this build has no \"" + db.type + "\" database (\"mariadb\" needs libmariadb)");
+}
+
+std::shared_ptr<load::RecordStore> recordStoreOf(const DbConfig & db, const FactLog & log) {
+  if (db.type == "sqlite") return load::openSqliteRecordStore(std::filesystem::path(db.path) / "asked.sqlite", log);
+#ifdef MARKET_WITH_MARIADB
+  if (db.type == "mariadb") return openMariaDbRecordStore(mariaOf(db), log);
+#endif
+  return nullptr;
 }
 
 void dropBackends(const DbConfig & db) {

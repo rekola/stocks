@@ -1,0 +1,16 @@
+id:1
+event:returns
+data:{"timestamp":1796600290076,"accessType":"DELAYED","priceSource":"MORNINGSTAR","orderBookId":"b5dd0c9b-2f7c-4a2b-9a19-a3b17abe7ec1","rows":[{"absoluteDevelopment":-0.22,"close":807.30,"development":-0.03,"high":807.17,"low":807.05,"period":"DAY_1","turnOverPerDay":0},{"absoluteDevelopment":5.63,"close":801.45,"development":0.70,"high":818.21,"low":801.51,"period":"WEEK_1","turnOverPerDay":0},{"absoluteDevelopment":-5.36,"close":812.44,"development":-0.66,"high":840.58,"low":763.02,"period":"MONTH_1","turnOverPerDay":0},{"absoluteDevelopment":-58.16,"close":865.24,"development":-6.72,"high":869.08,"low":763.02,"period":"MONTH_3","turnOverPerDay":0},{"absoluteDevelopment":-22.86,"close":829.94,"development":-2.75,"high":872.24,"low":763.02,"period":"MONTH_6","turnOverPerDay":0},{"absoluteDevelopment":46.31,"close":760.77,"development":6.09,"high":872.24,"low":721.08,"period":"YTD","turnOverPerDay":0},{"absoluteDevelopment":49.67,"close":757.41,"development":6.56,"high":872.24,"low":721.08,"period":"YEAR_1","turnOverPerDay":0},{"absoluteDevelopment":282.67,"close":524.41,"development":53.90,"high":872.24,"low":523.12,"period":"YEAR_3","turnOverPerDay":0},{"absoluteDevelopment":250.58,"close":556.5,"development":45.03,"high":872.24,"low":409.25,"period":"YEAR_5","turnOverPerDay":0},{"absoluteDevelopment":484.77,"close":322.31,"development":150.40,"high":872.24,"low":288.49,"period":"YEAR_10","turnOverPerDay":0},{"absoluteDevelopment":618.79,"close":188.29,"development":328.64,"high":872.24,"low":129.54,"period":"ALL","turnOverPerDay":1782081}]}
+
+id:2
+event:heartbeat
+data:{"timeStampUTC":"2026-12-06 23:54:10"}
+
+id:3
+event:heartbeat
+data:{"timeStampUTC":"2026-12-06 23:54:20"}
+
+id:4
+event:heartbeat
+data:{"timeStampUTC":"2026-12-06 23:54:30"}
+

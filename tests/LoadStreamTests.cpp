@@ -1,5 +1,9 @@
 #include "HistoryWorld.h"
 #include "load/Stream.h"
+#include "history/HistoryLoader.h"
+
+#include <mutex>
+#include <thread>
 
 #include <set>
 
@@ -164,4 +168,82 @@ TEST(stream_gives_up_a_connection_that_is_never_made) {
   r.time.ms += 1000;
   r.session->tick();
   CHECK(r.adapter->count("connect WORLD") == 2);
+}
+
+TEST(stream_keeps_extra_channels_for_what_is_looked_at_up_to_a_ceiling_and_lets_go_of_them_without_a_gap) {
+  Rig r;
+  struct Extra : Scripted {
+    StreamOffer offer() const override {
+      StreamOffer o = Scripted::offer();
+      o.max_extra = 2;
+      return o;
+    }
+  };
+  auto adapter = std::make_shared<Extra>();
+  adapter->members["WORLD"] = r.adapter->members["WORLD"];
+  adapter->members["one"] = {r.edges[4]};
+  adapter->members["two"] = {r.edges[3]};
+  adapter->members["three"] = {r.edges[2]};
+  std::vector<EdgeKey> expired;
+  StreamSession s(adapter, r.time.clock(), [&](const std::vector<EdgeKey> & e) { expired.insert(expired.end(), e.begin(), e.end()); });
+  s.follow(true);
+  s.wantExtra({"one", "two", "three"});  // the third is beyond the ceiling
+  s.tick();
+  CHECK(adapter->count("connect one") == 1 && adapter->count("connect two") == 1 && adapter->count("connect three") == 0);
+  s.events().opened("one");
+  s.events().message("one", r.edges[4]);
+  s.tick();
+  CHECK(!s.shouldPoll(r.edges[4]));
+  // What is looked at changes: `one` is let go, `three` takes its place.
+  s.wantExtra({"two", "three"});
+  s.tick();
+  CHECK(adapter->count("disconnect one") == 1 && adapter->count("connect three") == 1);
+  CHECK(s.shouldPoll(r.edges[4]));  // polled again
+  CHECK(s.takePollNow().empty() && expired.empty());  // given up, not broken: nothing to close
+  // The offered channels are not touched, and a name the offer has is not an extra one.
+  s.wantExtra({"WORLD"});
+  s.tick();
+  CHECK(adapter->count("disconnect WORLD") == 0 && adapter->count("disconnect two") == 1);
+  // Wanted again, it starts afresh.
+  s.wantExtra({"one"});
+  s.tick();
+  CHECK(adapter->count("connect one") == 2);
+}
+
+namespace {
+// The adapter of a loader that runs on a thread of its own: what it was told is kept under a lock.
+struct Threaded : Scripted {
+  mutable std::mutex mutex;
+  StreamOffer offer() const override {
+    StreamOffer o = Scripted::offer();
+    o.backoff_min = Millis(20);
+    return o;
+  }
+  void connect(const std::string & c) override {
+    std::lock_guard lock(mutex);
+    Scripted::connect(c);
+  }
+  size_t connected(const std::string & what) const {
+    std::lock_guard lock(mutex);
+    return count(what);
+  }
+};
+}  // namespace
+
+TEST(stream_the_loader_keeps_the_channels_connected_and_hears_the_adapter_from_any_thread) {
+  World w;
+  FakeHttp http;
+  auto adapter = std::make_shared<Threaded>();
+  HistoryLoader::Options options;
+  options.pause = Millis(0);
+  HistoryLoader loader(w.store, std::make_unique<FakeHttp>(), options, [] {});
+  loader.followStreams(adapter);
+  const auto eventually = [](auto && done) {
+    for (int i = 0; i < 1000 && !done(); i++) std::this_thread::sleep_for(Millis(5));
+    return done();
+  };
+  CHECK(eventually([&] { return adapter->connected("connect WORLD") == 1 && adapter->connected("connect OIL") == 1; }));
+  // A channel that drops is connected again after its back-off, and what the adapter says from its own thread wakes the loader to see it.
+  std::thread([&] { loader.streamEvents().dropped("WORLD"); }).join();
+  CHECK(eventually([&] { return adapter->connected("connect WORLD") == 2; }));
 }
