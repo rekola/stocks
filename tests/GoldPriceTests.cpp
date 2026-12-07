@@ -49,12 +49,12 @@ TEST(the_prices_answer_is_read_with_its_strings_and_what_is_not_a_spot_price_is_
   for (const char * bad : {"", "[]", "{}", "{\"symbols\":[]}", "{\"symbols\":[5]}"}) CHECK(!GoldPriceSource::parsePrices(bad, prices, error) && !error.empty());
 }
 
-TEST(the_prices_are_one_request_and_the_metals_are_stored_in_the_unit_of_their_instrument) {
+TEST(the_prices_are_one_request_and_the_metals_are_stored_in_dollars_in_the_unit_of_their_instrument) {
   auto store = makeMemoryStore();
   FakeHttp http;
   http.answer = [](const std::string &) { return ok(fixture("prices.json")); };
   Said said;
-  GoldPriceSource source;
+  GoldPriceSource source(std::chrono::minutes(5), {"EUR", "USD"});  // the euros of the answer are asked for here to see that a currency can be; by default only dollars are
   source.load(*store, http, said);
   CHECK(http.urls == std::vector<std::string>{"https://api.goldprice.dev/v1/prices"} && said.messages.empty() && said.changes == 3);  // gold, silver and copper
   const auto s = store->snapshot();
@@ -80,7 +80,7 @@ TEST(a_stale_price_is_not_stored_and_a_unit_it_does_not_know_is_said) {
   auto store = makeMemoryStore();
   FakeHttp http;
   http.answer = [](const std::string &) {
-    return ok("{\"symbols\":[" + row("XAU", "USD", "troy_ounce", "3500") + "," + row("XAU", "EUR", "troy_ounce", "3000", true) + "," + row("XAG", "USD", "gram", "1") + "," +
+    return ok("{\"symbols\":[" + row("XAU", "USD", "troy_ounce", "3500") + "," + row("HG", "USD", "pound", "5", true) + "," + row("XAG", "USD", "gram", "1") + "," +
               row("XPT", "USD", "troy_ounce", "1000") + "]}");
   };
   Said said;
@@ -88,7 +88,7 @@ TEST(a_stale_price_is_not_stored_and_a_unit_it_does_not_know_is_said) {
   source.load(*store, http, said);
   const auto s = store->snapshot();
   const MarketId none = *s->findMarket(kNoMarket);
-  CHECK(s->edges(none).size() == 1 && !s->findInstrument("XPT"));  // the stale euro price, silver in grams and a symbol with no ISIN are not stored
+  CHECK(s->edges(none).size() == 1 && !s->findInstrument("XPT"));  // the stale copper price, silver in grams and a symbol with no ISIN are not stored
   CHECK(said.messages.size() == 2 && said.messages[0].find("XAG/USD") != std::string::npos && said.messages[1].find("1 stale price") != std::string::npos);
 }
 
@@ -280,4 +280,16 @@ TEST(the_gold_chart_has_a_trace_for_every_period_the_bars_reach_and_a_change_onl
   CHECK(year.closes.size() > 20 && !isDefined(year.change()));
   // The chart is as wide as the days it has: the whole month, a third of the quarter, a twelfth of the year.
   CHECK(month.span == 1.0 && std::abs(quarter.span - 30.0 / 90) < 0.02 && std::abs(year.span - 30.0 / 365) < 0.02);
+}
+
+TEST(by_default_only_dollars_are_stored_the_other_currencies_of_the_gold_being_its_dollar_price_times_a_rate) {
+  auto store = makeMemoryStore();
+  FakeHttp http;
+  http.answer = [](const std::string &) { return ok(fixture("prices.json")); };
+  Said said;
+  GoldPriceSource().load(*store, http, said);
+  const auto s = store->snapshot();
+  const MarketId none = *s->findMarket(kNoMarket);
+  CHECK(s->edges(none).size() == 3 && !s->findInstrument("EUR") && s->findInstrument("USD"));  // gold, silver and copper, in dollars
+  CHECK(said.messages.empty() && said.changes == 3);
 }
