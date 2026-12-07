@@ -638,6 +638,14 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
       if (std::string(name) != "DE_INDEX") f(name);
   };
 
+  // Every list but DE_INDEX has said its `n`th heartbeat (a tick before the last has been heard would find a list silent that was not).
+  const auto heardAll = [&](size_t n) {
+    return waitFor([&] {
+      for (const char * name : nordnet::kListChannels)
+        if (std::string(name) != "DE_INDEX" && rig.recorder.count(std::string("heartbeat ") + name) != n) return false;
+      return true;
+    });
+  };
   std::vector<EdgeKey> expired;
   const std::shared_ptr<nordnet::NordnetStream> adapter = rig.adapter;
   load::StreamSession session(adapter, time.clock(), [&](const std::vector<EdgeKey> & e) { expired.insert(expired.end(), e.begin(), e.end()); });
@@ -666,7 +674,7 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
   // Twenty seconds on, the other lists beat once more; DE_INDEX says nothing (a quiet market sends heartbeats: this one has stopped).
   locked([&] { time.ms += 20'000; });
   others([&](const std::string & name) { rig.server.push(name, kHeartbeat); });
-  CHECK(waitFor([&] { return rig.recorder.count("heartbeat WORLDMAP") == 2 && rig.recorder.count("heartbeat DE_CURRENCY") == 2; }));
+  CHECK(heardAll(2));  // every other list, or the one not heard by the tick below would be taken for silent
   locked([&] { session.tick(); });
   locked([&] { CHECK(session.streams().healthy("DE_INDEX")); });  // 20 s is not yet 35
 
@@ -677,13 +685,13 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
     CHECK(session.shouldPoll(dax));  // broken: polled again
     CHECK(session.takePollNow().size() == 7);  // at once, every edge it carried
   });
-  CHECK(waitFor([&] { return adapter->connections() == 12; }));  // the quiet connection was closed (its thread says so a moment after tick())
+  CHECK(waitFor([&] { return adapter->connections() == 12; }));  // the quiet connection was closed
   CHECK(waitFor([&] { return rig.server.connections("DE_INDEX") == 1; }));
 
   // After its back-off the session connects it again; the server says the snapshot again, and the gap of what it carried is to be closed.
   locked([&] { time.ms += 1'100; });
   others([&](const std::string & name) { rig.server.push(name, kHeartbeat); });
-  CHECK(waitFor([&] { return rig.recorder.count("heartbeat WORLDMAP") == 3; }));
+  CHECK(heardAll(3));
   locked([&] { session.tick(); });
   CHECK(waitFor([&] { return rig.recorder.count("opened DE_INDEX") == 2 && rig.recorder.count("message DE_INDEX") == 14; }));
   locked([&] { session.tick(); });
@@ -691,7 +699,7 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
     CHECK(session.streams().healthy("DE_INDEX") && !session.shouldPoll(dax));
     CHECK(expired.size() == 7 && std::find(expired.begin(), expired.end(), dax) != expired.end());
   });
-  CHECK(waitFor([&] { return adapter->connections() == 13 && rig.server.connections("DE_INDEX") == 2; }));
+  CHECK(adapter->connections() == 13 && rig.server.connections("DE_INDEX") == 2);
 
   // The program ends: the stream stops following, and then the adapter's threads go before the session does.
   locked([&] { session.follow(false); });
