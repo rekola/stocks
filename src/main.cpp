@@ -185,6 +185,7 @@ int main(int argc, char ** argv) {
   SourceRunner runner(
       store, std::move(sources), [&store_throttle] { store_throttle.changed(); },
       [&inbox](std::string text) { inbox.post(SourceMessage{std::move(text)}); });
+  browser.setSourceStatus([&runner] { return runner.status(); });
   const int status = app->run();
   store->flush();  // what the sources last said is on disk before the program ends
   return status;
