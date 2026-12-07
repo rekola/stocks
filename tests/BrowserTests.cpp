@@ -1096,7 +1096,7 @@ TEST(a_click_on_a_trace_cell_opens_its_chart_with_dates_and_a_reading_and_a_clic
   CHECK(table.selectedRow() == expected);  // the click chose the row too
   CHECK(shown.find("3 months") != std::string::npos);  // the title says which period
   const Date first = dateOfDayNumber(dayNumberOfInstant(view.times.front()));
-  char date[16];
+  char date[48];
   std::snprintf(date, sizeof date, "%04d-%02u-%02u", first.year, first.month, first.day);
   CHECK(shown.find(date) != std::string::npos);  // the axis starts at the first bar's date
   CHECK(shown.find(fixed(view.closes.back(), 2)) != std::string::npos);  // the cursor starts at the latest value

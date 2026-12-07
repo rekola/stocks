@@ -33,7 +33,7 @@ std::optional<double> amount(const json & row, const char * key) {
 
 std::string isoDate(int64_t day) {
   const Date d = dateOfDayNumber(day);
-  char buffer[16];
+  char buffer[48];
   std::snprintf(buffer, sizeof buffer, "%04d-%02u-%02u", d.year, d.month, d.day);
   return buffer;
 }
