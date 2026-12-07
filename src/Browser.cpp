@@ -13,7 +13,6 @@
 #include "source/Source.h"
 
 #include <cellui/ChartModal.h>
-#include <cellui/InfoModal.h>
 #include <cellui/PopupMenu.h>
 #include <cellui/Layout.h>
 
@@ -899,7 +898,7 @@ void Browser::showSourceStatus() {
     return;
   }
   const int64_t now = clock_ ? clock_() : std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-  cellui::InfoModal modal(app_.widgets(), app_.root(), app_.backend().eventLoop(), "Data sources", sourceStatusMarkdown(source_status_(), now));
+  SourceStatusModal modal(app_.widgets(), app_.root(), app_.backend().eventLoop(), buildSourceStatusTable(source_status_(), now));
   app_.requestFrame();
   app_.backend().setNativeSelection(modal.wantsNativeSelection());
   modal.showModal();
