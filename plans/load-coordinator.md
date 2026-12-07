@@ -6,7 +6,7 @@ history adapters declare their offers (`HistoryProvider::offers()`, and `needFor
 `HistoryLoader` plans from them in place of `need()`/`lifetime()`/`batchSize()`, writing the record as answers come: an answer that does not close its gap is
 not asked for again in the session. The record is kept in `asked.sqlite` beside the summaries directory (a file of its own, not a table of the summary
 files: those are per dataset, behind an interface the server's MariaDB stores and the tests implement too; a cache that starts over on another schema), and
-the server keeps none until step 7. Steps 2 to 7 are not started.
+the server's record is in its database (step 7).
 
 What the program loads, and when, is decided in several places. This plan puts the decisions in one, a **load coordinator** that works with
 every adapter through what the adapter *declares* (what it can give, at which resolutions, over which spans, for which edges, how often, in what
@@ -487,9 +487,13 @@ Each step is a pull request that keeps the program working.
    allows; an adapter says its interval and its batch and nothing else.
 6. **Streams.** The `Stream` offer, the subscription set, the fall back to polling and the gap closed on a reconnect. Only one adapter pushes, so this
    step has one user, and the edges beyond its subscription limit, and every other adapter, stay on the poll path of step 5.
-7. **Outside this plan:** the server's own ingest becomes a use of the same coordinator with the `Everything` goal, its record in the catalog's
-   adapter state and its coverage from the bar store (with `plans/server.md`'s discovery schedule, each list on its own interval, as polls); and a
-   market calendar, which makes the gap rules exact.
+7. **The server's ingest** (done): `HistoryDriver` calls `HistoryLoader::wantEverything()` sweep after sweep, the coordinator plans `Everything` a
+   slice of edges at a time (`CoordinatorOptions::everything_slice`, 300; the cursor stays at a slice that has work and moves on when it has none), and
+   the record is in the database (`load/RecordStore.h`: `asked.sqlite` in the SQLite backend's directory, the `load_marks`/`load_spans`/`load_tallies`
+   tables in MariaDB, `market::recordStoreOf()`), so a restart does not ask again for what was answered. A request that reached the whole gap and
+   brought only part of it (`Answer::reached`) records that nothing is older, so the walk stops and staleness can be asked again. Coverage is the
+   summary queues'. **Outside this plan:** `plans/server.md`'s discovery schedule, each list on its own interval, as polls; and a market calendar,
+   which makes the gap rules exact.
 
 ## Decisions and open questions
 
@@ -498,8 +502,7 @@ Each step is a pull request that keeps the program working.
   for seconds between requests.)
 - **Where the app keeps the record** (decided): in `asked.sqlite` beside the summaries directory, not in a table of the summary files. The summary
   store is per dataset behind an interface that the server's MariaDB store and the tests implement too, and the record is only a cache. The server's
-  record is the catalog's adapter state (step 7); until then a `market-server` restart plans from the coverage alone, which asks again for the
-  edges whose daily queues have holidays in them.
+  record is in the server's database (step 7: a file in the SQLite directory, three tables in MariaDB).
 - **Gaps from the coverage and a record, not from the bars** (decided): a queue on the disk is checked without being read, and the record is what
   makes a hole that cannot be filled stop being asked for. The price is the tolerance: a hole of two weekdays inside a daily queue is not seen until
   a calendar exists.

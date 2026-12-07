@@ -39,8 +39,8 @@ How to set it up (the database, the ingest, the server on the local network) is 
 application's own sources (the one list, `src/Sources.cpp`; the server's set is the default set without `market-server` and `synthetic`; Nordnet's
 history is `Depth::Full` there, "as much as there is"), a `SourceRunner` and a `HistoryLoader` on the store it serves, so what a source says is served at
 once and kept in the database, and `store->flush()` on SIGINT and SIGTERM. The store is restored in the background and the API answers 503 until it is
-whole (`/health` says `restoring`). The history is wanted by a driver (`server/market/HistoryDriver.h`) that offers every edge to the loader, the largest
-`market-cap` first and for ever; it is what the load coordinator (`plans/load-coordinator.md`) replaces with the server's goal, "everything, then gapless".
+whole (`/health` says `restoring`). The history is wanted by a driver (`server/market/HistoryDriver.h`) that says to the loader, sweep after sweep, that it
+wants everything, the largest `market-cap` first: the server's use of the load coordinator (`plans/load-coordinator.md`), whose record is in the database.
 The offline ingest is unchanged and is run with the server stopped (the server does not read the database again after it starts). What is not done: the
 bar store cannot hold a bar with no open (a scalar queue's: the ECB's rates, a fund's NAV; the whole batch it is in is refused: see "Open"), and a provider
 that refuses (403, 429) stays stopped until the server is restarted.

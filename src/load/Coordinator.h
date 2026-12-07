@@ -47,6 +47,7 @@ struct CoordinatorOptions {
   std::chrono::milliseconds refusal_pause{0};
   std::shared_ptr<RecordStore> record;             // where the record is kept between runs (none: for the run only); read when the coordinator is made
   std::chrono::milliseconds record_interval{10000};
+  size_t everything_slice = 300;                   // how many edges of what is wanted to the full are planned at a time
   // What share of an adapter's rate (requests a minute: the longer of the pauses, or what the offer publishes) each tier may use while a tier above it has
   // something queued for the same adapter. With nothing above it a tier takes the whole rate. At least one request a minute whatever the share.
   std::array<double, 4> share{1.0, 1.0, 0.5, 0.25};  // Visible, Margin, Watched, Background
@@ -155,6 +156,7 @@ class Coordinator {
   Period watched_period_ = kDefaultPeriod;
   size_t window_visible_ = SIZE_MAX;
   std::unordered_map<int, std::deque<std::pair<int64_t, Tier>>> sent_;  // the requests of the last minute, by adapter (steady, ms)
+  size_t everything_cursor_ = 0;                           // the first edge of the slice of `everything_` that is planned (Coordinator.cpp)
   std::vector<EdgeKey> everything_;                        // the last `wantEverything()`
   std::list<Ask> queue_;
   std::unordered_map<Ask, Planned, AskHash> planned_;      // what the planner said of the asks it queued

@@ -93,6 +93,15 @@ void HistoryLoader::wantWatched(const std::vector<EdgeKey> & edges, Period perio
   wake_.notify_all();
 }
 
+void HistoryLoader::wantEverything(const std::vector<EdgeKey> & edges) {
+  {
+    std::lock_guard lock(mutex_);
+    coordinator_.wantEverything(edges);
+    wants_++;
+  }
+  wake_.notify_all();
+}
+
 void HistoryLoader::run() {
   std::unique_lock lock(mutex_);
   // Between two requests of one fetch: the loader's pause, cut short when it stops.
