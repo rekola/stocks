@@ -31,6 +31,8 @@ struct StreamOffer {
   std::chrono::milliseconds silence{30000};        // no message and no heartbeat on a channel for this long: it is broken
   std::chrono::milliseconds backoff_min{1000};     // before a new connection after a break, doubled for each break up to the next
   std::chrono::milliseconds backoff_max{300000};
+  // Channels that come and go with what the person looks at (one instrument's own stream): at most this many at once, the most wanted first. None: zero.
+  size_t max_extra = 0;
 };
 
 class StreamAdapter {
@@ -68,6 +70,10 @@ class Streams {
 
   // Whether the channels are to be kept (the program wants the stream); they are not before it is called with true.
   void follow(bool);
+  // The extra channels wanted now, the most wanted first (their names are the adapter's: `carries()` says what each carries). Up to `max_extra` of them are
+  // kept connected; one that is no longer wanted is closed and forgotten, and what it carried is polled again, with no gap to close (it was given up, it did not
+  // break). The channels the offer names are not touched.
+  void wantExtra(const std::vector<std::string> &);
   void opened(const std::string & channel);
   void message(const std::string & channel, const EdgeKey &);
   void heartbeat(const std::string & channel);
@@ -101,6 +107,8 @@ class Streams {
   StreamOffer offer_;
   bool following_ = false;
   std::map<std::string, Channel> channels_;
+  std::unordered_set<std::string> extra_;   // the names in `channels_` that were wanted, not offered
+  std::vector<std::string> closing_;        // extra channels given up, to be closed at the next step
   std::map<std::string, std::vector<EdgeKey>> carried_;  // what a healthy channel carries, as the adapter said when it opened
 };
 
@@ -110,6 +118,7 @@ class StreamSession {
   // `expire` is told of the edges whose gap is to be closed (the coordinator's `expire()`).
   StreamSession(std::shared_ptr<StreamAdapter>, Clock, std::function<void(const std::vector<EdgeKey> &)> expire);
   void follow(bool on) { streams_.follow(on); }
+  void wantExtra(const std::vector<std::string> & channels) { streams_.wantExtra(channels); }
   StreamEvents & events() { return events_; }
   // Does what is due; the time to call again (steady, ms), if any.
   std::optional<int64_t> tick();

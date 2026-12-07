@@ -213,8 +213,8 @@ optimisation for that one adapter, and the coordinator must work without it.
   poll writes (`setQuote`, the day's bar), so nothing that reads the store knows which was used.
 - **A channel for one instrument** (Nordnet has one: `market-data/v1/streaming/returns/<orderBookId>?period=...`). It fits the same model, a channel
   that carries one edge, but each is a connection, so it is only for a handful of edges, never a tier's worth: the ones on screen that no list channel
-  carries, or an instrument the person has opened. The adapter declares them as channels that come and go (a later change: `StreamOffer` has fixed channels
-  today), with a ceiling of its own; everything else is a list channel or the poll path.
+  carries, or an instrument the person has opened. The adapter names them (`Streams::wantExtra()`: channels that come and go with what is looked at, most wanted first, up to
+  `StreamOffer::max_extra`; one given up is closed and its edges polled again with no gap to close, since it did not break); everything else is a list channel or the poll path.
 - `Streams` (`load/Stream.h`) is the decisions, a state machine with an injected clock; `StreamSession` joins it to a `StreamAdapter` (`connect(channel)`,
   `disconnect(channel)`, `carries(channel)`) and takes its events (`opened`, `message`, `heartbeat`, `dropped`, each of a channel, from any thread once a
   real adapter has threads, under its owner's lock). The test adapter scripts connects, messages, silences and drops. The poll path that reads

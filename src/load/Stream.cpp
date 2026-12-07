@@ -16,6 +16,29 @@ Streams::Channel * Streams::find(const std::string & name) {
 
 void Streams::follow(bool on) { following_ = on; }
 
+void Streams::wantExtra(const std::vector<std::string> & names) {
+  std::unordered_set<std::string> keep;
+  for (const std::string & n : names) {
+    if (keep.size() >= offer_.max_extra) break;
+    if (std::find(offer_.channels.begin(), offer_.channels.end(), n) == offer_.channels.end()) keep.insert(n);
+  }
+  for (auto it = extra_.begin(); it != extra_.end();) {
+    if (keep.count(*it)) {
+      ++it;
+      continue;
+    }
+    const auto channel = channels_.find(*it);
+    if (channel != channels_.end()) {
+      if (channel->second.state != State::Disconnected) closing_.push_back(*it);
+      channels_.erase(channel);
+    }
+    carried_.erase(*it);
+    it = extra_.erase(it);
+  }
+  for (const std::string & n : keep)
+    if (extra_.insert(n).second) channels_[n].backoff = offer_.backoff_min;
+}
+
 bool Streams::healthyAt(const Channel & c, int64_t now) const { return c.state == State::Connected && now - c.activity < offer_.silence.count(); }
 
 bool Streams::healthy(const std::string & channel) const {
@@ -91,6 +114,8 @@ bool Streams::shouldPoll(const EdgeKey & edge) const {
 StreamStep Streams::step(const std::function<std::vector<EdgeKey>(const std::string &)> & carries) {
   StreamStep out;
   const int64_t now = clock_.steady_ms();
+  out.disconnect = std::move(closing_);
+  closing_.clear();
   const auto want_again = [&](int64_t at) { out.until = out.until ? std::min(*out.until, at) : at; };
   for (auto & [name, c] : channels_) {
     if (!following_) {
