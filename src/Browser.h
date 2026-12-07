@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DownloadMeter.h"
 #include "history/HistoryLoader.h"
 #include "model/Period.h"
 #include "Positions.h"
@@ -114,6 +115,8 @@ class Browser {
   void showHelp();
   // The link text from the backend, drawn again when it changed.
   void showLink();
+  void showDownload();
+  bool sampleDownload();
   // The attribute viewer for the selected row, from the store's snapshot now.
   void showInfo();
   // The transactions of the selected position (or the one the menu was opened on) in the portfolio shown, as a table: to see that
@@ -169,6 +172,10 @@ class Browser {
   cellui::Table table_;
   cellui::Label info_;
   cellui::Label hint_;  // over the table's first rows where the Portfolio context has nothing to show
+  cellui::Label down_;  // what the sources are sending in, left of the link
+  DownloadMeter meter_;
+  double last_download_shown_ = 0;
+  uint64_t shown_total_ = 0;
   cellui::Label link_;  // the display's link, at the right end of the info line
   cellui::StatusLine status_;
   cellui::Tooltip price_popup_;
