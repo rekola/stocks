@@ -65,6 +65,8 @@ class HistoryLoader {
   void want(const std::vector<EdgeKey> & edges, Period period = kDefaultPeriod, size_t visible = SIZE_MAX);
   // What is kept current whether or not it is shown (load/Watched.h): the holdings and the lists. After the rows, under their budget.
   void wantWatched(const std::vector<EdgeKey> & edges, Period period = kDefaultPeriod);
+  // The server's goal: the whole history of every edge, in the order given (the coordinator's Goal::Everything, planned a slice at a time).
+  void wantEverything(const std::vector<EdgeKey> & edges);
 
   // What loads the history of one dataset's edges (a source hands one over: Source::historyProvider). A refusal stops that provider and
   // not the others.

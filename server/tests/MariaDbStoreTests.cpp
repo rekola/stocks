@@ -1,5 +1,6 @@
 #include "TestFramework.h"
 #include "market/MariaDbStores.h"
+#include "load/RecordStore.h"
 #include "model/NodeKey.h"
 #include "model/SqliteBarStore.h"
 #include "model/SqliteFactStore.h"
@@ -12,6 +13,7 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <limits>
 #include <map>
 
 // The MariaDB stores against the SQLite ones: the same cases on each. They run where MARKET_TEST_DB_USER names a user that may make and drop
@@ -262,6 +264,45 @@ TEST(a_mariadb_bar_store_keeps_what_the_sqlite_one_does) {
   ScratchSchema schema;
   if (!schema.available) return skipped();
   barCases(*openMariaDbBarStore(schema.config));
+}
+
+namespace {
+// The record of what was asked, whichever store keeps it: written, read back whole, written again over it.
+void recordCases(load::RecordStore & store) {
+  CHECK(store.read().entries.empty());
+  load::RecordData data;
+  load::Record::Entry e;
+  e.edge = edge();
+  e.resolution = Resolution::Day;
+  e.mark = {1796600000, true, 739000, 739900, 3};
+  data.entries.push_back(e);
+  data.spans.push_back({edge(), Resolution::Day, std::numeric_limits<int64_t>::min(), 738000});
+  data.spans.push_back({edge(), Resolution::Week, 739800, std::numeric_limits<int64_t>::max()});
+  data.tallies.push_back({edge(), Resolution::Day, load::GapKind::End, 739900, 2});
+  store.write(data);
+  load::RecordData back = store.read();
+  CHECK(back.entries.size() == 1 && back.entries[0].edge == edge() && back.entries[0].mark.answered == 1796600000 && back.entries[0].mark.has_bars &&
+        back.entries[0].mark.first_key == 739000 && back.entries[0].mark.last_key == 739900 && back.entries[0].mark.deficit == 3);
+  CHECK(back.spans.size() == 2 && back.spans[0].from_day == std::numeric_limits<int64_t>::min() && back.spans[1].to_day == std::numeric_limits<int64_t>::max());
+  CHECK(back.tallies.size() == 1 && back.tallies[0].gap == load::GapKind::End && back.tallies[0].count == 2);
+  data.spans.clear();
+  store.write(data);  // over what was there
+  back = store.read();
+  CHECK(back.entries.size() == 1 && back.spans.empty() && back.tallies.size() == 1);
+}
+}  // namespace
+
+TEST(a_mariadb_record_store_keeps_what_the_sqlite_one_does) {
+  TempDir dir;
+  recordCases(*load::openSqliteRecordStore(dir.path / "asked.sqlite"));
+  ScratchSchema schema;
+  if (!schema.available) return skipped();
+  recordCases(*openMariaDbRecordStore(schema.config));
+  // A second program on the same schema reads what the first wrote.
+  load::RecordData more;
+  more.entries.push_back({edge(), Resolution::Day, {5, false, 0, 0, 0}});
+  openMariaDbRecordStore(schema.config)->write(more);
+  CHECK(openMariaDbRecordStore(schema.config)->read().entries.size() == 1);
 }
 
 TEST(a_mariadb_store_of_another_schema_version_starts_over) {

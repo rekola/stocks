@@ -401,6 +401,31 @@ TEST(load_everything_takes_the_offer_with_the_longest_span_and_wants_its_depth) 
   CHECK(planFor(w, {need(e, Period::Year)}, year, {}, {shortOffer, longOffer}).empty());
 }
 
+TEST(load_an_answer_that_reached_the_whole_gap_and_brought_part_of_it_leaves_nothing_older_to_ask_for) {
+  World w;
+  const EdgeKey e = w.edge(InstrumentKind::Company, "1");
+  Held before, after;
+  before.daily(e, kToday - 100, kToday);
+  after.daily(e, kToday - 900, kToday);  // asked for 7000 days, given 900: that is all it has
+  Record record;
+  Answer a;
+  a.edge = e;
+  a.resolution = Resolution::Day;
+  a.before = before.queues[{e, Resolution::Day}];
+  a.after = after.queues[{e, Resolution::Day}];
+  a.gap = GapKind::Reach;
+  a.gap_from_day = kToday - 6999;
+  a.gap_to_day = kToday - 101;
+  a.empty.answers = 3;
+  a.now = kNow;
+  a.newest_day = kToday;
+  a.reached = false;  // an offer that could not reach: asked again, not final
+  CHECK(!record.answered(a));
+  a.reached = true;
+  CHECK(record.answered(a));
+  CHECK(planFor(w, {everything(e)}, after, record, {daily(1, 1, 7000)}).empty());
+}
+
 TEST(load_everything_stops_at_the_start_of_a_history_once_the_provider_said_nothing_older_is_there) {
   World w;
   const EdgeKey e = w.edge(InstrumentKind::Company, "1");

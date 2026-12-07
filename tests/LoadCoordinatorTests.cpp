@@ -496,6 +496,30 @@ TEST(coordinator_everything_does_not_walk_for_ever_below_a_young_history) {
   CHECK(cov && cov->first_key >= today() - 500 && cov->first_key <= today() - 497);
 }
 
+TEST(coordinator_everything_is_planned_a_slice_of_edges_at_a_time_and_every_edge_is_asked) {
+  Rig r;
+  r.options.everything_slice = 2;
+  std::vector<EdgeKey> edges;
+  for (int i = 0; i < 7; i++) edges.push_back(r.edge());
+  auto a = std::make_shared<Dummy>();
+  a->clock = &r.clock;
+  a->offered = {walking(*a)};
+  a->has = [](int64_t back) { return back >= -400; };
+  auto c = r.make();
+  c->addAdapter(a);
+  c->wantEverything(edges);
+  r.runUntilIdle(*c);
+  for (const EdgeKey & k : edges) CHECK(r.w.store->snapshot()->coverage(k, Resolution::Day).has_value());
+  CHECK(c->idle());
+  // The first edges first: the largest are asked before the rest.
+  CHECK(!a->calls.empty() && a->calls[0].edges == std::vector<EdgeKey>{edges[0]});
+  // Nothing is asked again by a second sweep.
+  const size_t asked = a->calls.size();
+  c->wantEverything(edges);
+  r.runUntilIdle(*c);
+  CHECK(a->calls.size() == asked);
+}
+
 TEST(coordinator_wanting_the_rows_does_not_drop_what_is_wanted_to_the_full) {
   Rig r;
   const EdgeKey deep = r.edge(), row = r.edge();
