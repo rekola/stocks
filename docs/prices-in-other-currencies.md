@@ -86,11 +86,23 @@ Measured 2026-12-07, 13:51 to 13:57 UTC (the prices are 15 minutes late: `delaye
 | 13:57:00 | 3758.64 | 3457.61 | 0.91991 | 0.76966 | 0.85261 | 10.31079 |
 
 What the data say: the other currencies of gold are the dollar's price at the same instant times a live rate, not prices of their own
-(one time for all, no other metal has them, a peg holds to the rounding). What they cannot say is that no market is behind a euro
-price: a rate that moves is also what an independent price would look like, and no reference rate can tell the two apart. So the case is
-weaker than gold-api's, which has an `exchangeRate` field and an exact product; the rate is, however, the market's (below). **Proposed (not made): `GoldPriceSource`'s `currencies` becomes `{"USD"}`**, as gold-api's did; the bars are in dollars
-only without a key anyway (`GoldPriceHistory`). Its docs were not readable here either (goldprice.dev is blocked by the proxy; the
-search result's summary says the quote currency is set in the symbol, `XAU-EUR-SPOT`, and that conversions are among its 35 currency legs).
+(one time for all, no other metal has them, a peg holds to the rounding). **The provider says so itself**, in two places:
+
+- its methodology page (saved by the owner on 2026-12-07; the page itself is not reachable from where this was measured): "Non-USD prices ... are
+  USD gold spot multiplied by live FX from exchangerate.dev"; and
+- the answer, with `include=sources`: the USD row has one source line, `oracle.xau_usd` ("Live spot"), and every other currency of gold has
+  `fx.exchangerate.<code>`, "USD spot × live FX (exchangerate.dev)" (`XAU-EUR-SPOT` at 15:19: 3478.25 for USD 3777.22, a rate of 0.92085).
+
+So the case is as clear as gold-api's, and a row's own source line tells a conversion from a price: **the proposed change** (not made) is
+that `GoldPriceSource`'s `currencies` becomes `{"USD"}`, as gold-api's did; the bars are in dollars only without a key anyway (`GoldPriceHistory`).
+The rate is, besides, the market's (below).
+
+What is under the dollar price is not available to extract. The USD price of gold and silver is "the median of seven corrected venues" (the old
+main feed and six exchanges' contracts, each corrected by its hourly gap to the market), copper is one feed, and "we do not name the venues or the
+backup provider"; `include=sources` "does not list the seven venues", it has the one line of the served price. So the composite is the only price there
+is to store as the dataset's, and no source of its own is left to keep beside it. (A time to note: that line's `source_timestamp` is the time of the
+price, 15:18:00 for a `computed_at` of 15:19:00, a minute earlier than the time the adapter stores.) The page says the live futures of
+each delivery month are read every second: those are prices of their own (a contract is a market's instrument), but live only on the paid plans; not looked at.
 
 ## The rates against Nordnet's
 
