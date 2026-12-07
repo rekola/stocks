@@ -90,7 +90,12 @@ class NordnetSource : public Source {
   std::string name() const override { return "nordnet"; }
   std::vector<std::string> datasetCodes() const override { return {kNordnetDataset, kMorningstarDataset}; }
   std::string description() const override { return "Nordnet: instrument discovery (ETFs, certificates, funds, stocks), no key"; }
+  // Every list that is due, in a row (a caller with no schedule: the tests, a program that runs the source once); a runner reads each list as a poll of its
+  // own instead (`polls()`: a list's interval or the refresh interval, from the end of its last read), with `pollPause()` between two.
   void load(Store &, Http &, SourceListener &) override;
+  std::vector<SourcePoll> polls() const override;
+  PollResult poll(const std::string & name, Store &, Http &, SourceListener &) override;
+  std::chrono::milliseconds pollPause() const override { return pause_; }
   std::chrono::milliseconds refreshInterval() const override { return refresh_; }
   // The description, shares, ratings and fees of the instruments the lists found, 300 at a time.
   bool loadDetails(Store & store, Http & http, SourceListener & listener) override {
@@ -131,6 +136,13 @@ class NordnetSource : public Source {
   static const char * knownMarketMic(int id);
 
  private:
+  // What one list gave: the listings found, the rows left out, whether a refusal stops the others, whether the listener cancelled.
+  struct ListResult {
+    size_t found = 0;
+    int skipped = 0;
+    bool stop = false, cancelled = false;
+  };
+  ListResult loadList(const List &, Store &, Http &, SourceListener &);
   std::vector<List> lists_;
   std::chrono::milliseconds pause_;
   std::chrono::milliseconds refresh_;

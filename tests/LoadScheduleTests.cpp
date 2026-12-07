@@ -114,3 +114,47 @@ TEST(schedule_does_a_poll_before_a_backfill_when_both_are_due) {
   t.move(1000);
   CHECK(s.next(a)->work == Work::Poll);
 }
+
+TEST(schedule_gives_each_poll_of_a_source_a_timer_of_its_own) {
+  Time t;
+  Schedule s(t.clock());
+  const size_t a = s.add(3);  // three lists: every five minutes, every five minutes, once an hour
+  // All due at the start, the first first.
+  CHECK(s.next(a) && s.next(a)->work == Work::Poll && s.next(a)->poll == 0);
+  s.polled(a, 0, {Millis(300000), false, Millis(0)});
+  CHECK(s.next(a) && s.next(a)->poll == 1 && s.next(a)->at == t.steady - 0);
+  s.polled(a, 1, {Millis(300000), false, Millis(0)});
+  CHECK(s.next(a)->poll == 2);
+  s.polled(a, 2, {Millis(3600000), false, Millis(0)});
+  s.backfilled(a, false, Millis(0));
+  // Then each by its own time: the two short ones, then after them the long one.
+  CHECK(s.next(a)->poll == 0 && s.next(a)->at == t.steady + 300000);
+  t.move(300000);
+  s.polled(a, 0, {Millis(300000), false, Millis(0)});
+  CHECK(s.next(a)->poll == 1 && s.next(a)->at == t.steady - 0);
+  s.polled(a, 1, {Millis(300000), false, Millis(0)});
+  s.backfilled(a, false, Millis(0));
+  CHECK(s.next(a)->poll == 0 && s.next(a)->at == t.steady + 300000);
+  t.move(3600000 - 300000);  // the hour is up for the third
+  CHECK(s.next(a)->at <= t.steady);
+}
+
+TEST(schedule_a_refusal_holds_back_every_poll_of_the_source_and_not_the_others) {
+  Time t;
+  Schedule s(t.clock());
+  const size_t a = s.add(2), b = s.add(1);
+  s.polled(a, 0, {Millis(300000), false, Millis(0)});
+  s.polled(a, 1, {Millis(300000), false, Millis(0)});
+  s.polled(b, 0, {Millis(300000), false, Millis(0)});
+  s.backfilled(a, false, Millis(0));
+  s.backfilled(b, false, Millis(0));
+  s.refused(a, Millis(900000));
+  CHECK(s.next(a)->at == t.steady + 900000);
+  CHECK(s.next(b)->at == t.steady + 300000);
+  // A poll that is not read again stays so.
+  const size_t c = s.add(1);
+  s.polled(c, 0, {Millis(0), false, Millis(0)});
+  s.backfilled(c, false, Millis(0));
+  s.refused(c, Millis(900000));
+  CHECK(!s.next(c));
+}

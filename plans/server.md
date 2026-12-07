@@ -604,7 +604,7 @@ thousand). More lists are one entry each.
 - **Pacing**: requests one at a time with a pause between them, pages of 500 to 1000 rows.
   A refusal (403, 429) stops everything; another failure ends only that list. No retry,
   backoff or cache yet. On the server discovery runs on a schedule, not on every start,
-  and each list has **its own reload interval**: funds are priced once a day, a market's
+  and each list has **its own reload interval** (a poll of its own in `load::Schedule`, `Source::polls()`): funds are priced once a day, a market's
   stocks only matter while it is open (waits for the calendars).
 - **Results go to the store a page at a time**, as they arrive, so rows can appear while the
   rest loads.

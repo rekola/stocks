@@ -493,139 +493,166 @@ size_t NordnetSource::loadNews(const List & list, Store & store, Http & http, So
   return stored;
 }
 
+NordnetSource::ListResult NordnetSource::loadList(const List & list, Store & store, Http & http, SourceListener & listener) {
+  ListResult res;
+  const bool firstLoad = loaded_.find(list.name) == loaded_.end();  // never loaded in this session
+  loaded_[list.name] = std::chrono::steady_clock::now();
+  std::erase_if(listings_, [&](const NordnetListing & l) { return l.list == list.name; });
+  std::erase_if(indicators_, [&](const NordnetIndicator & i) { return i.list == list.name; });
+  if (list.shape == List::Shape::News) {
+    if (listener.cancelled()) return {0, 0, false, true};
+    res.found = loadNews(list, store, http, listener, res.stop, firstLoad);
+    return res;
+  }
+  if (list.shape == List::Shape::Indicators) {
+    if (listener.cancelled()) return {0, 0, false, true};
+    res.found = loadIndicators(list, store, http, listener, res.stop);
+    return res;
+  }
+  size_t found = 0, offset = 0;
+  LeftOut leftOut;  // said once, when the list is done
+  for (int request = 0; request < 10000; request++) {  // a bound, in case total_hits is wrong
+    if (listener.cancelled()) {
+      res.found = found;
+      res.cancelled = true;
+      return res;
+    }
+    std::string url = list.url + "&limit=" + std::to_string(list.pageSize);
+    if (offset) url += "&offset=" + std::to_string(offset);
+    HttpResult r = http.get(url, nordnet::searchHeaders(url));
+    if (!r.ok()) {
+      const bool refused = r.status == 429 || r.status == 403;
+      listener.message("nordnet: " + list.name + ": " +
+                       (r.status == 0 ? (r.error.empty() ? std::string("no answer") : r.error) : "HTTP " + std::to_string(r.status)) +
+                       (refused ? ", stopping" : ""));
+      res.stop = refused;  // a refusal is for all the lists; another failure only ends this one
+      break;
+    }
+    Page page;
+    std::string error;
+    if (!parsePage(r.body, page, error)) {
+      listener.message("nordnet: " + list.name + ": " + error);
+      break;
+    }
+    res.skipped += page.skipped;
+
+    // To the store as each page arrives, not all at the end.
+    std::set<int> ids; // the markets with no MIC; read before the rows go, as
+                       // what remove_if leaves at the end is unspecified
+    for (const NordnetListing &l : page.listings)
+      if (!knownMarketMic(l.marketId))
+        ids.insert(l.marketId);
+    if (!ids.empty()) {
+      std::string text;
+      for (int id : ids)
+        text += (text.empty() ? "" : ", ") + std::to_string(id);
+      const size_t before = page.listings.size();
+      std::erase_if(page.listings, [](const NordnetListing &l) {
+        return !knownMarketMic(l.marketId);
+      });
+      res.skipped += static_cast<int>(before - page.listings.size());
+      listener.message(
+          "nordnet: " + list.name +
+          ": rows on markets with no known MIC left out (Nordnet market " +
+          text + ")");
+    }
+    // One page is one publication.
+    std::vector<size_t> refused;  // the rows left out, which the source does not keep
+    store.batch([&](Batch & b) {
+      const DatasetId dataset = b.addDataset(kNordnetDataset, "Nordnet");
+      for (size_t i = 0; i < page.listings.size(); i++) {
+        NordnetListing & l = page.listings[i];
+        l.list = list.name;
+        // A market is its MIC; a listing on one Nordnet's id of which is not
+        // known is left out, as data with no market is refused.
+        const char *mic = knownMarketMic(l.marketId);
+        const char *marketName = knownMarketName(l.marketId);
+        const MarketId market =
+            b.addMarket(mic, marketName ? marketName : "");
+        // Nothing of an instrument, a quote or a market that cannot be named is written, and the row is left out: an edge with
+        // a part that is none would discard the whole page.
+        const InstrumentId quote = market.valid() ? currencyNode(b, l.currency) : InstrumentId{};
+        if (!quote.valid()) {
+          leftOut.add(!l.isin.empty() ? l.isin : !l.symbol.empty() ? l.symbol : l.name);
+          refused.push_back(i);
+          continue;
+        }
+        b.setAttribute(market, {predicate::country, l.country});
+        // Nordnet says the name and type of an instrument from its home listing (the market of the ISIN's country); a
+      // listing elsewhere says them only where none are said yet, so two listings do not take turns at it.
+      const std::string country = b.view().said(NodeRef(market), predicate::country);
+      const bool home = !country.empty() && l.isin.compare(0, 2, country) == 0;
+      const InstrumentId base = home ? b.addInstrument("", l.name, kindOfType(l.type), l.isin, l.type)
+                                     : addInstrumentUnlessSaid(b, "", l.name, kindOfType(l.type), l.isin, l.type);
+        if (!base.valid()) {
+          leftOut.add(!l.isin.empty() ? l.isin : !l.symbol.empty() ? l.symbol : l.name);
+          refused.push_back(i);
+          continue;
+        }
+        // What Nordnet says of the instrument itself: thin edges, of the types it has.
+        b.setAttributes(base, l.attributes);
+        if (!l.nnxId.empty()) b.setAttribute(base, {nordnet::kInstrumentId, l.nnxId});  // what the news refers to it by
+        // Today's quote makes the edge; a listing with none stays a node nothing selects.
+        if (l.hasBar) {
+          const EdgeKey edge{base, quote, market, dataset};
+          if (l.hasQuote) b.setQuote(edge, l.quote);  // the realtime price is a quote and no bar: the bars are the history's
+          b.setChanges(edge, l.changes);
+          b.setRanges(edge, l.ranges);
+          // What the market says of it: what it calls it, its own id for it and the order book its history is asked for by.
+          b.setListing({edge, l.symbol, l.identifier, l.bookId, l.type, l.name});
+        }
+      }
+    });
+    for (auto i = refused.rbegin(); i != refused.rend(); ++i) page.listings.erase(page.listings.begin() + static_cast<std::ptrdiff_t>(*i));
+    found += page.listings.size();
+    listings_.insert(listings_.end(), page.listings.begin(), page.listings.end());
+    if (!page.listings.empty()) listener.changed();
+
+    offset += static_cast<size_t>(page.rows);
+    if (page.rows == 0 || offset >= static_cast<size_t>(page.total)) break;
+    if (pause_.count() > 0 && !listener.pause(pause_)) {
+      res.found = found;
+      res.cancelled = true;
+      return res;
+    }
+  }
+  leftOut.say(listener, "nordnet: " + list.name + ": ");
+  res.found = found;
+  return res;
+}
+
 void NordnetSource::load(Store & store, Http & http, SourceListener & listener) {
   std::string counts;  // "etflist 2304, certificatelist 1097": the lists loaded now
   int skipped = 0;
-  bool stop = false;
   for (const List & list : lists_) {
-    if (stop) break;
-    const auto now = std::chrono::steady_clock::now();
-    auto last = loaded_.find(list.name);
-    if (last != loaded_.end() && now - last->second < list.interval) continue;  // not due: what it gave stays
-    const bool firstLoad = last == loaded_.end();  // never loaded in this session
-    loaded_[list.name] = now;
-    std::erase_if(listings_, [&](const NordnetListing & l) { return l.list == list.name; });
-    std::erase_if(indicators_, [&](const NordnetIndicator & i) { return i.list == list.name; });
-    if (list.shape == List::Shape::News) {
-      if (listener.cancelled()) return;
-      const size_t n = loadNews(list, store, http, listener, stop, firstLoad);
-      if (n) counts += (counts.empty() ? "" : ", ") + list.name + " " + std::to_string(n);
-      if (!stop && pause_.count() > 0 && !listener.pause(pause_)) return;
-      continue;
-    }
-    if (list.shape == List::Shape::Indicators) {
-      if (listener.cancelled()) return;
-      const size_t n = loadIndicators(list, store, http, listener, stop);
-      if (n) counts += (counts.empty() ? "" : ", ") + list.name + " " + std::to_string(n);
-      if (!stop && pause_.count() > 0 && !listener.pause(pause_)) return;
-      continue;
-    }
-    size_t found = 0, offset = 0;
-    LeftOut leftOut;  // said once, when the list is done
-    for (int request = 0; request < 10000; request++) {  // a bound, in case total_hits is wrong
-      if (listener.cancelled()) return;
-      std::string url = list.url + "&limit=" + std::to_string(list.pageSize);
-      if (offset) url += "&offset=" + std::to_string(offset);
-      HttpResult r = http.get(url, nordnet::searchHeaders(url));
-      if (!r.ok()) {
-        const bool refused = r.status == 429 || r.status == 403;
-        listener.message("nordnet: " + list.name + ": " +
-                         (r.status == 0 ? (r.error.empty() ? std::string("no answer") : r.error) : "HTTP " + std::to_string(r.status)) +
-                         (refused ? ", stopping" : ""));
-        stop = refused;  // a refusal is for all the lists; another failure only ends this one
-        break;
-      }
-      Page page;
-      std::string error;
-      if (!parsePage(r.body, page, error)) {
-        listener.message("nordnet: " + list.name + ": " + error);
-        break;
-      }
-      skipped += page.skipped;
-
-      // To the store as each page arrives, not all at the end.
-      std::set<int> ids; // the markets with no MIC; read before the rows go, as
-                         // what remove_if leaves at the end is unspecified
-      for (const NordnetListing &l : page.listings)
-        if (!knownMarketMic(l.marketId))
-          ids.insert(l.marketId);
-      if (!ids.empty()) {
-        std::string text;
-        for (int id : ids)
-          text += (text.empty() ? "" : ", ") + std::to_string(id);
-        const size_t before = page.listings.size();
-        std::erase_if(page.listings, [](const NordnetListing &l) {
-          return !knownMarketMic(l.marketId);
-        });
-        skipped += static_cast<int>(before - page.listings.size());
-        listener.message(
-            "nordnet: " + list.name +
-            ": rows on markets with no known MIC left out (Nordnet market " +
-            text + ")");
-      }
-      // One page is one publication.
-      std::vector<size_t> refused;  // the rows left out, which the source does not keep
-      store.batch([&](Batch & b) {
-        const DatasetId dataset = b.addDataset(kNordnetDataset, "Nordnet");
-        for (size_t i = 0; i < page.listings.size(); i++) {
-          NordnetListing & l = page.listings[i];
-          l.list = list.name;
-          // A market is its MIC; a listing on one Nordnet's id of which is not
-          // known is left out, as data with no market is refused.
-          const char *mic = knownMarketMic(l.marketId);
-          const char *marketName = knownMarketName(l.marketId);
-          const MarketId market =
-              b.addMarket(mic, marketName ? marketName : "");
-          // Nothing of an instrument, a quote or a market that cannot be named is written, and the row is left out: an edge with
-          // a part that is none would discard the whole page.
-          const InstrumentId quote = market.valid() ? currencyNode(b, l.currency) : InstrumentId{};
-          if (!quote.valid()) {
-            leftOut.add(!l.isin.empty() ? l.isin : !l.symbol.empty() ? l.symbol : l.name);
-            refused.push_back(i);
-            continue;
-          }
-          b.setAttribute(market, {predicate::country, l.country});
-          // Nordnet says the name and type of an instrument from its home listing (the market of the ISIN's country); a
-        // listing elsewhere says them only where none are said yet, so two listings do not take turns at it.
-        const std::string country = b.view().said(NodeRef(market), predicate::country);
-        const bool home = !country.empty() && l.isin.compare(0, 2, country) == 0;
-        const InstrumentId base = home ? b.addInstrument("", l.name, kindOfType(l.type), l.isin, l.type)
-                                       : addInstrumentUnlessSaid(b, "", l.name, kindOfType(l.type), l.isin, l.type);
-          if (!base.valid()) {
-            leftOut.add(!l.isin.empty() ? l.isin : !l.symbol.empty() ? l.symbol : l.name);
-            refused.push_back(i);
-            continue;
-          }
-          // What Nordnet says of the instrument itself: thin edges, of the types it has.
-          b.setAttributes(base, l.attributes);
-          if (!l.nnxId.empty()) b.setAttribute(base, {nordnet::kInstrumentId, l.nnxId});  // what the news refers to it by
-          // Today's quote makes the edge; a listing with none stays a node nothing selects.
-          if (l.hasBar) {
-            const EdgeKey edge{base, quote, market, dataset};
-            if (l.hasQuote) b.setQuote(edge, l.quote);  // the realtime price is a quote and no bar: the bars are the history's
-            b.setChanges(edge, l.changes);
-            b.setRanges(edge, l.ranges);
-            // What the market says of it: what it calls it, its own id for it and the order book its history is asked for by.
-            b.setListing({edge, l.symbol, l.identifier, l.bookId, l.type, l.name});
-          }
-        }
-      });
-      for (auto i = refused.rbegin(); i != refused.rend(); ++i) page.listings.erase(page.listings.begin() + static_cast<std::ptrdiff_t>(*i));
-      found += page.listings.size();
-      listings_.insert(listings_.end(), page.listings.begin(), page.listings.end());
-      if (!page.listings.empty()) listener.changed();
-
-      offset += static_cast<size_t>(page.rows);
-      if (page.rows == 0 || offset >= static_cast<size_t>(page.total)) break;
-      if (pause_.count() > 0 && !listener.pause(pause_)) return;
-    }
-    leftOut.say(listener, "nordnet: " + list.name + ": ");
-    if (found) counts += (counts.empty() ? "" : ", ") + list.name + " " + std::to_string(found);
-    if (!stop && pause_.count() > 0 && !listener.pause(pause_)) return;
+    const auto last = loaded_.find(list.name);
+    if (last != loaded_.end() && std::chrono::steady_clock::now() - last->second < list.interval) continue;  // not due: what it gave stays
+    const ListResult res = loadList(list, store, http, listener);
+    if (res.cancelled) return;
+    skipped += res.skipped;
+    if (res.found) counts += (counts.empty() ? "" : ", ") + list.name + " " + std::to_string(res.found);
+    if (res.stop) break;  // a refusal is for all the lists; another failure only ends one
+    if (pause_.count() > 0 && !listener.pause(pause_)) return;
   }
   if (!counts.empty())
     listener.message("nordnet: " + std::to_string(listings_.size() + indicators_.size()) + " listings (" + counts + ")" +
                      (skipped ? ", " + std::to_string(skipped) + " rows left out" : std::string()));
+}
+
+std::vector<SourcePoll> NordnetSource::polls() const {
+  std::vector<SourcePoll> out;
+  for (const List & list : lists_) out.push_back({list.name, list.interval.count() > 0 ? list.interval : refresh_});
+  return out;
+}
+
+PollResult NordnetSource::poll(const std::string & name, Store & store, Http & http, SourceListener & listener) {
+  const auto list = std::find_if(lists_.begin(), lists_.end(), [&](const List & l) { return l.name == name; });
+  if (list == lists_.end()) return PollResult::Done;
+  const ListResult res = loadList(*list, store, http, listener);
+  if (res.cancelled) return PollResult::Done;
+  if (res.found || res.skipped)
+    listener.message("nordnet: " + list->name + " " + std::to_string(res.found) + (res.skipped ? " (" + std::to_string(res.skipped) + " rows left out)" : std::string()));
+  return res.stop ? PollResult::Refused : PollResult::Done;
 }
 
 InstrumentKind NordnetSource::kindOfType(const std::string & type) {
