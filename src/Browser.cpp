@@ -3,6 +3,7 @@
 #include "load/Watched.h"
 
 #include "AttributeView.h"
+#include "Cards.h"
 #include "TransactionsView.h"
 #include "News.h"
 #include "PricePopup.h"
@@ -51,6 +52,18 @@ constexpr Preset kPresets[] = {
     {"Physical", "show-physical", kOffExchange, InstrumentKind::Commodity},
     {"All", "show-all", nullptr, {}, nullptr, true, Quotes::Size::MarketCap},
     {"Watchlist", "show-watchlist", nullptr, {}, "watchlist", true, Quotes::Size::MarketCap}};
+
+// What the Top context ranks: a preset is the groups of its kinds, of every market (the numbers are what the markets say together) or, with a market, of that
+// market alone (the numbers and the card are that market's). The kinds that have a price that moves like a company's; a rate is never ranked (Top.h).
+constexpr Preset kTopPresets[] = {
+    {"Stocks", "show-top-stocks", nullptr, InstrumentKind::Company},
+    {"Nasdaq Helsinki", "show-top-nasdaq-helsinki", "XHEL", InstrumentKind::Company},
+    {"ETFs", "show-top-etfs", nullptr, InstrumentKind::Etf},
+    {"Funds", "show-top-funds", nullptr, InstrumentKind::Fund},
+    {"Crypto", "show-top-crypto", nullptr, InstrumentKind::Crypto},
+    {"Commodities", "show-top-commodities", nullptr, InstrumentKind::Commodity, nullptr, false, Quotes::Size::None, kOffExchange},
+    {"Indices", "show-top-indices", nullptr, InstrumentKind::Index},
+    {"All", "show-top-all"}};
 
 // The lists the user keeps, each a code (what the store keeps its edges under) and a name. A row is put on one from its menu, and the
 // list is shown by the preset that names it (kPresets): a new list is a line here and a line there, and the menu, the commands
@@ -139,10 +152,12 @@ constexpr int kDownCols = 32;
 
 Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_ptr<IconLoader> icons,
                  std::shared_ptr<HistoryLoader> history)
-    : app_(app), store_(std::move(store)), icons_(std::move(icons)), history_(std::move(history)), tags_(app.root()), periods_(app.root()), table_(app.root(), app.charts()), info_(app.root()), hint_(app.root()), down_(app.root()), link_(app.root()), status_(app.root()), price_popup_(app.root()) {
+    : app_(app), store_(std::move(store)), icons_(std::move(icons)), history_(std::move(history)), tags_(app.root()), periods_(app.root()), table_(app.root(), app.charts()), top_(app.root(), app.charts()), info_(app.root()), hint_(app.root()), down_(app.root()), link_(app.root()), status_(app.root()), price_popup_(app.root()) {
   tags_.attach(app.widgets());
   periods_.attach(app.widgets());
   table_.attach(app.widgets());
+  top_.attach(app.widgets());
+  top_.show(false);
   info_.attach(app.widgets());
   hint_.attach(app.widgets());
   down_.attach(app.widgets());
@@ -182,6 +197,8 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
   });
   // The menu button opens the menu of the row it was clicked on; the selection stays where it was.
   button_ = table_.button_clicked.connect([this](int row, int, int) { openMenu(row); });
+  // Enter on a card, or a click on one, opens the chart of its line.
+  top_open_ = top_.activated.connect([this](int section, int index) { openTopChart(section, index); });
   // A click on a trace cell, or Enter on one, opens its chart.
   chart_click_ = table_.cell_clicked.connect([this](int row, int column) { openChartAt(row, column); });
   chart_enter_ = table_.cell_activated.connect([this](int row, int column) { openChartAt(row, column); });
@@ -194,6 +211,7 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     showTag(i);
     table_.select(0);
     if (context_ == Context::News) status_.setMessage(std::string("Showing ") + kNewsPresets[i].tag + " news");
+    else if (context_ == Context::Top) status_.setMessage(std::string("Showing Top: ") + kTopPresets[i].tag);
     else if (context_ == Context::Markets) status_.setMessage(std::string("Showing ") + kPresets[i].tag);
     else if (const auto positions = std::dynamic_pointer_cast<Positions>(table_.model())) status_.setMessage(positions->summary());
   });
@@ -241,12 +259,18 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     requestHistory();
     const bool moving = sampleDownload();
     const bool waiting = flushUpdates();
+    if (context_ == Context::Top) {
+      requestTopHistory();
+      if (top_.render() || waiting) app_.requestFrame();
+      return;
+    }
     if (price_popup_.visible()) updatePricePopup(hover_row_, hover_column_);
     if (table_.tick(seconds) || waiting || moving) app_.requestFrame();
   });
 }
 
 void Browser::setColumns() {
+  if (context_ == Context::Top) return;  // the page of cards has no columns, and the table's are the last context's own until it is shown again
   if (context_ == Context::News) {
     table_.setColumns({{.title = "Time (UTC)", .width = 16},
                        {.title = "Kind", .width = 14},
@@ -303,6 +327,10 @@ void Browser::setColumns() {
 }
 
 void Browser::showPeriod(Period period) {
+  if (context_ == Context::Top) {
+    status_.setMessage("The top performers are shown for every period");
+    return;
+  }
   if (period == period_) return;
   period_ = period;
   periods_.select(static_cast<int>(period_));  // the tag, where there are tags (its own signal finds the period shown)
@@ -373,7 +401,7 @@ bool Browser::flushUpdates() {
 void Browser::requestIcons() {
   auto * quotes = dynamic_cast<const Quotes *>(table_.model().get());
   auto * positions = dynamic_cast<const Positions *>(table_.model().get());
-  if (!icons_ || (!quotes && !positions)) return;
+  if (!icons_ || (!quotes && !positions) || context_ == Context::Top) return;
   const int count = table_.model()->rowCount(), first = table_.firstVisiblePosition(), view = std::max(1, table_.visibleRows());
   std::vector<std::string> urls;
   auto add = [&](int position) {
@@ -391,7 +419,7 @@ void Browser::requestIcons() {
 void Browser::requestHistory() {
   auto * quotes = dynamic_cast<const Quotes *>(table_.model().get());
   auto * positions = dynamic_cast<const Positions *>(table_.model().get());
-  if (!history_ || (!quotes && !positions)) return;
+  if (!history_ || (!quotes && !positions) || context_ == Context::Top) return;
   const int count = table_.model()->rowCount(), first = table_.firstVisiblePosition(), view = std::max(1, table_.visibleRows());
   const int64_t minute = std::chrono::duration_cast<std::chrono::minutes>(std::chrono::steady_clock::now().time_since_epoch()).count();
   // Listed every frame (three screens of rows, into a buffer that is kept) and compared with what was sent: a sort or a scroll
@@ -446,6 +474,10 @@ void Browser::refresh() {
   }
   if (context_ == Context::News) {
     if (snapshot->version() != shown_version_) refreshNews(std::move(snapshot));
+    return;
+  }
+  if (context_ == Context::Top) {
+    if (snapshot->version() != shown_version_) refreshTop(std::move(snapshot));
     return;
   }
   const int preset = tags_.selected();
@@ -572,10 +604,12 @@ void Browser::layout(int rows, int cols) {
   // The period tags have the right end of the top row, where there is room beside the presets: all of them on one line, or at
   // least what is worth wrapping in.
   const int periodCols = std::min(periods_.preferredWidth(), cols);
-  const bool room = cols - 2 - periodCols >= std::min(tags_.preferredWidth(), kMinPresetCols);
+  // The page of the top performers has every period on it: no period tags there.
+  const bool top = context_ == Context::Top;
+  const bool room = !top && cols - 2 - periodCols >= std::min(tags_.preferredWidth(), kMinPresetCols);
   const int tag_cols = std::max(1, cols - 1 - (room ? periodCols : 1));
   const int lines = std::clamp(tags_.lines(tag_cols), 1, std::max(1, std::min(kMaxPresetLines, rows / 4)));
-  layoutRows(0, 0, rows, cols, {{.size = lines}, {.size = 1}, {.widget = &table_, .fill = 1}, {.size = 1}, {.widget = &status_}});
+  layoutRows(0, 0, rows, cols, {{.size = lines}, {.size = 1}, {.widget = top ? static_cast<cellui::Widget *>(&top_) : &table_, .fill = 1}, {.size = 1}, {.widget = &status_}});
   layoutColumns(0, 0, lines, cols, {{.size = 1}, {.widget = &tags_, .fill = 1}, {.widget = &periods_, .size = room ? periodCols : 1}});  // not 0: a bar of no width is not drawn again
   // Where there is no room the bar has no tags at all (the headings still name the period).
   if (room != !periods_.tags().empty()) {
@@ -585,6 +619,11 @@ void Browser::layout(int rows, int cols) {
     if (room) periods_.select(static_cast<int>(period_));
   }
   layoutColumns(lines + 2, 0, 1, cols, {{.widget = &hint_, .fill = 1}});  // the first row under the heading
+  if (top) {
+    // As many cards as fill two rows of the width: another width has another number, so the page is made again.
+    if (shown_top_ >= 0 && top_count_ != 2 * cellui::CardView::columnsFor(top_.getDim().second)) showTop(shown_top_);
+    else top_.redraw();
+  }
   layoutColumns(rows - 2, 0, 1, cols, {{.widget = &info_, .fill = 1}, {.widget = &down_, .size = std::min(kDownCols, cols / 4)}, {.widget = &link_, .size = std::min(kLinkCols, cols / 2)}});
 }
 
@@ -636,9 +675,53 @@ std::string volumeText(double v) {
   return fixed(v, 0);
 }
 
+// The large chart of a period's trace: its values and dates, the volume of each bar as its note, and the line in the colour of the change. None, and why, where
+// there is too little history to draw a line.
+std::optional<cellui::ChartData> chartOf(const Snapshot & snapshot, const EdgeKey & found, const PeriodView & view, Period period, std::string & why) {
+  if (view.closes.size() < 2) {
+    why = "No history over this period to chart";
+    return std::nullopt;
+  }
+  std::string label = snapshot.ticker(found.base);
+  if (label.empty()) label = snapshot.name(found.base);
+  const bool rate = view.rate;
+  cellui::ChartData data;
+  data.title = label + "  " + info(period).trace;
+  if (view.sources > 1) data.title += "  " + std::to_string(view.sources) + " datasets";
+  data.values = view.closes;
+  data.light = view.light;  // the volume traded at each point, as how bright the line is there, as in the table
+  // The volume is each point's note: read after the value at the cursor.
+  for (size_t i = 0; i < view.times.size(); i++) {
+    data.labels.push_back(timeLabel(view.times[i], view.dated));
+    const bool traded = i < view.volumes.size() && isDefined(view.volumes[i]) && view.volumes[i] > 0;
+    std::string note = traded ? "vol " + volumeText(view.volumes[i]) : std::string();
+    // How much the datasets disagree at this point: the typical distance of one from the combined value.
+    if (i < view.spread.size() && view.sources > 1) note += std::string(note.empty() ? "" : "  ") + "spread " + fixed(view.spread[i] * 100, 2) + "%";
+    data.notes.push_back(std::move(note));
+  }
+  // Decimals enough that the labels at the bottom, middle and top of the axis differ: a narrow range (a currency pair) needs more
+  // than the usual two (three for a rate).
+  int decimals = rate ? 3 : 2;
+  if (const auto [low, high] = std::minmax_element(view.closes.begin(), view.closes.end()); low != view.closes.end() && *high > *low) {
+    const double step = (static_cast<double>(*high) - static_cast<double>(*low)) / 4;
+    decimals = std::clamp(std::max(decimals, static_cast<int>(std::ceil(-std::log10(step)))), 0, 8);
+  }
+  data.format = [rate, decimals](float v) { return rate ? fixed(v, decimals) + "%" : fixed(v, decimals); };
+  // The line is the colour of the period's change, as the table's trace is.
+  if (const std::optional<cellui::Color> color = trendColor(view.change())) data.color = *color;
+  return data;
+}
+
 }  // namespace
 
 void Browser::showChart() {
+  // On the page of cards it is the card the cursor is on.
+  if (context_ == Context::Top) {
+    const cellui::CardPos at = top_.cards().cursor();
+    if (!at.valid()) status_.setMessage("No card selected");
+    else openTopChart(at.section, at.index);
+    return;
+  }
   const int first = action_row_.value_or(table_.selectedRow());
   auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
   auto positions = std::dynamic_pointer_cast<Positions>(table_.model());
@@ -656,38 +739,7 @@ void Browser::showChart() {
     auto snapshot = store_->snapshot();
     const PeriodView view = quotes ? groupPeriodView(*snapshot, quotes->group(row), period_, true, quotes->filter(), &quotes->mix(row))
                                    : periodView(*snapshot, *found, period_, true);
-    if (view.closes.size() < 2) {
-      why = "No history over this period to chart";
-      return std::nullopt;
-    }
-    std::string label = snapshot->ticker(found->base);
-    if (label.empty()) label = snapshot->name(found->base);
-    const bool rate = view.rate;
-    cellui::ChartData data;
-    data.title = label + "  " + info(period_).trace;
-    if (view.sources > 1) data.title += "  " + std::to_string(view.sources) + " datasets";
-    data.values = view.closes;
-    data.light = view.light;  // the volume traded at each point, as how bright the line is there, as in the table
-    // The volume is each point's note: read after the value at the cursor.
-    for (size_t i = 0; i < view.times.size(); i++) {
-      data.labels.push_back(timeLabel(view.times[i], view.dated));
-      const bool traded = i < view.volumes.size() && isDefined(view.volumes[i]) && view.volumes[i] > 0;
-      std::string note = traded ? "vol " + volumeText(view.volumes[i]) : std::string();
-      // How much the datasets disagree at this point: the typical distance of one from the combined value.
-      if (i < view.spread.size() && view.sources > 1) note += std::string(note.empty() ? "" : "  ") + "spread " + fixed(view.spread[i] * 100, 2) + "%";
-      data.notes.push_back(std::move(note));
-    }
-    // Decimals enough that the labels at the bottom, middle and top of the axis differ: a narrow range (a currency pair) needs more
-    // than the usual two (three for a rate).
-    int decimals = rate ? 3 : 2;
-    if (const auto [low, high] = std::minmax_element(view.closes.begin(), view.closes.end()); low != view.closes.end() && *high > *low) {
-      const double step = (static_cast<double>(*high) - static_cast<double>(*low)) / 4;
-      decimals = std::clamp(std::max(decimals, static_cast<int>(std::ceil(-std::log10(step)))), 0, 8);
-    }
-    data.format = [rate, decimals](float v) { return rate ? fixed(v, decimals) + "%" : fixed(v, decimals); };
-    // The line is the colour of the period's change, as the table's trace is.
-    if (const std::optional<bool> up = trendUp(view.change())) data.color = *up ? cellui::Color(0x3f, 0xb9, 0x50) : cellui::Color(0xf8, 0x51, 0x49);
-    return data;
+    return chartOf(*snapshot, *found, view, period_, why);
   };
   std::string why;
   std::optional<cellui::ChartData> data = build(first, why);
@@ -731,7 +783,55 @@ void Browser::openChartAt(int row, int column) {
   action_row_.reset();
 }
 
+// The chart of a card's line over the period of its section, and the next and the previous card with a line by Up and Down as in the table.
+void Browser::openTopChart(int section, int index) {
+  const std::optional<EdgeKey> first = topEdge(section, index);
+  if (!first) {
+    status_.setMessage("No card selected");
+    return;
+  }
+  const Preset & preset = kTopPresets[static_cast<size_t>(std::max(0, shown_top_))];
+  auto build = [&](int s, int i, std::string & why) -> std::optional<cellui::ChartData> {
+    const std::optional<EdgeKey> edge = topEdge(s, i);
+    if (!edge) return std::nullopt;
+    const auto snapshot = store_->snapshot();
+    const Period period = static_cast<Period>(s);
+    const Mix mix = mixOf(*snapshot, groupOf(*edge), {}, preset.mic ? snapshot->findMarket(preset.mic) : std::nullopt, clock_ ? clock_() : 0);
+    return chartOf(*snapshot, *edge, groupPeriodView(*snapshot, groupOf(*edge), period, true, {}, &mix), period, why);
+  };
+  std::string why;
+  std::optional<cellui::ChartData> data = build(section, index, why);
+  if (!data) {
+    status_.setMessage(why);
+    return;
+  }
+  cellui::ChartModal chart(app_.widgets(), app_.root(), app_.backend().eventLoop(), app_.charts(), std::move(*data));
+  // Up and Down go on to the next card of the same period, in the order of the page, that has a line, and stop at its ends.
+  int at = index;
+  chart.onStep = [&](int delta) {
+    for (int i = at + delta; i >= 0 && i < static_cast<int>(top_lists_.best[static_cast<size_t>(section)].size()); i += delta) {
+      std::string unused;
+      if (std::optional<cellui::ChartData> next = build(section, i, unused)) {
+        at = i;
+        top_.cards().setCursor({section, i});
+        chart.setData(std::move(*next));
+        app_.requestFrame();
+        return;
+      }
+    }
+  };
+  app_.requestFrame();
+  chart.showModal();
+  app_.requestFrame();
+}
+
 void Browser::showInfo() {
+  if (context_ == Context::Top) {
+    const cellui::CardPos at = top_.cards().cursor();
+    if (const std::optional<EdgeKey> edge = at.valid() ? topEdge(at.section, at.index) : std::nullopt) showTopInfo(*edge);
+    else status_.setMessage("No card selected");
+    return;
+  }
   const int row = action_row_.value_or(table_.selectedRow());
   if (auto news = std::dynamic_pointer_cast<NewsTable>(table_.model())) {
     if (row < 0 || row >= news->rowCount()) {
@@ -769,6 +869,20 @@ void Browser::showInfo() {
   // the new selection and the dialog.
   app_.requestFrame();
   // The terminal and the window select and copy the dialog's text themselves while it is up, so it gets no clicks.
+  app_.backend().setNativeSelection(modal.wantsNativeSelection());
+  modal.showModal();
+  app_.backend().setNativeSelection(false);
+  app_.requestFrame();
+}
+
+void Browser::showTopInfo(const EdgeKey & edge) {
+  auto snapshot = store_->snapshot();
+  std::string label = snapshot->ticker(edge.base);
+  if (label.empty()) label = snapshot->name(edge.base);
+  const Preset & preset = kTopPresets[static_cast<size_t>(std::max(0, shown_top_))];
+  const Mix mix = mixOf(*snapshot, groupOf(edge), {}, preset.mic ? snapshot->findMarket(preset.mic) : std::nullopt, clock_ ? clock_() : 0);
+  AttributeModal modal(app_.widgets(), app_.root(), app_.backend().eventLoop(), "Info: " + label, snapshot, buildInfo(*snapshot, edge, &mix));
+  app_.requestFrame();
   app_.backend().setNativeSelection(modal.wantsNativeSelection());
   modal.showModal();
   app_.backend().setNativeSelection(false);
@@ -822,9 +936,68 @@ int Browser::rowOfKey(const EdgeKey & key) const {
 }
 
 void Browser::showTag(int i) {
-  if (context_ == Context::Markets) showPreset(i);
+  if (context_ == Context::Top) showTop(i);
+  else if (context_ == Context::Markets) showPreset(i);
   else if (context_ == Context::News) showNews(i);
   else showPortfolio(i);
+}
+
+void Browser::showTop(int i) {
+  shown_top_ = std::clamp(i, 0, static_cast<int>(std::size(kTopPresets)) - 1);
+  top_.cards().reset();
+  refreshTop(store_->snapshot());
+}
+
+// The page is made again from the snapshot: the best of each period of the preset, as cards. A card is the group's, what the datasets that count say together,
+// or one market's where the preset is of one (Cards.h); the cursor stays on its place.
+void Browser::refreshTop(std::shared_ptr<const Snapshot> snapshot) {
+  if (shown_top_ < 0) return;
+  const Preset & preset = kTopPresets[static_cast<size_t>(shown_top_)];
+  const std::optional<MarketId> market = preset.mic ? snapshot->findMarket(preset.mic) : std::nullopt;
+  top_count_ = 2 * cellui::CardView::columnsFor(top_.getDim().second);
+  top_lists_ = topPerformers(*snapshot, edgesOf(*snapshot, preset), static_cast<size_t>(top_count_), {market, {}, clock_});
+  const CardScope scope{market, {}, clock_};
+  std::vector<cellui::CardSection> sections;
+  top_wanted_.clear();
+  for (size_t p = 0; p < kPeriodCount; p++) {
+    const Period period = static_cast<Period>(p);
+    cellui::CardSection section;
+    section.heading = info(period).trace;
+    section.note = top_lists_.best[p].empty() ? "no numbers for this period yet" : "of " + std::to_string(top_lists_.ranked[p]);
+    for (const Performer & performer : top_lists_.best[p]) {
+      const Mix mix = mixOf(*snapshot, groupOf(performer.edge), scope.filter, market, clock_ ? clock_() : 0);
+      section.cards.push_back(cardOf(*snapshot, performer.edge, period, scope, &mix));
+      // The bars of every dataset that makes the card are what its line and its change are made from.
+      for (const Member & m : mix.members)
+        if (m.state == MemberState::Used || m.state == MemberState::Behind || m.state == MemberState::Stale) top_wanted_.push_back({m.edge, period});
+    }
+    sections.push_back(std::move(section));
+  }
+  top_.cards().setSections(std::move(sections));
+  shown_version_ = snapshot->version();
+  last_refresh_ = std::chrono::steady_clock::now();
+  showEmptyHint();
+  app_.requestFrame();
+}
+
+std::optional<EdgeKey> Browser::topEdge(int section, int index) const {
+  if (section < 0 || section >= static_cast<int>(kPeriodCount) || index < 0) return std::nullopt;
+  const auto & best = top_lists_.best[static_cast<size_t>(section)];
+  if (index >= static_cast<int>(best.size())) return std::nullopt;
+  return best[static_cast<size_t>(index)].edge;
+}
+
+// What the loader is asked for while the page is shown: the cards' members for the periods they are in, again each minute as the table does.
+void Browser::requestTopHistory() {
+  if (!history_) return;
+  const int64_t minute = std::chrono::duration_cast<std::chrono::minutes>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  if (minute == top_sent_minute_ && top_wanted_ == top_sent_) return;
+  top_sent_minute_ = minute;
+  top_sent_ = top_wanted_;
+  history_->wantEach(top_wanted_);
+  std::vector<std::string> lists;
+  for (const UserList & list : kLists) lists.push_back(list.code);
+  history_->wantWatched(load::watchedEdges(*store_->snapshot(), lists), period_);
 }
 
 void Browser::showPortfolio(int i) {
@@ -871,6 +1044,8 @@ void Browser::showEmptyHint() {
     if (auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model()); preset.list && quotes && quotes->rowCount() == 0)
       text = std::string("Nothing on the ") + preset.tag + " yet. Put a row on it from the menu button at the end of the row.";
   }
+  if (context_ == Context::Top && top_.cards().cardCount() == 0)
+    text = "Nothing to rank yet: the cards are the ones that rose most, from what the sources have said of each period.";
   if (context_ == Context::News) {
     if (auto news = std::dynamic_pointer_cast<NewsTable>(table_.model()); news && news->rowCount() == 0)
       text = "No news yet: a source that has news loads it as it runs.";
@@ -891,6 +1066,7 @@ void Browser::saveView() {
 }
 
 void Browser::restoreView() {
+  if (context_ == Context::Top) return;  // the page's own view is the cards' cursor, which stays where it was
   const View & v = views_[static_cast<size_t>(context_)];
   if (v.sort_column >= 0 && v.sort_column < static_cast<int>(table_.columns().size())) table_.sortBy(v.sort_column, v.sort_order);
   const int count = table_.model() ? table_.model()->rowCount() : 0;
@@ -906,7 +1082,20 @@ void Browser::enterContext() {
   const bool was = restoring_;
   restoring_ = true;
   table_.sortBy(-1, SortOrder::NONE);  // the columns are another context's: so was the sort
-  if (context_ == Context::Markets) {
+  // The page of cards is where the table is, in the Top context only.
+  const bool top = context_ == Context::Top;
+  table_.setVisible(!top);
+  top_.show(top);
+  if (top) {
+    std::vector<std::string> tags;
+    for (const Preset & preset : kTopPresets) tags.push_back(preset.tag);
+    tags_.setTags(std::move(tags));
+    shown_top_ = -1;  // laid out, and then shown whole
+    layout(app_.rows(), app_.cols());
+    const int tag = std::clamp(v.tag, 0, static_cast<int>(std::size(kTopPresets)) - 1);
+    tags_.select(tag);
+    showTop(tag);
+  } else if (context_ == Context::Markets) {
     std::vector<std::string> tags;
     for (const Preset & preset : kPresets) tags.push_back(preset.tag);
     tags_.setTags(std::move(tags));
@@ -932,7 +1121,10 @@ void Browser::enterContext() {
   restoreView();
   hint_.setVisible(false);
   showEmptyHint();
-  if (context_ == Context::Markets) status_.setMessage(std::string("Showing Markets: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
+  if (!top) layout(app_.rows(), app_.cols());  // the table is the one in its place again
+  app_.input().setFocus(top ? static_cast<cellui::Widget *>(&top_) : &table_);
+  if (top) status_.setMessage(std::string("Showing Top: ") + kTopPresets[static_cast<size_t>(tags_.selected())].tag);
+  else if (context_ == Context::Markets) status_.setMessage(std::string("Showing Markets: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
   else if (context_ == Context::News) status_.setMessage(std::string("Showing News: ") + kNewsPresets[static_cast<size_t>(tags_.selected())].tag);
   else if (auto positions = std::dynamic_pointer_cast<Positions>(table_.model()); positions && portfolio_.valid()) status_.setMessage(positions->summary());
   else status_.setMessage("Showing Portfolio: none yet");
@@ -1061,6 +1253,12 @@ void Browser::defineCommands() {
       tags_.select(static_cast<int>(i));
     });
   }
+  for (size_t i = 0; i < std::size(kTopPresets); i++) {
+    commands.define(kTopPresets[i].command, std::string("Show the top performers of ") + kTopPresets[i].tag + " over every period, as cards", [this, i] {
+      showContext(Context::Top);
+      tags_.select(static_cast<int>(i));
+    });
+  }
   for (size_t i = 0; i < std::size(kNewsPresets); i++) {
     commands.define(kNewsPresets[i].command, std::string("Show the ") + kNewsPresets[i].tag + " news, newest first", [this, i] {
       showContext(Context::News);
@@ -1074,8 +1272,8 @@ void Browser::defineCommands() {
   }
   commands.define("next-preset", "Show the next tag (preset, or portfolio)", [this] { tags_.select(std::min(tags_.selected() + 1, static_cast<int>(tags_.tags().size()) - 1)); });
   commands.define("previous-preset", "Show the previous tag (preset, or portfolio)", [this] { tags_.select(std::max(tags_.selected() - 1, 0)); });
-  commands.define("next-context", "Switch to the next context (Markets, Portfolio, News)", [this] { nextContext(1); });
-  commands.define("previous-context", "Switch to the previous context (Markets, Portfolio, News)", [this] { nextContext(-1); });
+  commands.define("next-context", "Switch to the next context (Markets, Portfolio, News, Top)", [this] { nextContext(1); });
+  commands.define("previous-context", "Switch to the previous context (Markets, Portfolio, News, Top)", [this] { nextContext(-1); });
   for (size_t i = 0; i < kPeriodCount; i++) {
     const PeriodInfo & p = info(static_cast<Period>(i));
     commands.define(std::string("show-period-") + p.id, std::string("Show the change and the trace over ") + p.trace, [this, i] { showPeriod(static_cast<Period>(i)); });

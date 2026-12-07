@@ -34,6 +34,13 @@ std::vector<EdgeKey> allQuoteEdges(const Snapshot & snapshot, std::optional<Mark
 // A number with `decimals` places and a decimal point whatever the locale, with a sign when `sign`.
 std::string fixed(double v, int decimals, bool sign = false);
 
+// A price as a row shows it: two decimals, a rate in per cent with three; and a change as a row shows it: a price's in per cent with a sign, a rate's in
+// basis points (the unit of `PeriodView::change()`). Cards say the same (Cards.h).
+std::string priceText(const Snapshot & snapshot, const EdgeKey & edge, double price);
+std::string changeText(double change, bool rate);
+// The colour of a rise and of a fall, by the sign of a change (trendUp: the one rule); none for no number. A row's change and its trace, and a card's, are this.
+std::optional<cellui::Color> trendColor(double change);
+
 // The headings of the change and the trace columns name the period: "Change 1d", "1 day"; the low and the high columns: "1d low", "1d high".
 std::string changeTitle(Period);
 std::string highTitle(Period);

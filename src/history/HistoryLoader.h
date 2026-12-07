@@ -64,6 +64,8 @@ class HistoryLoader {
   // for it and failed or was answered, is left out.
   // The first `visible` of the edges are on the screen and the rest are the margin around it (a lower tier, which a busy provider serves after them).
   void want(const std::vector<EdgeKey> & edges, Period period = kDefaultPeriod, size_t visible = SIZE_MAX);
+  // The same for a page that shows several periods at once: each edge for its own period (an edge may be in two).
+  void wantEach(const std::vector<std::pair<EdgeKey, Period>> & edges, size_t visible = SIZE_MAX);
   // What is kept current whether or not it is shown (load/Watched.h): the holdings and the lists. After the rows, under their budget.
   void wantWatched(const std::vector<EdgeKey> & edges, Period period = kDefaultPeriod);
   // The server's goal: the whole history of every edge, in the order given (the coordinator's Goal::Everything, planned a slice at a time).

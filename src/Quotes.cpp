@@ -314,7 +314,22 @@ std::string changeTitle(Period period) { return std::string("Change ") + info(pe
 std::string highTitle(Period period) { return std::string(info(period).label) + " high"; }
 std::string lowTitle(Period period) { return std::string(info(period).label) + " low"; }
 
-std::string Quotes::priceText(int r, double v) const { return isRate(*snapshot_, edge(r)) ? fixed(v, 3) + "%" : fixed(v, 2); }
+std::string priceText(const Snapshot & snapshot, const EdgeKey & edge, double price) { return isRate(snapshot, edge) ? fixed(price, 3) + "%" : fixed(price, 2); }
+
+std::string changeText(double v, bool rate) {
+  if (!isDefined(v)) return "";  // no number yet: nothing, not a zero
+  if (!rate) return fixed(v, 2, true) + "%";
+  // A rate: basis points, whole, or one decimal below 10 bp.
+  return fixed(v, std::abs(v) < 9.95 ? 1 : 0, true) + " bp";
+}
+
+std::optional<cellui::Color> trendColor(double change) {
+  const std::optional<bool> up = trendUp(change);
+  if (!up) return std::nullopt;
+  return *up ? cellui::Color(0x3f, 0xb9, 0x50) : cellui::Color(0xf8, 0x51, 0x49);
+}
+
+std::string Quotes::priceText(int r, double v) const { return ::priceText(*snapshot_, edge(r), v); }
 
 std::string Quotes::text(int r, int c) const {
   c = own(c);
@@ -339,11 +354,7 @@ std::string Quotes::text(int r, int c) const {
       return isDefined(v) ? compact(v) : "";
     }
     case CHANGE: {
-      const double v = change(r);
-      if (!isDefined(v)) return "";  // no number yet: nothing, not a zero
-      if (!isRate(*snapshot_, edge(r))) return fixed(v, 2, true) + "%";
-      // A rate: basis points, whole, or one decimal below 10 bp.
-      return fixed(v, std::abs(v) < 9.95 ? 1 : 0, true) + " bp";
+      return changeText(change(r), isRate(*snapshot_, edge(r)));
     }
     default: return "";
   }
@@ -366,9 +377,7 @@ const PeriodView & Quotes::traceOf(int r) const {
 std::optional<cellui::Color> Quotes::color(int r, int c) const {
   c = own(c);
   if (c != CHANGE && c != HISTORY) return std::nullopt;
-  const std::optional<bool> up = trendUp(change(r));
-  if (!up) return std::nullopt;
-  return *up ? cellui::Color(0x3f, 0xb9, 0x50) : cellui::Color(0xf8, 0x51, 0x49);
+  return trendColor(change(r));
 }
 
 std::optional<double> Quotes::number(int r, int c) const {

@@ -1806,8 +1806,12 @@ TEST(tab_switches_the_context_and_shift_tab_goes_back_and_both_are_commands) {
   CHECK(f.browser->context() == Context::Portfolio);
   f.press(Key::Tab);
   CHECK(f.browser->context() == Context::News);
-  f.press(Key::Tab);  // three contexts: round to the first
+  f.press(Key::Tab);
+  CHECK(f.browser->context() == Context::Top);
+  f.press(Key::Tab);  // four contexts: round to the first
   CHECK(f.browser->context() == Context::Markets);
+  f.press(Key::Tab, kModShift);
+  CHECK(f.browser->context() == Context::Top);
   f.press(Key::Tab, kModShift);
   CHECK(f.browser->context() == Context::News);
   f.press(Key::Tab, kModShift);
@@ -1920,7 +1924,8 @@ TEST(the_period_tags_stay_and_apply_to_both_contexts) {
   CHECK(f.browser->period() == Period::Week && f.text().find("Change 1w") != std::string::npos);
   f.app->execute("show-period-year");
   CHECK(f.text().find("Change 1y") != std::string::npos);
-  f.press(Key::Tab);  // News, which has no change, and then round to Markets
+  f.press(Key::Tab);  // News, which has no change, and Top, which has every period, and then round to Markets
+  f.press(Key::Tab);
   f.press(Key::Tab);
   CHECK(f.browser->period() == Period::Year && f.text().find("Change 1y") != std::string::npos);
 }
@@ -2857,4 +2862,94 @@ TEST(the_menu_opens_in_place_under_its_button_and_the_screen_behind_is_as_it_was
   };
   for (int n = 0; n <= button_row; n++) CHECK(line(shown, n) == line(before, n));
   CHECK(shown.find("Nasdaq Helsinki") != std::string::npos && shown.find("Nokia") != std::string::npos);
+}
+
+// The Top context: the fourth after Markets, Portfolio and News, with the top performers of each period as cards where the table is.
+TEST(the_top_context_shows_the_best_of_each_period_as_cards_under_the_periods_heading_and_the_period_tags_are_gone) {
+  Fixture f(false);
+  constexpr int64_t today = dayNumber(2026, 12, 1);
+  InstrumentId eur = f.store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
+  MarketId hel = f.store->addMarket("XHEL", "Nasdaq Helsinki");
+  DatasetId ds = f.store->addDataset("DSA");
+  for (int i = 0; i < 4; i++) {
+    InstrumentId inst = f.store->addInstrument("", "Stock " + std::to_string(i), InstrumentKind::Company, testIsin(400000 + i));
+    std::vector<Candle> days;
+    for (int d = 0; d < 100; d++) {
+      const double close = 100 + 0.1 * (i + 1) * d;
+      days.push_back({today - 99 + d, close, close, close, close, 1000});
+    }
+    f.store->appendCandles({inst, eur, hel, ds}, Resolution::Day, days);
+  }
+  CHECK(f.browser->context() == Context::Markets);
+  CHECK(f.text().find("3m") != std::string::npos);  // the period tags
+  for (int i = 0; i < 3; i++) f.press(Key::Tab);
+  CHECK(f.browser->context() == Context::Top);
+  std::string text = f.text();
+  CHECK(text.find("Stocks") != std::string::npos);  // the first Top preset is a tag
+  CHECK(text.find("1 day") != std::string::npos);
+  CHECK(text.find("Stock 3") != std::string::npos);  // the best of the period, on the first card
+  CHECK(text.find("Showing Top: Stocks") != std::string::npos);
+  CHECK(text.find("3m") == std::string::npos);  // every period is on the page: no tags to choose one
+  // The cursor goes down the page and the view follows it to the last section.
+  f.press(Key::End);
+  f.press(Key::End);
+  text = f.text();
+  CHECK(text.find("10 years") != std::string::npos || text.find("3 months") != std::string::npos);
+  // Tab goes round to Markets again, with its tags and its table.
+  f.press(Key::Tab);
+  CHECK(f.browser->context() == Context::Markets);
+  CHECK(f.text().find("3m") != std::string::npos);
+}
+
+TEST(the_top_context_has_a_command_for_each_preset_and_a_period_key_says_the_page_has_them_all) {
+  Fixture f(false);
+  f.app->execute("show-top-nasdaq-helsinki");
+  CHECK(f.browser->context() == Context::Top);
+  CHECK(f.text().find("Showing Top: Nasdaq Helsinki") != std::string::npos);
+  f.app->execute("next-period");
+  CHECK(f.text().find("every period") != std::string::npos);
+}
+
+namespace {
+
+// Four companies that rose by a straight line over 100 days, at slopes that rank them by their number.
+void addRisers(Store & store) {
+  constexpr int64_t today = dayNumber(2026, 12, 1);
+  InstrumentId eur = store.addInstrument("EUR", "Euro", InstrumentKind::Currency);
+  MarketId hel = store.addMarket("XHEL", "Nasdaq Helsinki");
+  DatasetId ds = store.addDataset("DSA");
+  for (int i = 0; i < 4; i++) {
+    InstrumentId inst = store.addInstrument("", "Stock " + std::to_string(i), InstrumentKind::Company, testIsin(500000 + i));
+    std::vector<Candle> days;
+    for (int d = 0; d < 100; d++) {
+      const double close = 100 + 0.1 * (i + 1) * d;
+      days.push_back({today - 99 + d, close, close, close, close, 1000});
+    }
+    store.appendCandles({inst, eur, hel, ds}, Resolution::Day, days);
+  }
+}
+
+}  // namespace
+
+TEST(enter_and_a_click_on_a_card_open_the_chart_of_its_period_and_i_its_info) {
+  Fixture f(false);
+  addRisers(*f.store);
+  f.app->execute("show-top-stocks");
+  f.press(Key::Right);  // the cursor appears on the first card of the day
+  f.press(Key::Down);   // and goes to the week's, which has a line
+  std::string shown;
+  CHECK(f.inModal([&] { f.press(Key::Enter); }, {[&] { shown = f.text(); }, [&] { f.press(Key::Escape); }}));
+  CHECK(shown.find("1 week") != std::string::npos);
+  // A click on a card (a press and a release on it) is the same: the first card under the week's heading.
+  const std::string page = f.text();
+  const auto [heading, unused] = cellOf(page, "1 week");
+  CHECK(heading >= 0);
+  shown.clear();
+  CHECK(f.inModal([&] { f.click(heading + 1, 5); }, {[&] { shown = f.text(); }, [&] { f.press(Key::Escape); }}));
+  CHECK(shown.find("1 week") != std::string::npos);
+  CHECK(f.browser->context() == Context::Top);
+  f.press(Key::Down);  // the Escape's key again: a bare Escape and a character are Meta and that character
+  shown.clear();
+  CHECK(f.inModal([&] { f.press('i'); }, {[&] { shown = f.text(); }, [&] { f.press(Key::Escape); }}));
+  CHECK(shown.find("Info:") != std::string::npos);
 }

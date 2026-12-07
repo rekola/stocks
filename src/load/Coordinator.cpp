@@ -105,7 +105,25 @@ void Coordinator::want(const std::vector<EdgeKey> & edges, Period period, size_t
     store_->want(series);
   }
   window_edges_ = edges;
+  window_periods_.clear();
   window_period_ = period;
+  window_visible_ = visible;
+  replan(true);
+}
+
+void Coordinator::wantEach(const std::vector<std::pair<EdgeKey, Period>> & edges, size_t visible) {
+  {
+    std::vector<SeriesKey> series;
+    for (const auto & [k, period] : edges)
+      for (Resolution r : readsOf(period)) series.push_back(SeriesKey{k, r});
+    store_->want(series);
+  }
+  window_edges_.clear();
+  window_periods_.clear();
+  for (const auto & [k, period] : edges) {
+    window_edges_.push_back(k);
+    window_periods_.push_back(period);
+  }
   window_visible_ = visible;
   replan(true);
 }
@@ -146,6 +164,7 @@ void Coordinator::replan(bool replace) {
   const int64_t now = clock_.steady_ms();
   std::vector<Need> needs;
   std::unordered_set<EdgeKey> seen;
+  std::array<std::unordered_set<EdgeKey>, kPeriodCount> seen_in_period;  // an edge is planned once for each period it is shown in
   // The rows' needs first (what is shown), then what is wanted to the full; an edge on screen is planned for its period and not twice.
   if (replace)
     for (size_t i = 0; i < window_edges_.size(); i++) {
@@ -153,8 +172,10 @@ void Coordinator::replan(bool replace) {
       const std::string dataset = datasetCode(k.dataset);  // a dataset is looked up by its code: its name is a fact that can change
       if (dataset.empty()) continue;
       const int adapter = adapterOf(dataset);
-      if (adapter < 0 || stopped(adapter, now) || !seen.insert(k).second) continue;
-      needs.push_back({k, adapters_[static_cast<size_t>(adapter)]->needFor(*snapshot, k, window_period_), i < window_visible_ ? Tier::Visible : Tier::Margin});
+      const Period period = window_periods_.empty() ? window_period_ : window_periods_[i];
+      if (adapter < 0 || stopped(adapter, now) || !seen_in_period[static_cast<size_t>(period)].insert(k).second) continue;
+      seen.insert(k);
+      needs.push_back({k, adapters_[static_cast<size_t>(adapter)]->needFor(*snapshot, k, period), i < window_visible_ ? Tier::Visible : Tier::Margin});
     }
   for (const EdgeKey & k : watched_) {
     const std::string dataset = datasetCode(k.dataset);

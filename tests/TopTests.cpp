@@ -1,0 +1,155 @@
+#include "TestFramework.h"
+
+#include "Cards.h"
+#include "Quotes.h"
+#include "Top.h"
+#include "TestIsin.h"
+#include "model/Dates.h"
+
+#include <string>
+
+namespace {
+
+constexpr int64_t kToday = dayNumber(2026, 12, 1);
+
+// Six companies on one market that rose by a straight line for 100 days, at slopes that say which is best: 100 + slope * day, so the one with the larger slope has
+// the larger change over any period the 100 days cover (the month and the three months), and none over a year, which they do not reach back to.
+struct World {
+  std::shared_ptr<Store> store = makeMemoryStore();
+  MarketId hel = store->addMarket("XHEL", "Nasdaq Helsinki");
+  MarketId sto = store->addMarket("XSTO", "Nasdaq Stockholm");
+  DatasetId a = store->addDataset("DSA"), b = store->addDataset("DSB");
+  InstrumentId eur = store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
+  std::vector<InstrumentId> stocks;
+  std::vector<EdgeKey> edges;
+
+  void line(const EdgeKey & edge, double slope) {
+    std::vector<Candle> days;
+    for (int d = 0; d < 100; d++) {
+      const double close = 100 + slope * d;
+      days.push_back({kToday - 99 + d, close, close, close, close, 1000});
+    }
+    store->appendCandles(edge, Resolution::Day, days);
+  }
+  World() {
+    const double slopes[] = {0.1, 0.5, -0.2, 0.3, 0.2, 0.4};
+    for (int i = 0; i < 6; i++) {
+      stocks.push_back(store->addInstrument("", "Stock " + std::to_string(i), InstrumentKind::Company, testIsin(200000 + i)));
+      edges.push_back({stocks.back(), eur, hel, a});
+      line(edges.back(), slopes[i]);
+    }
+  }
+  std::shared_ptr<const Snapshot> snap() const { return store->snapshot(); }
+};
+
+}  // namespace
+
+TEST(the_top_performers_of_a_period_are_the_groups_that_rose_most_best_first_and_no_more_than_asked_for) {
+  World w;
+  const TopLists top = topPerformers(*w.snap(), w.edges, 4);
+  const auto & month = top.best[static_cast<size_t>(Period::Month)];
+  CHECK(month.size() == 4);
+  if (month.size() == 4) {
+    CHECK(month[0].edge.base == w.stocks[1]);  // slope 0.5
+    CHECK(month[1].edge.base == w.stocks[5]);  // 0.4
+    CHECK(month[2].edge.base == w.stocks[3]);  // 0.3
+    CHECK(month[3].edge.base == w.stocks[4]);  // 0.2
+    CHECK(month[0].change > month[1].change && month[1].change > month[2].change);
+  }
+  CHECK(top.ranked[static_cast<size_t>(Period::Month)] == 6);  // what the four are the best of
+  CHECK(top.best[static_cast<size_t>(Period::Quarter)].size() == 4);
+}
+
+TEST(a_period_the_bars_do_not_cover_has_no_performers_and_is_ranked_of_none) {
+  World w;
+  const TopLists top = topPerformers(*w.snap(), w.edges, 4);
+  for (Period p : {Period::Year, Period::Year3, Period::Year10}) {
+    CHECK(top.best[static_cast<size_t>(p)].empty());
+    CHECK(top.ranked[static_cast<size_t>(p)] == 0);
+  }
+}
+
+TEST(the_one_that_fell_is_last_not_left_out_and_a_count_of_nothing_ranks_nothing) {
+  World w;
+  const TopLists all = topPerformers(*w.snap(), w.edges, 10);
+  const auto & month = all.best[static_cast<size_t>(Period::Month)];
+  CHECK(month.size() == 6);
+  if (month.size() == 6) {
+    CHECK(month.back().edge.base == w.stocks[2]);
+    CHECK(month.back().change < 0);
+  }
+  const TopLists none = topPerformers(*w.snap(), w.edges, 0);
+  CHECK(none.best[static_cast<size_t>(Period::Month)].empty());
+}
+
+TEST(a_rate_is_never_ranked_with_prices) {
+  World w;
+  InstrumentId percent = w.store->addInstrument(kPercentUnit, "Per cent", InstrumentKind::Unit);
+  InstrumentId yield = w.store->addInstrument("", "Yield", InstrumentKind::Company, testIsin(300000));
+  const EdgeKey rate{yield, percent, w.hel, w.a};
+  w.line(rate, 5.0);  // rises faster than any price
+  std::vector<EdgeKey> edges = w.edges;
+  edges.push_back(rate);
+  const TopLists top = topPerformers(*w.snap(), edges, 10);
+  for (const Performer & p : top.best[static_cast<size_t>(Period::Month)]) CHECK(p.edge.base != yield);
+  CHECK(top.best[static_cast<size_t>(Period::Month)].size() == 6);
+}
+
+TEST(a_group_on_two_markets_is_one_performer_whose_change_is_what_they_say_together_and_a_market_ranks_only_its_own) {
+  World w;
+  // The best stock is also on Stockholm, where the dataset says it rose less: two members, so the mean of the two.
+  const EdgeKey stockholm{w.stocks[1], w.eur, w.sto, w.b};
+  w.line(stockholm, 0.1);
+  std::vector<EdgeKey> edges = w.edges;
+  const TopLists together = topPerformers(*w.snap(), edges, 10);
+  size_t seen = 0;
+  for (const Performer & p : together.best[static_cast<size_t>(Period::Month)]) seen += p.edge.base == w.stocks[1];
+  CHECK(seen == 1);  // one group, once
+  const double both = groupChange(*w.snap(), groupOf(w.edges[1]), Period::Month);
+  const double hel_only = groupChange(*w.snap(), mixOf(*w.snap(), groupOf(w.edges[1]), {}, w.hel), Period::Month);
+  CHECK(both < hel_only);  // Stockholm pulls it down
+  TopScope hel;
+  hel.market = w.hel;
+  const TopLists own = topPerformers(*w.snap(), edges, 10, hel);
+  const auto & month = own.best[static_cast<size_t>(Period::Month)];
+  CHECK(!month.empty() && month.front().edge.base == w.stocks[1]);
+  CHECK(!month.empty() && std::abs(month.front().change - hel_only) < 1e-9);
+}
+
+TEST(a_card_says_the_name_the_ticker_and_where_the_price_the_change_in_its_colour_and_the_line) {
+  World w;
+  const auto snapshot = w.snap();
+  const cellui::CardContent card = cardOf(*snapshot, w.edges[1], Period::Month);
+  CHECK(card.title == "Stock 1");
+  CHECK(card.subtitle == snapshot->ticker(w.stocks[1]) + " · Nasdaq Helsinki");
+  CHECK(card.value == priceText(*snapshot, w.edges[1], 100 + 0.5 * 99) + " EUR");
+  const double change = groupChange(*snapshot, groupOf(w.edges[1]), Period::Month);
+  CHECK(card.change == changeText(change, false));
+  CHECK(card.change.front() == '+' && card.change.back() == '%');
+  CHECK(card.accent == trendColor(change));
+  CHECK(card.accent.has_value());
+  CHECK(card.trace.size() >= 2);
+  CHECK(card.trace.size() == card.light.size());
+  // One that fell is red, not green, and its change has a minus.
+  const cellui::CardContent fell = cardOf(*snapshot, w.edges[2], Period::Month);
+  CHECK(fell.change.front() == '-');
+  CHECK(fell.accent && card.accent && !(*fell.accent == *card.accent));
+}
+
+TEST(a_card_of_a_group_on_several_markets_says_how_many_and_a_markets_own_card_names_it) {
+  World w;
+  w.line({w.stocks[1], w.eur, w.sto, w.b}, 0.1);
+  const auto snapshot = w.snap();
+  CHECK(cardOf(*snapshot, w.edges[1], Period::Month).subtitle == snapshot->ticker(w.stocks[1]) + " · 2 markets");
+  CardScope own;
+  own.market = w.sto;
+  CHECK(cardOf(*snapshot, w.edges[1], Period::Month, own).subtitle == snapshot->ticker(w.stocks[1]) + " · Nasdaq Stockholm");
+}
+
+TEST(a_card_with_no_history_has_a_price_and_no_line_and_no_number_for_a_period_it_does_not_cover) {
+  World w;
+  const cellui::CardContent card = cardOf(*w.snap(), w.edges[1], Period::Year10);
+  CHECK(!card.value.empty());
+  CHECK(card.change.empty());
+  CHECK(!card.accent.has_value());
+}
