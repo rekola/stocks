@@ -3,6 +3,7 @@
 #include "model/Group.h"
 #include "model/Store.h"
 #include "history/HistoryProvider.h"
+#include "load/Stream.h"
 #include "source/Http.h"
 
 #include <chrono>
@@ -49,6 +50,10 @@ class Source {
   virtual std::chrono::milliseconds refreshInterval() const { return std::chrono::milliseconds(0); }
   // What loads the history of this source's edges when they are wanted, if it does not load it with the rest (null: it does).
   virtual std::shared_ptr<HistoryProvider> historyProvider() { return nullptr; }
+  // What carries this source's prices to the store as they change, if the provider pushes them (null: none, and the source is polled; the one that has a
+  // stream is Nordnet's, plans/load-coordinator.md "Realtime, and streams"). Made for the store it is to write to. Nothing calls it until the program
+  // runs a `load::StreamSession` (`sources::makeStreamAdapter`, src/Sources.h, is where it will be asked).
+  virtual std::shared_ptr<load::StreamAdapter> streamAdapter(Store &) { return nullptr; }
   // What a provider says of each instrument beyond its lists (a description, the number of shares, ratings and fees), asked
   // for one instrument at a time. Few sources have any. It fills in one batch, so that the lists are not kept waiting, and
   // says whether more remain; the runner calls it again after `detailsInterval()`, and after every load, which may have

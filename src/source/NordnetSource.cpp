@@ -8,6 +8,8 @@
 #include "source/KnownIsins.h"
 #include "source/LeftOut.h"
 #include "source/NordnetHeaders.h"
+#include "source/NordnetPrice.h"
+#include "source/NordnetStream.h"
 
 #include <algorithm>
 #include <cmath>
@@ -159,6 +161,19 @@ std::string missingIsin(const std::string & symbol) {
   return {};
 }
 
+// The price block of a row, as the stream gives one of a message (what `writeIndicatorPrice` writes).
+nordnet::IndicatorPrice priceOf(const NordnetIndicator & r) {
+  nordnet::IndicatorPrice p;
+  p.orderBookId = r.orderBookId;
+  p.priceSource = r.priceSource;
+  p.hasQuote = r.hasQuote;
+  p.quote = r.quote;
+  p.hasBar = r.hasBar;
+  p.bar = r.bar;
+  p.ranges = r.ranges;
+  return p;
+}
+
 }  // namespace
 
 std::vector<NordnetSource::List> NordnetSource::defaultLists() {
@@ -178,6 +193,13 @@ std::vector<NordnetSource::List> NordnetSource::defaultLists() {
           {"currencies-dk", indicators + "DK_CURRENCY", 0, std::chrono::milliseconds(0), Shape::Indicators, "Currencies"},
           {"currencies-de", indicators + "DE_CURRENCY", 0, std::chrono::milliseconds(0), Shape::Indicators, "Currencies"},
           {"indices", indicators + "WORLDMAP", 0, std::chrono::milliseconds(0), Shape::Indicators, "Indices"},
+          // The national index lists: the headline indices of the world map and the others of each country. Each is a channel of the stream too
+          // (NordnetBooks.h names the lists once, and a test checks that every one it streams is read here).
+          {"indices-fi", indicators + "FI_INDEX", 0, std::chrono::milliseconds(0), Shape::Indicators, "Indices"},
+          {"indices-se", indicators + "SE_INDEX", 0, std::chrono::milliseconds(0), Shape::Indicators, "Indices"},
+          {"indices-no", indicators + "NO_INDEX", 0, std::chrono::milliseconds(0), Shape::Indicators, "Indices"},
+          {"indices-dk", indicators + "DK_INDEX", 0, std::chrono::milliseconds(0), Shape::Indicators, "Indices"},
+          {"indices-de", indicators + "DE_INDEX", 0, std::chrono::milliseconds(0), Shape::Indicators, "Indices"},
           {"etflist", base + "etflist?" + sorted, 500},
           {"certificatelist", base + "certificatelist?apply_filters=instrument_type%3DPTC&" + sorted, 1000},
           // Priced once a day (a NAV), at a time that differs by provider and is not known: so, hourly.
@@ -311,24 +333,15 @@ bool NordnetSource::parseIndicators(const std::string & body, std::vector<Nordne
     r.type = text(row, "type");
     r.country = text(row, "countryCode");
     if (r.symbol.empty() || r.orderBookId.empty() || r.type.empty()) continue;
-    if (auto p = row.find("price"); p != row.end() && p->is_object()) {
-      r.priceSource = text(*p, "priceSource");
-      // The prices are bare numbers here, not {"price": ...} as in the search lists.
-      auto number = [&](const char * key) -> std::optional<double> {
-        auto it = p->find(key);
-        return it != p->end() && it->is_number() ? std::optional<double>(it->get<double>()) : std::nullopt;
-      };
-      const int64_t tick = integer(*p, "timestamp") / 1000;  // milliseconds in the answer
-      auto h = number("high"), l = number("low"), c = number("last");
-      if (c && tick > 0) {
-        r.hasQuote = true;
-        r.quote = {*c, number("bid").value_or(kUndefined), number("ask").value_or(kUndefined), tick};
-        r.hasBar = true;
-        // No open and no volume: undefined, and so are the high and the low where the row has none (the London metals
-        // give only the last price). Keyed by the date of the last tick in UTC.
-        r.bar = {dayNumberOfInstant(tick), kUndefined, h.value_or(kUndefined), l.value_or(kUndefined), *c, kUndefined};
-        r.ranges.high[static_cast<size_t>(Period::Day)] = h.value_or(kUndefined);  // the session's high and low: the day's
-        r.ranges.low[static_cast<size_t>(Period::Day)] = l.value_or(kUndefined);
+    if (auto p = row.find("price"); p != row.end()) {
+      // The same block, read in the same way, as the stream of the list gives for a message (NordnetPrice.h).
+      if (const auto price = nordnet::parseIndicatorPrice(*p)) {
+        r.priceSource = price->priceSource;
+        r.hasQuote = price->hasQuote;
+        r.quote = price->quote;
+        r.hasBar = price->hasBar;
+        r.bar = price->bar;
+        r.ranges = price->ranges;
       }
     }
     rows.push_back(std::move(r));
@@ -356,14 +369,19 @@ size_t NordnetSource::loadIndicators(const List & list, Store & store, Http & ht
   std::set<std::string> pairs;
   for (const NordnetIndicator & i : indicators_)
     if (i.type == "CURRENCY") pairs.insert(i.name);
-  std::erase_if(rows, [&](const NordnetIndicator & row) { return row.type == "CURRENCY" && !pairs.insert(row.name).second; });
+  std::vector<NordnetIndicator> repeats;  // the pairs another list has: not kept, but on this list's channel of the stream all the same
+  std::erase_if(rows, [&](const NordnetIndicator & row) {
+    const bool repeat = row.type == "CURRENCY" && !pairs.insert(row.name).second;
+    if (repeat) repeats.push_back(row);
+    return repeat;
+  });
   size_t written = 0;
   LeftOut leftOut;
   std::vector<size_t> refused;  // the rows left out, which the source does not keep
   // The whole list is one publication.
   store.batch([&](Batch & b) {
-    const DatasetId nordnet = b.addDataset(kNordnetDataset, "Nordnet");
-    const DatasetId morningstar = b.addDataset(kMorningstarDataset, "Morningstar");
+    b.addDataset(kNordnetDataset, "Nordnet");
+    b.addDataset(kMorningstarDataset, "Morningstar");
     // Indices, currency pairs and commodity prices of these lists are on no
     // market.
     const MarketId market = b.addMarket(kNoMarket, marketNameOfMic(kNoMarket));
@@ -407,22 +425,38 @@ size_t NordnetSource::loadIndicators(const List & list, Store & store, Http & ht
       }
       if (row.type != "CURRENCY") b.setAttribute(base, {predicate::country, row.country});  // of an index
       if (row.hasBar) {
-        // Whose price it is: the source the row names, where the program has a dataset for it; Nordnet's own otherwise.
-        const EdgeKey edge{base, quote, market, row.priceSource == "MORNINGSTAR" ? morningstar : nordnet};
-        // The quote, which makes the edge: the realtime price is no bar (a bar is history, and written at random days it misleads).
-        if (row.hasQuote) b.setQuote(edge, row.quote);
-        b.setRanges(edge, row.ranges);
-        b.setListing({edge, row.symbol, "", row.orderBookId, row.type, label});
+        // Whose price it is and what it writes: one function for the poll and the stream (NordnetPrice.h), and the edge it made, which the stream of the list
+        // writes the messages of this order book to.
+        if (const auto edge = nordnet::writeIndicatorPrice(b, base, quote, market, priceOf(row))) {
+          b.setListing({*edge, row.symbol, "", row.orderBookId, row.type, label});
+          row.written = true;
+          row.edge = *edge;
+        }
       }
       written++;
     }
   });
   for (auto i = refused.rbegin(); i != refused.rend(); ++i) rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(*i));
   leftOut.say(listener, "nordnet: " + list.name + ": ");
+  // What the list's channel of the stream carries: the books of its rows, and of the pairs it repeats from another list (its edge is the one that list's row made).
+  std::vector<nordnet::Books::Member> members;
+  for (const NordnetIndicator & row : rows)
+    if (row.written) members.push_back({row.orderBookId, row.edge});
+  const auto edgeOfPair = [&](const std::string & name) -> std::optional<EdgeKey> {
+    for (const std::vector<NordnetIndicator> * from : {&rows, &indicators_})
+      for (const NordnetIndicator & i : *from)
+        if (i.written && i.type == "CURRENCY" && i.name == name) return i.edge;
+    return std::nullopt;
+  };
+  for (const NordnetIndicator & row : repeats)
+    if (const auto edge = edgeOfPair(row.name)) members.push_back({row.orderBookId, *edge});
+  books_->setList(nordnet::listNameOfUrl(list.url), members);
   indicators_.insert(indicators_.end(), rows.begin(), rows.end());
   if (written) listener.changed();
   return written;
 }
+
+std::shared_ptr<load::StreamAdapter> NordnetSource::streamAdapter(Store & store) { return std::make_shared<nordnet::NordnetStream>(store, books_); }
 
 size_t NordnetSource::loadNews(const List & list, Store & store, Http & http, SourceListener & listener, bool & stop, bool first) {
   size_t stored = 0;

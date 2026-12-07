@@ -1,0 +1,205 @@
+[
+ {
+  "countryCode": "DE",
+  "instrumentId": "fb3a1496-6a78-44bc-b42e-214ab07e63b1",
+  "isin": "DE0008469008",
+  "name": "DAX Index (Germany)",
+  "orderBookId": "dd5ccb41-53bd-4ef8-97ef-364861479aa2",
+  "price": {
+   "absoluteDevelopment": 104.37,
+   "accessType": "DELAYED",
+   "close": 25812.68,
+   "development": 0.4,
+   "high": 25996.25,
+   "last": 25917.05,
+   "low": 25683.29,
+   "orderBookId": "dd5ccb41-53bd-4ef8-97ef-364861479aa2",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796403000000
+  },
+  "slug": {
+   "displaySlug": "dax",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "fb3a1496-6a78-44bc-b42e-214ab07e63b1",
+   "isNordnetMarkets": false,
+   "orderBookId": "dd5ccb41-53bd-4ef8-97ef-364861479aa2"
+  },
+  "symbol": "DAX",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "DE",
+  "instrumentId": "f0f103f5-1df4-41ab-89f8-3ab708b37961",
+  "isin": "DE0008469594",
+  "name": "Mini DAX future",
+  "orderBookId": "d9449e6f-d9b8-4eae-9d21-af42f0423199",
+  "price": {
+   "absoluteDevelopment": 4.0,
+   "accessType": "DELAYED",
+   "close": 25857.0,
+   "development": 0.02,
+   "high": 26027.0,
+   "last": 25861.0,
+   "low": 25710.0,
+   "orderBookId": "d9449e6f-d9b8-4eae-9d21-af42f0423199",
+   "orderBookStatus": "POST_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796417994320
+  },
+  "slug": {
+   "displaySlug": "daxf",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "f0f103f5-1df4-41ab-89f8-3ab708b37961",
+   "isNordnetMarkets": false,
+   "orderBookId": "d9449e6f-d9b8-4eae-9d21-af42f0423199"
+  },
+  "symbol": "DAXF",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "DE",
+  "instrumentId": "6cd7208a-4d3a-4b8f-962b-e646acc019c0",
+  "isin": "DE0008467416",
+  "name": "MDAX Index (Germany)",
+  "orderBookId": "10d452f4-c098-40ad-be53-35526cd13052",
+  "price": {
+   "absoluteDevelopment": 109.31,
+   "accessType": "DELAYED",
+   "close": 30435.73,
+   "development": 0.36,
+   "high": 30553.67,
+   "last": 30545.04,
+   "low": 30330.15,
+   "orderBookId": "10d452f4-c098-40ad-be53-35526cd13052",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796403000000
+  },
+  "slug": {
+   "displaySlug": "mdax",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "6cd7208a-4d3a-4b8f-962b-e646acc019c0",
+   "isNordnetMarkets": false,
+   "orderBookId": "10d452f4-c098-40ad-be53-35526cd13052"
+  },
+  "symbol": "MDAX",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "DE",
+  "instrumentId": "f166b954-a588-4834-90b6-6065a91b2352",
+  "isin": "DE0008469016",
+  "name": "HDAX Index (Germany)",
+  "orderBookId": "6c3d4388-e75c-49f5-9b4c-3fdf6ba3f8a0",
+  "price": {
+   "absoluteDevelopment": 54.59,
+   "accessType": "DELAYED",
+   "close": 13613.17,
+   "development": 0.4,
+   "high": 13702.44,
+   "last": 13667.76,
+   "low": 13549.83,
+   "orderBookId": "6c3d4388-e75c-49f5-9b4c-3fdf6ba3f8a0",
+   "orderBookStatus": "CLOSED",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796403600000
+  },
+  "slug": {
+   "displaySlug": "hdax",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "f166b954-a588-4834-90b6-6065a91b2352",
+   "isNordnetMarkets": false,
+   "orderBookId": "6c3d4388-e75c-49f5-9b4c-3fdf6ba3f8a0"
+  },
+  "symbol": "HDAX",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "DE",
+  "instrumentId": "302d700b-0de6-4208-99b4-831ede9df552",
+  "isin": "DE0009653394",
+  "name": "SDAX Price Index (Germany)",
+  "orderBookId": "47858b76-ab3c-4ec9-9e99-68925bb398b5",
+  "price": {
+   "absoluteDevelopment": 41.24,
+   "accessType": "DELAYED",
+   "close": 7368.92,
+   "development": 0.56,
+   "high": 7410.16,
+   "last": 7410.16,
+   "low": 7410.16,
+   "orderBookId": "47858b76-ab3c-4ec9-9e99-68925bb398b5",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796403000000
+  },
+  "slug": {
+   "displaySlug": "sdxk",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "302d700b-0de6-4208-99b4-831ede9df552",
+   "isNordnetMarkets": false,
+   "orderBookId": "47858b76-ab3c-4ec9-9e99-68925bb398b5"
+  },
+  "symbol": "SDXK",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "DE",
+  "instrumentId": "0532c677-02a6-47be-9504-88f0c0805651",
+  "isin": "DE0009653386",
+  "name": "SDAX Performance Index (Germany)",
+  "orderBookId": "b827a5e9-1c40-410a-9877-37046986b40e",
+  "price": {
+   "absoluteDevelopment": 99.63,
+   "accessType": "DELAYED",
+   "close": 17799.78,
+   "development": 0.56,
+   "high": 17899.77,
+   "last": 17899.41,
+   "low": 17720.39,
+   "orderBookId": "b827a5e9-1c40-410a-9877-37046986b40e",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796403000000
+  },
+  "slug": {
+   "displaySlug": "sdxp",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "0532c677-02a6-47be-9504-88f0c0805651",
+   "isNordnetMarkets": false,
+   "orderBookId": "b827a5e9-1c40-410a-9877-37046986b40e"
+  },
+  "symbol": "SDXP",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "DE",
+  "instrumentId": "dc6b4f57-fb8e-4c77-94d1-ea54808eba44",
+  "isin": "DE0007203275",
+  "name": "TecDAX Index (Germany)",
+  "orderBookId": "66eb18a0-8304-4ff5-8bee-9cd3166712b7",
+  "price": {
+   "absoluteDevelopment": 23.59,
+   "accessType": "DELAYED",
+   "close": 3972.97,
+   "development": 0.59,
+   "high": 3996.66,
+   "last": 3996.56,
+   "low": 3953.94,
+   "orderBookId": "66eb18a0-8304-4ff5-8bee-9cd3166712b7",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796403000000
+  },
+  "slug": {
+   "displaySlug": "tdxp",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "dc6b4f57-fb8e-4c77-94d1-ea54808eba44",
+   "isNordnetMarkets": false,
+   "orderBookId": "66eb18a0-8304-4ff5-8bee-9cd3166712b7"
+  },
+  "symbol": "TDXP",
+  "type": "INDEX"
+ }
+]

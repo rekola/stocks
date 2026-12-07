@@ -1,0 +1,36 @@
+id:1
+event:price
+data:{"absoluteDevelopment":4.00,"accessType":"DELAYED","close":25857.00,"development":0.02,"high":26027.00,"last":25861.00,"low":25710.00,"orderBookId":"d9449e6f-d9b8-4eae-9d21-af42f0423199","orderBookStatus":"POST_TRADING","priceSource":"MORNINGSTAR","timestamp":1796417994320}
+
+id:2
+event:price
+data:{"absoluteDevelopment":104.37,"accessType":"DELAYED","close":25812.68,"development":0.40,"high":25996.25,"last":25917.05,"low":25683.29,"orderBookId":"dd5ccb41-53bd-4ef8-97ef-364861479aa2","orderBookStatus":"CONTINUOUS_TRADING","priceSource":"MORNINGSTAR","timestamp":1796403000000}
+
+id:3
+event:price
+data:{"absoluteDevelopment":99.63,"accessType":"DELAYED","close":17799.78,"development":0.56,"high":17899.77,"last":17899.41,"low":17720.39,"orderBookId":"b827a5e9-1c40-410a-9877-37046986b40e","orderBookStatus":"CONTINUOUS_TRADING","priceSource":"MORNINGSTAR","timestamp":1796403000000}
+
+id:4
+event:price
+data:{"absoluteDevelopment":109.31,"accessType":"DELAYED","close":30435.73,"development":0.36,"high":30553.67,"last":30545.04,"low":30330.15,"orderBookId":"10d452f4-c098-40ad-be53-35526cd13052","orderBookStatus":"CONTINUOUS_TRADING","priceSource":"MORNINGSTAR","timestamp":1796403000000}
+
+id:5
+event:price
+data:{"absoluteDevelopment":41.24,"accessType":"DELAYED","close":7368.92,"development":0.56,"high":7410.16,"last":7410.16,"low":7410.16,"orderBookId":"47858b76-ab3c-4ec9-9e99-68925bb398b5","orderBookStatus":"CONTINUOUS_TRADING","priceSource":"MORNINGSTAR","timestamp":1796403000000}
+
+id:6
+event:price
+data:{"absoluteDevelopment":23.59,"accessType":"DELAYED","close":3972.97,"development":0.59,"high":3996.66,"last":3996.56,"low":3953.94,"orderBookId":"66eb18a0-8304-4ff5-8bee-9cd3166712b7","orderBookStatus":"CONTINUOUS_TRADING","priceSource":"MORNINGSTAR","timestamp":1796403000000}
+
+id:7
+event:price
+data:{"absoluteDevelopment":54.59,"accessType":"DELAYED","close":13613.17,"development":0.40,"high":13702.44,"last":13667.76,"low":13549.83,"orderBookId":"6c3d4388-e75c-49f5-9b4c-3fdf6ba3f8a0","orderBookStatus":"CLOSED","priceSource":"MORNINGSTAR","timestamp":1796403600000}
+
+id:8
+event:heartbeat
+data:{"timeStampUTC":"2026-12-06 23:52:12","disconnectNow":null}
+
+id:9
+event:heartbeat
+data:{"timeStampUTC":"2026-12-06 23:52:22","disconnectNow":null}
+
