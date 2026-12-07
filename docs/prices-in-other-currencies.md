@@ -63,7 +63,7 @@ is corrected. `PhysicalSource` is unchanged: it makes an edge for each currency 
 dollar estimate only (a euro one comes from a spot another source has in euros, such as goldprice.dev's, and from nowhere else), and a
 euro price of a physical item is the portfolio's conversion of the dollar one. goldprice.dev is below.
 
-## A second example: goldprice.dev (a conversion at a live rate; the change is not made)
+## A second example: goldprice.dev (a conversion at a live rate)
 
 Measured 2026-12-07, 13:51 to 13:57 UTC (the prices are 15 minutes late: `delayed_minutes` 15, and the first answer, at 14:06, had
 `computed_at` 13:51:00), one plain GET of `/v1/prices` every 10 s, 35 requests, all 200, no rate-limit header (only
@@ -93,8 +93,8 @@ What the data say: the other currencies of gold are the dollar's price at the sa
 - the answer, with `include=sources`: the USD row has one source line, `oracle.xau_usd` ("Live spot"), and every other currency of gold has
   `fx.exchangerate.<code>`, "USD spot × live FX (exchangerate.dev)" (`XAU-EUR-SPOT` at 15:19: 3478.25 for USD 3777.22, a rate of 0.92085).
 
-So the case is as clear as gold-api's, and a row's own source line tells a conversion from a price: **the proposed change** (not made) is
-that `GoldPriceSource`'s `currencies` becomes `{"USD"}`, as gold-api's did; the bars are in dollars only without a key anyway (`GoldPriceHistory`).
+So the case is as clear as gold-api's, and a row's own source line tells a conversion from a price: **the change made** is
+that `GoldPriceSource`'s `currencies` default is `{"USD"}`, as gold-api's; the bars are in dollars only without a key anyway (`GoldPriceHistory`).
 The rate is, besides, the market's (below).
 
 What is under the dollar price is not available to extract. The USD price of gold and silver is "the median of seven corrected venues" (the old
