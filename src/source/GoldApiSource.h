@@ -1,5 +1,6 @@
 #pragma once
 
+#include "history/HistoryProvider.h"
 #include "source/DatasetCodes.h"
 #include "source/Source.h"
 
@@ -27,11 +28,15 @@
 //
 // The symbols and the currencies are loaded one answer at a time with a pause, gold first so that what is estimated from it need not
 // wait; each symbol is one publication. A refusal (403, 429) ends the load; another failure ends only that request.
+//
+// The price of a row that is shown is read again and again by the load coordinator as a `Live` offer (`historyProvider()`, load/Offer.h): one edge a
+// request, each `liveInterval` after its last, at the API's published rate (six requests a second: `perMinute`, with room left for the whole-source load
+// above, which finds the symbols and keeps the rows that are not shown). The API only publishes a new price every 30 seconds (its `updatedAt`), so a
+// price is seen at most a second or two after it appears, instead of up to the load's 20 s later.
 class GoldApiSource : public Source {
  public:
   explicit GoldApiSource(std::chrono::milliseconds refresh = std::chrono::minutes(2), std::chrono::milliseconds pause = std::chrono::milliseconds(250),
-                           std::vector<std::string> currencies = {"EUR", "USD"})
-      : refresh_(refresh), pause_(pause), currencies_(std::move(currencies)) {}
+                           std::vector<std::string> currencies = {"EUR", "USD"}, std::chrono::milliseconds liveInterval = std::chrono::seconds(1));
 
   std::string name() const override { return "gold-api"; }
   std::vector<std::string> datasetCodes() const override { return {kGoldApiDataset}; }
@@ -39,6 +44,7 @@ class GoldApiSource : public Source {
   void load(Store &, Http &, SourceListener &) override;
   Timeliness timeliness() const override { return Timeliness::Realtime; }  // the price is the API's of the moment (its `updatedAt` says when)
   std::chrono::milliseconds refreshInterval() const override { return refresh_; }
+  std::shared_ptr<HistoryProvider> historyProvider() override { return live_; }
 
   struct Symbol {
     std::string symbol, name;
@@ -57,4 +63,5 @@ class GoldApiSource : public Source {
   std::chrono::milliseconds refresh_, pause_;
   std::vector<std::string> currencies_;
   std::vector<Symbol> known_;  // the last list that was read: kept where a later request fails
+  std::shared_ptr<HistoryProvider> live_;  // the Live offer: the price of an edge, read on its own
 };

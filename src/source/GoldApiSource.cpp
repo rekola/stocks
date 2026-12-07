@@ -107,6 +107,55 @@ bool GoldApiSource::parsePrice(const std::string & body, Price & out, std::strin
   return true;
 }
 
+namespace {
+
+// The price of one edge, read on its own and written as the whole-source load writes it (one quote, in the unit of the instrument), so that nothing that
+// reads the store knows which of the two wrote it. The edge exists already: the load made it from the symbols.
+class GoldApiLive : public HistoryProvider {
+ public:
+  explicit GoldApiLive(std::chrono::milliseconds interval) : interval_(interval) {}
+  std::string dataset() const override { return kGoldApiDataset; }
+  std::vector<load::Offer> offers() const override {
+    load::Offer o;
+    o.id = 1;
+    o.datasets = {kGoldApiDataset};
+    o.serves = [](const Snapshot & s, const EdgeKey & edge) { return !s.symbol(edge).empty(); };  // an edge the load has made
+    o.freshness = load::Freshness::live();
+    o.interval = interval_;
+    o.edgesPerRequest = 1;
+    o.perMinute = 300;  // the API says six requests a second: what is left is the whole-source load's
+    return {o};
+  }
+  Outcome load(Store & store, Http & http, const EdgeKey & edge, int, const Wait &) override {
+    const auto snapshot = store.snapshot();
+    const std::string symbol = snapshot->symbol(edge), currency = snapshot->symbol(edge.quote);
+    if (symbol.empty() || currency.empty()) return Outcome::Missing;
+    const HttpResult answer = http.get(std::string(kBase) + "/price/" + symbol + "/" + currency, {});
+    if (!answer.ok()) {
+      if (answer.status == 429 || answer.status == 403) return Outcome::Refused;
+      if (answer.status == 0 || answer.status >= 500) return Outcome::Offline;
+      return Outcome::Missing;
+    }
+    GoldApiSource::Price price;
+    std::string error;
+    if (!GoldApiSource::parsePrice(answer.body, price, error) || price.symbol != symbol || price.currency != currency) return Outcome::Missing;
+    const Known * known = knownSymbol(symbol);
+    Quote spot;
+    spot.last = price.price * (known ? known->factor : 1.0);
+    spot.time = price.time;
+    store.batch([&](Batch & b) { b.setQuote(edge, spot); });
+    return Outcome::Ok;
+  }
+
+ private:
+  std::chrono::milliseconds interval_;
+};
+
+}  // namespace
+
+GoldApiSource::GoldApiSource(std::chrono::milliseconds refresh, std::chrono::milliseconds pause, std::vector<std::string> currencies, std::chrono::milliseconds liveInterval)
+    : refresh_(refresh), pause_(pause), currencies_(std::move(currencies)), live_(std::make_shared<GoldApiLive>(liveInterval)) {}
+
 void GoldApiSource::load(Store & store, Http & http, SourceListener & listener) {
   if (listener.cancelled()) return;
   HttpResult r = http.get(std::string(kBase) + "/symbols", {});

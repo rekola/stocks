@@ -4,6 +4,7 @@
 #include "FakeHttp.h"
 #include "model/Dates.h"
 #include "model/Isin.h"
+#include "load/Coordinator.h"
 #include "portfolio/Portfolio.h"
 #include "source/GoldApiSource.h"
 #include "source/PhysicalSource.h"
@@ -326,4 +327,83 @@ TEST(a_metal_has_the_isin_of_its_commodity_and_is_the_instrument_another_source_
                               {"BTC", "XTV15WLZJMF0"}, {"ETH", "XTD5RG2FHH04"}}) {
     CHECK(isValidIsin(isin) && s->isin(*s->findInstrument(symbol)) == isin && std::string(isin).rfind("ZZ", 0) != 0);
   }
+}
+
+namespace {
+struct LiveClock {
+  int64_t ms = 1'000'000;
+  load::Clock clock() { return {[this] { return ms; }, [this] { return ms + 1'795'000'000'000; }}; }
+};
+}  // namespace
+
+TEST(the_price_of_a_shown_row_is_read_again_a_second_after_its_last_and_written_as_the_load_writes_it) {
+  std::shared_ptr<Store> store = makeMemoryStore();
+  FakeHttp http;
+  double gold = 3600;
+  std::string updated = "2026-11-24T14:19:44Z";
+  int asked = 0;
+  http.answer = [&](const std::string & url) {
+    if (url.find("/symbols") != std::string::npos) return ok(R"([{"name":"Gold","symbol":"XAU"}])");
+    asked++;
+    return ok(priceBody("XAU", "Gold", url.substr(url.rfind('/') + 1), gold, updated));
+  };
+  Said said;
+  GoldApiSource source(std::chrono::minutes(2), std::chrono::milliseconds(0), {"EUR", "USD"}, std::chrono::seconds(1));
+  source.load(*store, http, said);  // the symbols and the first prices: the edges exist now
+  auto s = store->snapshot();
+  const EdgeKey usd{*s->findInstrument("XAU"), *s->findInstrument("USD"), *s->findMarket(kNoMarket), *s->findDataset(kGoldApiDataset)};
+  const EdgeKey eur{usd.base, *s->findInstrument("EUR"), usd.market, usd.dataset};
+  asked = 0;
+
+  LiveClock time;
+  load::CoordinatorOptions options;
+  options.pause = std::chrono::milliseconds(0);
+  load::Coordinator coordinator(store, options, time.clock());
+  coordinator.addAdapter(source.historyProvider());
+  coordinator.wantLive({usd, eur});
+  const load::Wait wait = [] { return true; };
+  const auto step = [&] { return coordinator.run(http, wait); };
+  CHECK(step() && step() && !step());  // both currencies, once
+  CHECK(asked == 2);
+  // A second later (its own, not the load's): read again, and the new price and its time are the quote.
+  gold = 3655;
+  updated = "2026-11-24T14:20:14Z";
+  time.ms += 500;
+  CHECK(!step());
+  time.ms += 600;
+  CHECK(step() && step());
+  CHECK(asked == 4);
+  const auto quote = store->snapshot()->quote(usd);
+  CHECK(quote && quote->last == 3655 && dayNumberOfInstant(quote->time) == dayNumber(2026, 11, 24) && quote->time % 86400 == 14 * 3600 + 20 * 60 + 14);
+  CHECK(store->snapshot()->candles(usd, Resolution::Day).candles.empty());  // a live price is no bar
+}
+
+TEST(a_refusal_of_the_live_read_stops_it_and_another_failure_is_tried_again_later) {
+  std::shared_ptr<Store> store = makeMemoryStore();
+  FakeHttp http;
+  bool fail = false;
+  int status = 0;
+  http.answer = [&](const std::string & url) {
+    if (url.find("/symbols") != std::string::npos) return ok(R"([{"name":"Gold","symbol":"XAU"}])");
+    if (fail) return failed(status);
+    return ok(priceBody("XAU", "Gold", url.substr(url.rfind('/') + 1), 3600));
+  };
+  Said said;
+  GoldApiSource source(std::chrono::minutes(2), std::chrono::milliseconds(0), {"USD"}, std::chrono::seconds(1));
+  source.load(*store, http, said);
+  auto s = store->snapshot();
+  const EdgeKey usd{*s->findInstrument("XAU"), *s->findInstrument("USD"), *s->findMarket(kNoMarket), *s->findDataset(kGoldApiDataset)};
+  LiveClock time;
+  load::CoordinatorOptions options;
+  options.pause = std::chrono::milliseconds(0);
+  load::Coordinator coordinator(store, options, time.clock());
+  coordinator.addAdapter(source.historyProvider());
+  coordinator.wantLive({usd});
+  const load::Wait wait = [] { return true; };
+  fail = true;
+  status = 429;
+  CHECK(coordinator.run(http, wait));
+  CHECK(coordinator.refused());
+  time.ms += 10'000;
+  CHECK(!coordinator.run(http, wait));  // stopped for the session
 }
