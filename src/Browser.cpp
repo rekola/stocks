@@ -4,6 +4,7 @@
 
 #include "AttributeView.h"
 #include "Cards.h"
+#include "SourceStatus.h"
 #include "TransactionsView.h"
 #include "News.h"
 #include "PricePopup.h"
@@ -12,6 +13,7 @@
 #include "source/Source.h"
 
 #include <cellui/ChartModal.h>
+#include <cellui/InfoModal.h>
 #include <cellui/PopupMenu.h>
 #include <cellui/Layout.h>
 
@@ -891,6 +893,20 @@ void Browser::showTopInfo(const EdgeKey & edge) {
   app_.requestFrame();
 }
 
+void Browser::showSourceStatus() {
+  if (!source_status_) {
+    status_.setMessage("No data sources are running");
+    return;
+  }
+  const int64_t now = clock_ ? clock_() : std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+  cellui::InfoModal modal(app_.widgets(), app_.root(), app_.backend().eventLoop(), "Data sources", sourceStatusMarkdown(source_status_(), now));
+  app_.requestFrame();
+  app_.backend().setNativeSelection(modal.wantsNativeSelection());
+  modal.showModal();
+  app_.backend().setNativeSelection(false);
+  app_.requestFrame();
+}
+
 void Browser::showTransactions() {
   const int row = action_row_.value_or(table_.selectedRow());
   auto positions = std::dynamic_pointer_cast<Positions>(table_.model());
@@ -1286,6 +1302,7 @@ void Browser::defineCommands() {
   commands.define("focus-tags", "Move the keyboard to the preset tags", [this] { app_.input().setFocus(&tags_); });
   commands.define("focus-table", "Move the keyboard to the table", [this] { app_.input().setFocus(&table_); });
   commands.define("show-info", "Show everything known about the selected row", [this] { showInfo(); });
+  commands.define("show-source-status", "Show the data source adapters and whether each is working", [this] { showSourceStatus(); });
   commands.define("show-transactions", "Show the transactions of the selected position in the portfolio shown, as a table",
                   [this] { showTransactions(); });
   commands.define("row-menu", "Open the menu of the selected row: its info, buy and sell, and the lists it can be put on", [this] { openMenu(table_.selectedRow()); });

@@ -36,6 +36,8 @@ class SourceRunner {
     std::vector<std::string> datasets;  // the codes it writes
     std::optional<int64_t> last_load;   // UTC seconds when its last load that did not throw came back; none until there is one
     std::string error;                  // what the last load threw ("" if it did not: a later load that does not throw clears it)
+    std::string message;                // the last thing the source said through its listener (a failure it handled itself, a note); "" until it says one
+    std::optional<int64_t> message_at;  // UTC seconds when it said it
   };
   std::vector<Status> status() const;
 

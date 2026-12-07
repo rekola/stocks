@@ -46,7 +46,7 @@ SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique
     }
   }
   for (const std::unique_ptr<Source> & source : sources) {
-    status_.push_back({source->name(), source->datasetCodes(), std::nullopt, {}});
+    status_.push_back({source->name(), source->datasetCodes(), std::nullopt, {}, {}, std::nullopt});
     schedule_.add(source->polls().size());  // all of them before any thread runs: the schedule is shared
   }
   // A source of its own thread each, with an Http of its own: one that is slow or waits between requests does not hold up the others.
@@ -56,7 +56,16 @@ SourceRunner::SourceRunner(std::shared_ptr<Store> store, std::vector<std::unique
     threads_.emplace_back([this, index = index++, store, source = std::move(owned), http = https_.back().get(), onChanged, onMessage]() {
       const load::Clock clock = load::systemClock();
       const std::vector<SourcePoll> polls = source->polls();  // none: the whole source is one poll
-      Listener listener(stop_, mutex_, wake_, onChanged, onMessage);
+      // What the source says is kept as its status as well as passed on: many sources handle a failed request themselves and say so, and do not throw.
+      auto say = [this, index, onMessage](std::string text) {
+        {
+          std::lock_guard status_lock(status_mutex_);
+          status_[index].message = text;
+          status_[index].message_at = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        }
+        if (onMessage) onMessage(std::move(text));
+      };
+      Listener listener(stop_, mutex_, wake_, onChanged, say);
       std::unique_lock lock(mutex_);
       while (!stop_) {
         const std::optional<load::Due> due = schedule_.next(index);

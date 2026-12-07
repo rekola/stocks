@@ -9,6 +9,7 @@
 #include "TopPage.h"
 #include "icons/IconLoader.h"
 #include "model/Store.h"
+#include "source/SourceRunner.h"
 
 #include <cellui/Application.h>
 #include <cellui/Label.h>
@@ -50,6 +51,9 @@ class Browser {
   // What names the single-instrument stream channels for the rows on screen that no list channel carries (`sources::StreamHandle::extraChannelsFor`); without it
   // there are none. Called on the UI thread, with the edges on screen, most wanted first.
   void setExtraChannels(std::function<std::vector<std::string>(const std::vector<EdgeKey> &)> f) { extra_channels_ = std::move(f); }
+
+  // What the data source adapters are doing (`SourceRunner::status`), for the source-status command; without it the command says there is none.
+  void setSourceStatus(std::function<std::vector<SourceRunner::Status>()> f) { source_status_ = std::move(f); }
 
   cellui::Table & table() { return table_; }
   cellui::TagBar & tags() { return tags_; }
@@ -140,6 +144,8 @@ class Browser {
   // The transactions of the selected position (or the one the menu was opened on) in the portfolio shown, as a table: to see that
   // what was entered is right. Only the Portfolio context has positions.
   void showTransactions();
+  // The data source adapters and whether each is working, as a dialog.
+  void showSourceStatus();
   // The selected row's trace of the period shown as a large chart over the dimmed screen: the line, its values and dates, and a cursor
   // to read it with. A click on a trace cell opens it for that row, and so does Enter on one.
   void showChart();
@@ -182,6 +188,7 @@ class Browser {
   std::shared_ptr<IconLoader> icons_;
   std::shared_ptr<HistoryLoader> history_;
   std::function<std::vector<std::string>(const std::vector<EdgeKey> &)> extra_channels_;
+  std::function<std::vector<SourceRunner::Status>()> source_status_;
   cellui::TagBar tags_, periods_;
   Period period_ = kDefaultPeriod;
   // How much room the display gives the markets table: narrow (under 110 cells) hides the high and low columns and has narrow ones, wide (140 and up) has
