@@ -362,15 +362,18 @@ TEST(the_price_of_a_shown_row_is_read_again_a_second_after_its_last_and_written_
   coordinator.addAdapter(source.historyProvider());
   coordinator.wantLive({usd, eur});
   const load::Wait wait = [] { return true; };
-  const auto step = [&] { return coordinator.run(http, wait); };
+  // Each try is 250 ms on: the offer's rate (300 a minute) is 200 ms between two requests.
+  const auto step = [&] {
+    time.ms += 250;
+    return coordinator.run(http, wait);
+  };
   CHECK(step() && step() && !step());  // both currencies, once
   CHECK(asked == 2);
-  // A second later (its own, not the load's): read again, and the new price and its time are the quote.
+  // Not before a second after each one's last read (its own, not the load's): then read again, and the new price and its time are the quote.
   gold = 3655;
   updated = "2026-11-24T14:20:14Z";
-  time.ms += 500;
   CHECK(!step());
-  time.ms += 600;
+  CHECK(asked == 2);
   CHECK(step() && step());
   CHECK(asked == 4);
   const auto quote = store->snapshot()->quote(usd);
