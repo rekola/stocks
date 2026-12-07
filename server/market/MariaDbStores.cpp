@@ -613,8 +613,130 @@ class MariaDbBarStore : public BarStore, private Base {
   }
 };
 
+// ---- the record of what was asked (plans/load-coordinator.md): the catalog's adapter state ----
+
+constexpr int kRecordVersion = 1;
+
+class MariaDbRecordStore : public load::RecordStore, private Base {
+ public:
+  MariaDbRecordStore(const maria::Config & config, FactLog log) : Base(config, std::move(log), "asked") {
+    try {
+      ensureVersion(writer(), "asked", kRecordVersion, {"load_marks", "load_spans", "load_tallies"}, [this](const std::string & t) { say(t); });
+      const std::string edge = "base BIGINT NOT NULL, quote BIGINT NOT NULL, market BIGINT NOT NULL, dataset BIGINT NOT NULL, resolution INT NOT NULL, ";
+      writer().exec("CREATE TABLE IF NOT EXISTS load_marks (" + edge +
+                    "answered BIGINT NOT NULL, has_bars INT NOT NULL, first_key BIGINT NOT NULL, last_key BIGINT NOT NULL, deficit BIGINT NOT NULL, "
+                    "PRIMARY KEY (base, quote, market, dataset, resolution)) ENGINE=InnoDB");
+      writer().exec("CREATE TABLE IF NOT EXISTS load_spans (" + edge + "from_day BIGINT NOT NULL, to_day BIGINT NOT NULL, "
+                    "INDEX (base, quote, market, dataset, resolution)) ENGINE=InnoDB");
+      writer().exec("CREATE TABLE IF NOT EXISTS load_tallies (" + edge + "gap INT NOT NULL, at_key BIGINT NOT NULL, count INT NOT NULL, "
+                    "INDEX (base, quote, market, dataset, resolution)) ENGINE=InnoDB");
+      usable_ = true;
+    } catch (const std::exception & e) {
+      db_.reset();
+      usable_ = false;
+      say(std::string("cannot open the database: ") + e.what() + "; the record of what was asked is not kept");
+    }
+  }
+
+  load::RecordData read() override {
+    load::RecordData out;
+    if (!usable_) return out;
+    std::lock_guard lock(write_mutex_);
+    try {
+      {
+        maria::Statement q(writer(), "SELECT base, quote, market, dataset, resolution, answered, has_bars, first_key, last_key, deficit FROM load_marks");
+        while (q.executeStep()) {
+          load::Record::Entry e;
+          e.edge = edgeOf(q);
+          e.resolution = static_cast<Resolution>(q.getColumn(4).getInt());
+          e.mark.answered = q.getColumn(5).getInt64();
+          e.mark.has_bars = q.getColumn(6).getInt() != 0;
+          e.mark.first_key = q.getColumn(7).getInt64();
+          e.mark.last_key = q.getColumn(8).getInt64();
+          e.mark.deficit = static_cast<uint32_t>(q.getColumn(9).getInt64());
+          out.entries.push_back(e);
+        }
+      }
+      {
+        maria::Statement q(writer(), "SELECT base, quote, market, dataset, resolution, from_day, to_day FROM load_spans");
+        while (q.executeStep()) out.spans.push_back({edgeOf(q), static_cast<Resolution>(q.getColumn(4).getInt()), q.getColumn(5).getInt64(), q.getColumn(6).getInt64()});
+      }
+      {
+        maria::Statement q(writer(), "SELECT base, quote, market, dataset, resolution, gap, at_key, count FROM load_tallies");
+        while (q.executeStep())
+          out.tallies.push_back({edgeOf(q), static_cast<Resolution>(q.getColumn(4).getInt()), static_cast<load::GapKind>(q.getColumn(5).getInt()), q.getColumn(6).getInt64(),
+                                 q.getColumn(7).getInt()});
+      }
+    } catch (const std::exception & e) {
+      dropWriter();
+      say(std::string("cannot read: ") + e.what());
+      return {};
+    }
+    return out;
+  }
+
+  void write(const load::RecordData & data) override {
+    if (!usable_) return;
+    std::lock_guard lock(write_mutex_);
+    try {
+      maria::Transaction transaction(writer());
+      writer().exec("DELETE FROM load_marks");
+      writer().exec("DELETE FROM load_spans");
+      writer().exec("DELETE FROM load_tallies");
+      maria::Statement mark(writer(), "INSERT INTO load_marks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      for (const load::Record::Entry & e : data.entries) {
+        bindEdge(mark, e.edge);
+        mark.bind(5, static_cast<int>(e.resolution));
+        mark.bind(6, static_cast<int64_t>(e.mark.answered));
+        mark.bind(7, e.mark.has_bars ? 1 : 0);
+        mark.bind(8, e.mark.first_key);
+        mark.bind(9, e.mark.last_key);
+        mark.bind(10, static_cast<int64_t>(e.mark.deficit));
+        mark.exec();
+        mark.reset();
+      }
+      maria::Statement span(writer(), "INSERT INTO load_spans VALUES (?, ?, ?, ?, ?, ?, ?)");
+      for (const load::EmptySpan & s : data.spans) {
+        bindEdge(span, s.edge);
+        span.bind(5, static_cast<int>(s.resolution));
+        span.bind(6, s.from_day);
+        span.bind(7, s.to_day);
+        span.exec();
+        span.reset();
+      }
+      maria::Statement tally(writer(), "INSERT INTO load_tallies VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+      for (const load::Record::Tally & t : data.tallies) {
+        bindEdge(tally, t.edge);
+        tally.bind(5, static_cast<int>(t.resolution));
+        tally.bind(6, static_cast<int>(t.gap));
+        tally.bind(7, t.at_key);
+        tally.bind(8, t.count);
+        tally.exec();
+        tally.reset();
+      }
+      transaction.commit();
+    } catch (const std::exception & e) {
+      dropWriter();
+      say(std::string("cannot write: ") + e.what());
+    }
+  }
+
+ private:
+  static EdgeKey edgeOf(maria::Statement & q) {
+    const auto id = [&](unsigned i) { return static_cast<uint64_t>(q.getColumn(i).getInt64()); };
+    return EdgeKey{InstrumentId{id(0)}, InstrumentId{id(1)}, MarketId{id(2)}, DatasetId{id(3)}};
+  }
+  static void bindEdge(maria::Statement & s, const EdgeKey & e) {
+    s.bind(1, asInt(e.base.value));
+    s.bind(2, asInt(e.quote.value));
+    s.bind(3, asInt(e.market.value));
+    s.bind(4, asInt(e.dataset.value));
+  }
+};
+
 }  // namespace
 
 std::shared_ptr<FactStore> openMariaDbFactStore(const maria::Config & config, FactLog log) { return std::make_shared<MariaDbFactStore>(config, std::move(log)); }
 std::shared_ptr<SummaryStores> openMariaDbSummaries(const maria::Config & config, FactLog log) { return std::make_shared<MariaDbSummaries>(config, std::move(log)); }
 std::shared_ptr<BarStore> openMariaDbBarStore(const maria::Config & config, FactLog log) { return std::make_shared<MariaDbBarStore>(config, std::move(log)); }
+std::shared_ptr<load::RecordStore> openMariaDbRecordStore(const maria::Config & config, FactLog log) { return std::make_shared<MariaDbRecordStore>(config, std::move(log)); }

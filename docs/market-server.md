@@ -101,14 +101,14 @@ memory, `/instruments` and `/summary` are a 503, and the sources and the history
 database as it was.
 
 **The history.** The application loads history for the rows on the screen. The server has no screen, so a driver
-(`server/market/HistoryDriver.h`) wants it for every edge: a thread that goes through the edges of the store in batches of 300, the ones whose
-instrument has the largest `market-cap` fact first and then the rest, and for each period says to the history loader what it wants. The loader and
-the providers decide what is stored and what is asked: an edge whose history is stored costs no request, one the provider has nothing of (a 404) is
-not asked again, and the requests are made one at a time with the loader's pause (half a second) between them. After a sweep over all the edges it
-waits five minutes (five seconds if the sources have found no edge yet) and goes through them again, for ever: an edge that went stale is asked for
-again when its provider's lifetime says so. With Nordnet on the server (`Depth::Full`) a request is the whole history and is made once for each
-edge: its bars are not asked for again, and the new day's bar is the daily discovery's. What the driver replaces later is the load coordinator
-(`plans/load-coordinator.md`: "everything, then gapless").
+(`server/market/HistoryDriver.h`) says, sweep after sweep, that it wants everything: the whole history of every edge of the store, the ones whose
+instrument has the largest `market-cap` fact first and then the rest. The load coordinator (`plans/load-coordinator.md`, goal `Everything`) plans it
+a slice of 300 edges at a time and decides what is asked: an edge whose history is stored costs no request, one the provider has nothing of (a 404) is
+not asked again, and the requests are made one at a time with the loader's pause (half a second) between them. What it asked and what the answers
+were (its record: marks, empty spans) is kept in the database (`asked.sqlite` beside the SQLite files, three `load_*` tables in MariaDB), so a restart
+does not ask again. After a sweep it waits five minutes (five seconds if the sources have found no edge yet) and starts another, for ever: an edge
+that went stale is asked for again when its provider's lifetime says so. With Nordnet on the server (`Depth::Full`) a request is the whole history and
+is made once for each edge, and the new day's bar is the daily discovery's.
 
 **Stopping.** On SIGINT and SIGTERM the server stops the API, the history driver, the sources and the loader (a request in progress ends), makes
 the stores write what they have (`store->flush()`) and exits with 0. What the sources last said is in the database then. A server that is killed
