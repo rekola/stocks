@@ -767,3 +767,29 @@ TEST(a_coalesced_message_is_in_the_store_within_the_interval_without_another_to_
   CHECK(waitFor([&] { const auto q = rig.snapshot()->quote(dax); return q && q->last == 25917.05; }));
   rig.adapter->closeAll();
 }
+
+TEST(the_adapter_says_the_store_changed_after_it_wrote_prices_flushed_or_chunk_by_chunk_and_not_for_a_heartbeat) {
+  for (const auto coalesce : {0ms, 100ms}) {
+    Discovery found({"indices-de"}, {{"DE_INDEX", fixture("indicators-de-index.json")}});
+    Server server;
+    server.plan("DE_INDEX", {200, pieces(fixture("stream-de-index.txt"), 5000), true});
+    server.plan("WORLDMAP", {200, {kHeartbeat}, true});
+    Recorder recorder;
+    nordnet::NordnetStream::Options options;
+    options.coalesce = coalesce;
+    nordnet::NordnetStream adapter(*found.store, found.source->books(), [&] { return std::make_unique<ScriptedHttp>(server); }, options);
+    std::atomic<int> changed{0};
+    nordnet::NordnetStream::Hooks hooks;
+    hooks.changed = [&] { changed++; };
+    adapter.attach(recorder, hooks);
+    adapter.connect("WORLDMAP");  // a heartbeat only
+    CHECK(waitFor([&] { return recorder.count("heartbeat WORLDMAP") == 1; }));
+    std::this_thread::sleep_for(250ms);
+    CHECK(changed == 0);
+    adapter.connect("DE_INDEX");  // its snapshot: seven prices in one chunk
+    CHECK(waitFor([&] { return changed >= 1; }));
+    const EdgeKey dax = indexEdge(*found.store->snapshot(), "DE0008469008");
+    CHECK(found.store->snapshot()->quote(dax) && found.store->snapshot()->quote(dax)->last == 25917.05);  // it is in the store when it is told
+    adapter.closeAll();
+  }
+}

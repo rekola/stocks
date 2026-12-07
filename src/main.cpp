@@ -1,5 +1,6 @@
 // The stock browser: cellui's Table, TagBar and trace chart over a store of candles that data sources fill on a thread of their own.
 #include "Browser.h"
+#include "ChangeThrottle.h"
 #include "Sources.h"
 #include "history/HistoryLoader.h"
 #include "load/RecordStore.h"
@@ -147,9 +148,12 @@ int main(int argc, char ** argv) {
     for (std::string & text : fact_messages->early) fact_messages->post(std::move(text));
     fact_messages->early.clear();
   }
+  // Every thread that changes the store says so here: the display is told at once and then at most every 250 ms, with the last change of a burst told after it
+  // (a stream's flushes, the end of a poll, a batch of history are one wake-up of the UI thread each interval and not many). After the inbox, so gone before it.
+  ChangeThrottle store_throttle(std::chrono::milliseconds(250), [&inbox] { inbox.post(StoreChanged{}); });
   {
     std::lock_guard lock(store_changed->mutex);
-    store_changed->post = [&inbox] { inbox.post(StoreChanged{}); };
+    store_changed->post = [&store_throttle] { store_throttle.changed(); };
   }
   // Declared after the inbox, so gone before it: nothing says anything to a display that is gone.
   struct StopPosting {
@@ -168,17 +172,18 @@ int main(int argc, char ** argv) {
   HistoryLoader::Options history_options;
   history_options.record = asked;
   auto history = std::make_shared<HistoryLoader>(
-      store, makeHttp(), history_options, [&inbox] { inbox.post(StoreChanged{}); },
+      store, makeHttp(), history_options, [&store_throttle] { store_throttle.changed(); },
       [&inbox](std::string text) { inbox.post(SourceMessage{std::move(text)}); });
   // A source that has the history of what it found, but not with the rest, hands the loader what loads it when it is wanted. This is
   // before any source has run: each source is asked for it once, here.
   for (const auto & s : sources) history->addProvider(s->historyProvider());
   // The stream of the source that pushes (Nordnet's lists), kept by the loader; its connections end before the loader goes (declared after it).
-  const auto stream = sources::followStream(*history, sources, *store, [&inbox](const std::string & text) { inbox.post(SourceMessage{text}); });
+  const auto stream = sources::followStream(*history, sources, *store, [&inbox](const std::string & text) { inbox.post(SourceMessage{text}); },
+                                         [&store_throttle] { store_throttle.changed(); });
   Browser browser(*app, store, icons, history);
   if (stream) browser.setExtraChannels([&stream](const std::vector<EdgeKey> & edges) { return stream->extraChannelsFor(edges); });
   SourceRunner runner(
-      store, std::move(sources), [&inbox] { inbox.post(StoreChanged{}); },
+      store, std::move(sources), [&store_throttle] { store_throttle.changed(); },
       [&inbox](std::string text) { inbox.post(SourceMessage{std::move(text)}); });
   const int status = app->run();
   store->flush();  // what the sources last said is on disk before the program ends

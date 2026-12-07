@@ -84,6 +84,8 @@ class NordnetStream : public load::StreamAdapter {
     std::function<void()> wake;
     // What to show a person: "nordnet stream: WORLDMAP: HTTP 403".
     std::function<void(const std::string &)> say;
+    // Called, with no lock, after prices were written to the store (a flush, or a chunk when `coalesce` is zero): the program tells its display. Any thread.
+    std::function<void()> changed;
   };
   // Where the events go. A connection made before this waits for it (its thread does, `connect()` never does), so the owner may start following the stream
   // (`HistoryLoader::followStreams()`, which connects at once) and hand over its `streamEvents()` after.
@@ -142,6 +144,7 @@ class NordnetStream : public load::StreamAdapter {
   void enqueue(std::vector<Queued> &&);
   void flushLoop();
   void writeQueued(std::vector<Queued> &);
+  void tellChanged() const;
 
   Store & store_;
   std::shared_ptr<Books> books_;

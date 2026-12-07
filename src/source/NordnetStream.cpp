@@ -252,6 +252,15 @@ void NordnetStream::enqueue(std::vector<Queued> && items) {
   queue_cv_.notify_all();
 }
 
+void NordnetStream::tellChanged() const {
+  std::function<void()> changed;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    changed = hooks_.changed;
+  }
+  if (changed) changed();
+}
+
 void NordnetStream::writeQueued(std::vector<Queued> & items) {
   if (items.empty()) return;
   try {
@@ -266,6 +275,7 @@ void NordnetStream::writeQueued(std::vector<Queued> & items) {
   } catch (const std::exception &) {
     // nothing of a batch that threw is applied
   }
+  tellChanged();
 }
 
 void NordnetStream::flushLoop() {
@@ -369,6 +379,7 @@ bool NordnetStream::take(Connection & c, std::string_view chunk) {
     } catch (const std::exception &) {
       std::fill(wrote.begin(), wrote.end(), std::nullopt);  // nothing of a batch that threw is applied
     }
+    if (std::any_of(wrote.begin(), wrote.end(), [](const auto & w) { return w.has_value(); })) tellChanged();
   }
 
   for (size_t i = 0; i < told.size(); i++) {
