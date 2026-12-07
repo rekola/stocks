@@ -26,8 +26,9 @@ For the same instrument in two currencies, sampled together over some minutes:
 All three means a conversion: keep the original currency only. If the two move independently, or at different times, they are
 two markets' prices; keep both, and note the market in the key.
 
-A reference rate (the ECB's, or Nordnet's `CURRENCY_GLOBAL` pairs) tells whether the source's rate is a good one; it does not change
-whether the price is a conversion.
+A reference rate tells whether the source's rate is a good one; it does not change whether the price is a conversion. The reference is a
+realtime one: Nordnet's `CURRENCY_GLOBAL` pairs, which the application already loads. The ECB's reference rate is a daily fixing, as old as
+24 hours, and says nothing of a rate that moves by hundredths of a percent a minute (a day's range of EUR/USD is about 0.5%).
 
 ## The example of a conversion: gold-api.com
 
@@ -49,14 +50,12 @@ BTC and ETH in USD and EUR every 30 s, and XAU also in GBP, SEK, JPY and CHF.
 | 13:28:20 | 3758.2400 | 3472.9896 | 0.9241 | 0.9241 |
 
 No symbol is priced on its own in another currency (BTC and ETH too). So gold-api's EUR rows are the dollar rows times 0.9241,
-a rate with four decimals that did not move in six minutes, worse than the ECB's. **Keep USD, convert ourselves.**
+a rate with four decimals that did not move in six minutes, and that is stale (see "The rates against Nordnet's" below). **Keep USD, convert ourselves.**
 The rate limit: no `X-RateLimit-*` or `Retry-After` header and no 429 at 2 requests a second. `Cache-Control: max-age` counts down
 to the next update (28, 17, 16 ... seconds), it is not a fixed 3. The home page of the API says 6 requests a second, its FAQ and
 terms are stricter about several a second to one endpoint (this is from a search result's summary: the pages themselves are not
 reachable from where this was measured, and nothing here was checked against them).
 
-What was not measured: the API's rate against a reference EUR/USD rate (the ECB hosts were not reachable from there, and the ECB
-source in this repo loads only the €STR).
 
 The change made with it: `GoldApiSource` asks for dollars only (its `currencies` default is `{"USD"}`; the argument stays, a test asks for
 EUR and USD to keep the path covered), which halves the requests (one a symbol); the comment that called the euro price "the API's own"
@@ -88,15 +87,26 @@ Measured 2026-12-07, 13:51 to 13:57 UTC (the prices are 15 minutes late: `delaye
 
 What the data say: the other currencies of gold are the dollar's price at the same instant times a live rate, not prices of their own
 (one time for all, no other metal has them, a peg holds to the rounding). What they cannot say is that no market is behind a euro
-price: a rate that moves is also what an independent price would look like, and the ECB's rate (not reachable from where this was
-measured) would be the check that the implied EUR/USD is the market's. So the case is weaker than gold-api's, which has an `exchangeRate`
-field and an exact product. **Proposed (not made): `GoldPriceSource`'s `currencies` becomes `{"USD"}`**, as gold-api's did; the bars are in dollars
+price: a rate that moves is also what an independent price would look like, and no reference rate can tell the two apart. So the case is
+weaker than gold-api's, which has an `exchangeRate` field and an exact product; the rate is, however, the market's (below). **Proposed (not made): `GoldPriceSource`'s `currencies` becomes `{"USD"}`**, as gold-api's did; the bars are in dollars
 only without a key anyway (`GoldPriceHistory`). Its docs were not readable here either (goldprice.dev is blocked by the proxy; the
 search result's summary says the quote currency is set in the symbol, `XAU-EUR-SPOT`, and that conversions are among its 35 currency legs).
 
-The two providers disagree about the euro: at 14:12:50 gold-api's `exchangeRate` was still 0.9241 (EUR 3470.46 for USD 3755.50), and
-goldprice.dev's implied rate at 13:57 was 0.9199. A half hour apart, but 0.45%, about €16 an ounce of gold, so one of the rates is
-stale. That is a reason to take neither's euro.
+## The rates against Nordnet's
+
+One look at 15:29 UTC, the three taken within a few seconds. Nordnet's `CURRENCY_GLOBAL` list (`EUR/USD` is USD per euro, `accessType` REALTIME,
+last tick 15:29:13), inverted to units of the currency per dollar:
+
+| Per USD | Nordnet (realtime) | goldprice.dev, implied by XAU (15 minutes late) | gold-api |
+|---|---|---|---|
+| EUR | 0.92030 (day range 0.91929 to 0.92473) | 0.92097 | 0.9241 (its `exchangeRate`, as at 13:23 and 14:12) |
+| GBP | 0.76929 | 0.77014 | |
+| JPY | 160.361 | 160.340 | |
+
+goldprice.dev's rates follow the market: within 0.1% of Nordnet's, which a 15-minute delay accounts for. gold-api's 0.9241 is a rate that has
+not moved in hours, 0.4% off, about €15 an ounce of gold: it sits near the day's high, and at no other time of the day is it the rate.
+Neither is a reason to take a euro price from the source. The rate to convert with is the one we already have, realtime, from Nordnet.
+
 
 ## The other case: prices from different markets
 
