@@ -4,6 +4,7 @@
 #include "model/Store.h"
 #include "source/Http.h"
 #include "source/NordnetBooks.h"
+#include "source/NordnetPrice.h"
 #include "source/Sse.h"
 
 #include <atomic>
@@ -62,6 +63,10 @@ class NordnetStream : public load::StreamAdapter {
     std::chrono::milliseconds backoff_min{1000};
     std::chrono::milliseconds backoff_max{300000};
     size_t max_instrument_channels = kMaxInstrumentChannels;
+    // The prices of every connection are written together, at most this often: a message is told to the session at once (the edge is carried), and its write
+    // waits for the next flush, one store publication for all the connections' messages of the interval (13 lists at a message a second each would
+    // otherwise publish 17 times a second). Zero: each chunk is written as it arrives.
+    std::chrono::milliseconds coalesce{250};
   };
 
   // `books` is what discovery found (`NordnetSource::books()`), `makeHttp` gives each connection its own client.
@@ -125,6 +130,19 @@ class NordnetStream : public load::StreamAdapter {
   void reap();  // joins the threads that have finished (mutex_ held)
   void say(const std::string &) const;
 
+  // What is to be written at the next flush, in the order it was said (a range or a change a message leaves undefined keeps what is there, so each message is
+  // applied as it came and the result is what writing them one by one gives).
+  struct Queued {
+    bool returns = false;
+    EdgeKey edge{};
+    IndicatorPrice price;
+    ReturnsBlock block;
+  };
+  std::optional<EdgeKey> accepted(const Snapshot &, const Connection &, const Told &) const;  // the edge a message would be written to, none: it is not written
+  void enqueue(std::vector<Queued> &&);
+  void flushLoop();
+  void writeQueued(std::vector<Queued> &);
+
   Store & store_;
   std::shared_ptr<Books> books_;
   HttpFactory make_http_;
@@ -137,6 +155,12 @@ class NordnetStream : public load::StreamAdapter {
   std::map<std::string, std::shared_ptr<Connection>> live_;  // by channel
   std::vector<std::shared_ptr<Connection>> retired_;        // told to stop, their threads not yet joined
   std::map<std::string, EdgeKey> instruments_;               // the single-instrument channels chosen, by name
+
+  std::mutex queue_mutex_;  // never held with mutex_, or while writing
+  std::condition_variable queue_cv_;
+  std::vector<Queued> queue_;
+  bool flush_stop_ = false;
+  std::thread flusher_;  // started by the first message, joined by closeAll()
 };
 
 }  // namespace nordnet

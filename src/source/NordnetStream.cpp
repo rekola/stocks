@@ -164,6 +164,12 @@ void NordnetStream::closeAll() {
   }
   for (auto & c : all)
     if (c->thread.joinable()) c->thread.join();
+  {  // every connection is gone: what they said is written, and the flusher ends
+    std::lock_guard<std::mutex> lock(queue_mutex_);
+    flush_stop_ = true;
+  }
+  queue_cv_.notify_all();
+  if (flusher_.joinable()) flusher_.join();
 }
 
 void NordnetStream::tell(Connection & c, const std::function<void(load::StreamEvents &)> & f) {
@@ -220,6 +226,65 @@ void NordnetStream::run(const std::shared_ptr<Connection> & c) {
   if (wake) wake();
 }
 
+std::optional<EdgeKey> NordnetStream::accepted(const Snapshot & snapshot, const Connection & c, const Told & t) const {
+  if (t.kind == Told::Kind::Price) {
+    // A message for an order book discovery did not find is ignored: there is no edge for it. It is written to the edge discovery made of this book (a price
+    // that names another source would make another edge, which has no listing), and a delayed price is never written to a dataset that says it is realtime.
+    const auto known = books_->find(t.price.orderBookId);
+    if (!known || !t.price.hasBar) return std::nullopt;
+    const auto dataset = snapshot.findDataset(t.price.priceSource == "MORNINGSTAR" ? kMorningstarDataset : kNordnetDataset);
+    if (!dataset || *dataset != known->dataset) return std::nullopt;
+    if (timelinessOf(snapshot, known->dataset) == Timeliness::Realtime && t.price.accessType != "REALTIME") return std::nullopt;
+    return known;
+  }
+  if (t.returns.orderBookId != c.order_book || (!t.returns.changes.says() && !t.returns.ranges.says())) return std::nullopt;
+  return c.instrument_edge;
+}
+
+void NordnetStream::enqueue(std::vector<Queued> && items) {
+  if (items.empty()) return;
+  {
+    std::lock_guard<std::mutex> lock(queue_mutex_);
+    if (flush_stop_) return;
+    if (!flusher_.joinable()) flusher_ = std::thread([this] { flushLoop(); });
+    for (Queued & q : items) queue_.push_back(std::move(q));
+  }
+  queue_cv_.notify_all();
+}
+
+void NordnetStream::writeQueued(std::vector<Queued> & items) {
+  if (items.empty()) return;
+  try {
+    store_.batch([&](Batch & b) {
+      for (const Queued & q : items) {
+        if (q.returns)
+          writeReturns(b, q.edge, q.block);
+        else
+          writeIndicatorPrice(b, q.edge.base, q.edge.quote, q.edge.market, q.price);
+      }
+    });
+  } catch (const std::exception &) {
+    // nothing of a batch that threw is applied
+  }
+}
+
+void NordnetStream::flushLoop() {
+  std::unique_lock<std::mutex> lock(queue_mutex_);
+  for (;;) {
+    queue_cv_.wait(lock, [&] { return flush_stop_ || !queue_.empty(); });
+    if (!flush_stop_) {  // the interval: what more comes in it is written with this
+      queue_cv_.wait_for(lock, options_.coalesce, [&] { return flush_stop_; });
+    }
+    std::vector<Queued> items;
+    items.swap(queue_);
+    const bool last = flush_stop_;
+    lock.unlock();
+    writeQueued(items);
+    lock.lock();
+    if (last && queue_.empty()) return;
+  }
+}
+
 bool NordnetStream::take(Connection & c, std::string_view chunk) {
   const std::vector<sse::Item> items = c.parser.feed(chunk);
   if (c.parser.failed()) return false;
@@ -253,9 +318,32 @@ bool NordnetStream::take(Connection & c, std::string_view chunk) {
     told.push_back(std::move(t));
   }
 
-  // One publication for the chunk, however many prices it holds.
   std::vector<std::optional<EdgeKey>> wrote(told.size());
-  const bool writes = std::any_of(told.begin(), told.end(), [](const Told & t) { return t.kind == Told::Kind::Price || t.kind == Told::Kind::Returns; });
+  if (options_.coalesce.count() > 0) {
+    // Told to the session as written, and written at the next flush with every connection's.
+    std::vector<Queued> queued;
+    std::shared_ptr<const Snapshot> snapshot;
+    for (size_t i = 0; i < told.size(); i++) {
+      const Told & t = told[i];
+      if (t.kind != Told::Kind::Price && t.kind != Told::Kind::Returns) continue;
+      if (!snapshot) snapshot = store_.snapshot();
+      const auto edge = accepted(*snapshot, c, t);
+      if (!edge) continue;
+      wrote[i] = edge;
+      Queued q;
+      q.returns = t.kind == Told::Kind::Returns;
+      q.edge = *edge;
+      if (q.returns)
+        q.block = t.returns;
+      else
+        q.price = t.price;
+      queued.push_back(std::move(q));
+    }
+    enqueue(std::move(queued));
+  }
+
+  // One publication for the chunk, however many prices it holds.
+  const bool writes = options_.coalesce.count() <= 0 && std::any_of(told.begin(), told.end(), [](const Told & t) { return t.kind == Told::Kind::Price || t.kind == Told::Kind::Returns; });
   if (writes) {
     try {
       store_.batch([&](Batch & b) {
