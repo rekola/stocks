@@ -11,6 +11,7 @@ short start are in the [README](../README.md); the terms are in the [glossary](g
 - [Portfolios](#portfolios)
 - [Lists and the Watchlist](#lists-and-the-watchlist)
 - [News](#news)
+- [Top performers](#top-performers)
 - [Data sources](#data-sources)
 - [Command-line options](#command-line-options)
 - [Where data is kept](#where-data-is-kept)
@@ -18,7 +19,7 @@ short start are in the [README](../README.md); the terms are in the [glossary](g
 
 ## The screen
 
-There are three **contexts**: **Markets**, **Portfolio** and **News**. `Tab` goes to the next and `Shift+Tab` to the
+There are four **contexts**: **Markets**, **Portfolio**, **News** and **Top**. `Tab` goes to the next and `Shift+Tab` to the
 previous. Each context has a row of **tags** at the top (presets that choose what the table shows) over a sortable,
 scrollable **table**. When the tags do not fit on one line they wrap. Each context keeps its own tag, sort and scroll
 position while the program runs.
@@ -34,7 +35,7 @@ key. There are two keymaps: the terminal one (Emacs-like) and the desktop one.
 | command | what it does | terminal keymap | desktop keymap |
 |---|---|---|---|
 | — | move | arrows, PgUp/PgDn, Home/End | arrows, PgUp/PgDn, Home/End |
-| `next-context`, `previous-context` | Markets, Portfolio, News | `Tab`, `Shift+Tab` | `Tab`, `Shift+Tab` |
+| `next-context`, `previous-context` | Markets, Portfolio, News, Top | `Tab`, `Shift+Tab` | `Tab`, `Shift+Tab` |
 | `show-info` | everything known about the row (`Esc` closes it) | `i`, `C-x =` | `i` |
 | `show-chart` | a large chart of the row | `c` | `c` |
 | `next-period`, `previous-period` | step through the periods | `]`, `[` | `]`, `[` |
@@ -153,6 +154,27 @@ market, a country, or nothing) and the dataset it came from. Its tags are preset
 news and general (about nothing in particular). `i` shows an item with its link and what it is about.
 
 An item is identified by its dataset and the dataset's own id: two datasets with the same story show it twice.
+
+## Top performers
+
+The Top context is a page of **cards** where the table is: for every period (1 day, 1 week, 1 month, 3 months, 1 year,
+3 years, 10 years) a heading, and under it the cards of the groups that rose most over it, best first, as many as fill
+two rows of the width (so a wider screen shows more). A heading's note says what the cards are the best of ("of 1204":
+the groups that have a number for that period). The tags are what is ranked: stocks, Nasdaq Helsinki, ETFs, funds,
+crypto, commodities, indices and all; each has a command (`show-top-stocks`, ...). A rate is never ranked with prices.
+
+A card has the instrument's name, its ticker and where, the line of the period, the price and the change, in the colour
+the table uses. **Where** is how the numbers were made: a card of a preset that is every market's is the group's, what
+the markets and datasets say together (the median of three or more, as a row of Markets), and says "3 markets" when
+there are several; a preset of one market (Nasdaq Helsinki) is that market's own and names it.
+
+The arrows move between cards (Up and Down by row, on to the next period from the last row), `PgUp`/`PgDn` by a page,
+`Home`/`End` to the first and the last card, the wheel scrolls without moving the cursor. `Enter` or a click opens the
+large chart of the card's line (Up and Down there go to the next card of the period), `i` shows its info. There are no
+period tags in this context: every period is on the page, and `next-period` says so.
+
+The history of the cards' datasets is loaded for the periods they are shown in, so a longer period fills in as the
+bars arrive; until then it is ranked by what the sources have said of it.
 
 ## Data sources
 

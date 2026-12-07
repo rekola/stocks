@@ -147,6 +147,24 @@ TEST(coordinator_asks_the_edges_of_one_offer_together_in_the_order_they_are_want
   CHECK(c->idle());
 }
 
+TEST(coordinator_wants_each_edge_for_the_period_it_is_shown_in_and_an_edge_in_two_periods_is_asked_once) {
+  Rig r;
+  const EdgeKey a = r.edge(), b = r.edge();
+  auto dummy = std::make_shared<Dummy>();
+  dummy->clock = &r.clock;
+  dummy->offered = {dummy->offer(0, 1)};
+  auto c = r.make();
+  c->addAdapter(dummy);
+  c->wantEach({{a, Period::Quarter}, {b, Period::Month}, {a, Period::Month}});
+  r.runUntilIdle(*c);
+  size_t of_a = 0, of_b = 0;
+  for (const auto & call : dummy->calls)
+    for (const EdgeKey & e : call.edges) (e == a ? of_a : of_b)++;
+  CHECK(of_a == 1);
+  CHECK(of_b == 1);
+  CHECK(c->idle());
+}
+
 TEST(coordinator_never_mixes_two_offers_or_two_adapters_in_a_batch) {
   Rig r;
   auto a = std::make_shared<Dummy>();

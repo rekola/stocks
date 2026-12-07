@@ -84,6 +84,15 @@ void HistoryLoader::want(const std::vector<EdgeKey> & edges, Period period, size
   wake_.notify_all();
 }
 
+void HistoryLoader::wantEach(const std::vector<std::pair<EdgeKey, Period>> & edges, size_t visible) {
+  {
+    std::lock_guard lock(mutex_);
+    coordinator_.wantEach(edges, visible);
+    wants_++;
+  }
+  wake_.notify_all();
+}
+
 void HistoryLoader::wantWatched(const std::vector<EdgeKey> & edges, Period period) {
   {
     std::lock_guard lock(mutex_);
