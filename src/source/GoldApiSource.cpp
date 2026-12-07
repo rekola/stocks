@@ -200,7 +200,7 @@ void GoldApiSource::load(Store & store, Http & http, SourceListener & listener) 
       prices.push_back(std::move(price));
     }
     if (prices.empty()) continue;
-    // One symbol, both currencies: one publication.
+    // One symbol, all its currencies: one publication.
     store.batch([&](Batch & b) {
       const DatasetId dataset = b.addDataset(kGoldApiDataset, "gold-api.com");
       const MarketId market = b.addMarket(kNoMarket, marketNameOfMic(kNoMarket));

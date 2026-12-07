@@ -35,7 +35,7 @@ std::string priceBody(const std::string & symbol, const std::string & name, cons
          "\",\"updatedAt\":\"" + updated + "\"}";
 }
 
-// Prices for every symbol of the real list, in euros 0.9 of dollars.
+// Prices for every symbol of the real list; in euros (asked for only where a test says so) 0.9 of dollars.
 HttpResult answerPrices(const std::string & url) {
   if (url == "https://api.gold-api.com/symbols") return ok(fixture("symbols.json"));
   const std::string tail = url.substr(std::string("https://api.gold-api.com/price/").size());
@@ -76,7 +76,7 @@ TEST(a_price_answer_is_read_with_the_time_of_its_update) {
     CHECK(!GoldApiSource::parsePrice(bad, p, error) && !error.empty());
 }
 
-TEST(every_symbol_is_priced_in_euros_and_in_dollars_as_edges_of_the_dataset) {
+TEST(every_symbol_is_priced_in_dollars_only_as_an_edge_of_the_dataset) {
   auto store = makeMemoryStore();
   FakeHttp http;
   http.answer = answerPrices;
@@ -84,34 +84,34 @@ TEST(every_symbol_is_priced_in_euros_and_in_dollars_as_edges_of_the_dataset) {
   GoldApiSource source(std::chrono::minutes(2), std::chrono::milliseconds(0));
   source.load(*store, http, said);
   CHECK(said.messages.empty() && said.changes == 7);  // one publication for each symbol
-  // The list, then each symbol in each currency: 1 + 7 x 2 requests, gold first.
-  CHECK(http.urls.size() == 15 && http.urls[0] == "https://api.gold-api.com/symbols");
-  CHECK(http.urls[1] == "https://api.gold-api.com/price/XAU/EUR" && http.urls[2] == "https://api.gold-api.com/price/XAU/USD");
+  // The list, then each symbol in dollars: 1 + 7 requests, gold first. The API's price in another currency is its dollar price times a constant
+  // rate (docs/prices-in-other-currencies.md), so none is asked for.
+  CHECK(http.urls.size() == 8 && http.urls[0] == "https://api.gold-api.com/symbols");
+  CHECK(http.urls[1] == "https://api.gold-api.com/price/XAU/USD");
+  for (const std::string & url : http.urls) CHECK(url.find("/EUR") == std::string::npos);
   const auto s = store->snapshot();
   const MarketId none = *s->findMarket(kNoMarket);
-  const InstrumentId eur = *s->findInstrument("EUR"), usd = *s->findInstrument("USD");
-  CHECK(s->kind(eur) == InstrumentKind::Currency && s->kind(usd) == InstrumentKind::Currency);
+  const InstrumentId usd = *s->findInstrument("USD");
+  CHECK(s->kind(usd) == InstrumentKind::Currency && !s->findInstrument("EUR"));
   const DatasetId data = *s->findDataset(kGoldApiDataset);
-  CHECK(s->name(NodeRef(data)) == "gold-api.com" && s->edges(none).size() == 14);
+  CHECK(s->name(NodeRef(data)) == "gold-api.com" && s->edges(none).size() == 7);
   const InstrumentId gold = *s->findInstrument("XAU");
   CHECK(s->ticker(gold) == "XAU" && s->ticker(*s->findInstrument("BTC")) == "BTC");  // the universal ticker, said beside the ISIN
   // A live price is a quote and no bar: the bars are history's, and this API has none.
-  const auto inEuros = s->quote({gold, eur, none, data}), inDollars = s->quote({gold, usd, none, data});
-  CHECK(inEuros && inDollars);
-  CHECK(std::abs(inEuros->last - 3240) < 1e-6 && std::abs(inDollars->last - 3600) < 1e-9);
-  CHECK(inEuros->time == (dayNumber(2026, 11, 24) - kUnixEpochDayNumber) * 86400 + 14 * 3600 + 19 * 60 + 44);  // the real time of the price
+  const auto inDollars = s->quote({gold, usd, none, data});
+  CHECK(inDollars && std::abs(inDollars->last - 3600) < 1e-9);
+  CHECK(inDollars->time == (dayNumber(2026, 11, 24) - kUnixEpochDayNumber) * 86400 + 14 * 3600 + 19 * 60 + 44);  // the real time of the price
   const int64_t noon = (dayNumber(2026, 11, 25) - kUnixEpochDayNumber) * 86400 + 12 * 3600;
   CHECK(instantOfIsoTimestamp("2026-11-25T12:00:00Z") == noon && instantOfIsoTimestamp("2026-11-25T14:00:00.418143+02:00") == noon);
   CHECK(!instantOfIsoTimestamp("2026-11-25") && !instantOfIsoTimestamp("2026-11-25T12:00:00") && !instantOfIsoTimestamp("2026-11-25T12:00:00+0200"));
-  CHECK(s->candles({gold, eur, none, data}, Resolution::Day).candles.empty() && s->candles({gold, usd, none, data}, Resolution::Day).candles.empty());
-  CHECK(s->symbol(EdgeKey{gold, eur, none, data}) == "XAU" && s->name(NodeRef(gold)) == "Gold");
+  CHECK(s->candles({gold, usd, none, data}, Resolution::Day).candles.empty());
+  CHECK(s->symbol(EdgeKey{gold, usd, none, data}) == "XAU" && s->name(NodeRef(gold)) == "Gold");
   // What a price is for is in the name the row shows: the metals by the troy ounce, copper by the pound, a coin by the coin.
   for (auto [symbol, shown] : {std::pair{"XAU", "Gold, per troy oz"}, {"XAG", "Silver, per troy oz"}, {"XPT", "Platinum, per troy oz"},
                                {"XPD", "Palladium, per troy oz"}, {"HG", "Copper, per tonne"}, {"BTC", "Bitcoin, per coin"}, {"ETH", "Ethereum, per coin"}})
-    for (const InstrumentId currency : {eur, usd}) CHECK(s->listing({*s->findInstrument(symbol), currency, none, data})->name == shown);
+    CHECK(s->listing({*s->findInstrument(symbol), usd, none, data})->name == shown);
   // Copper is quoted per pound by the API and is kept per metric tonne, the unit of the instrument (another source's copper has the same ISIN).
   CHECK(std::abs(s->quote({*s->findInstrument("HG"), usd, none, data})->last - 5 * 1000 / 0.45359237) < 1e-6);
-  CHECK(std::abs(s->quote({*s->findInstrument("HG"), eur, none, data})->last - 4.5 * 1000 / 0.45359237) < 1e-6);
   CHECK(std::abs(s->quote({*s->findInstrument("XAG"), usd, none, data})->last - 45) < 1e-9);  // the others as they come
   // The metals are commodities (so in the Commodities preset), the coins are of no kind.
   for (const char * metal : {"XAU", "XAG", "XPT", "XPD", "HG"}) CHECK(s->kind(*s->findInstrument(metal)) == InstrumentKind::Commodity);
@@ -130,7 +130,26 @@ TEST(every_symbol_is_priced_in_euros_and_in_dollars_as_edges_of_the_dataset) {
   CHECK(!s->attribute(gold, predicate::iconColor));
   CHECK(s->name(NodeRef(*s->findInstrument("XPT"))) == "Platinum" && std::string(s->said(NodeRef(gold), predicate::type)) == "METAL");
   // Not tradable: a spot price is priced and not bought.
-  CHECK(!portfolio::tradable(*s, GroupKey{gold, eur}));
+  CHECK(!portfolio::tradable(*s, GroupKey{gold, usd}));
+}
+
+TEST(more_currencies_can_be_asked_for_and_each_is_an_edge_of_its_own) {
+  // The adapter can ask for others (its `currencies`), though none is by default: the API's are conversions of the dollar price.
+  auto store = makeMemoryStore();
+  FakeHttp http;
+  http.answer = answerPrices;
+  Said said;
+  GoldApiSource source(std::chrono::minutes(2), std::chrono::milliseconds(0), {"EUR", "USD"});
+  source.load(*store, http, said);
+  CHECK(said.messages.empty() && said.changes == 7 && http.urls.size() == 15);  // 1 + 7 x 2 requests
+  CHECK(http.urls[1] == "https://api.gold-api.com/price/XAU/EUR" && http.urls[2] == "https://api.gold-api.com/price/XAU/USD");
+  const auto s = store->snapshot();
+  const MarketId none = *s->findMarket(kNoMarket);
+  const InstrumentId gold = *s->findInstrument("XAU"), eur = *s->findInstrument("EUR"), usd = *s->findInstrument("USD");
+  const DatasetId data = *s->findDataset(kGoldApiDataset);
+  CHECK(s->edges(none).size() == 14);
+  CHECK(std::abs(s->quote({gold, eur, none, data})->last - 3240) < 1e-6 && std::abs(s->quote({gold, usd, none, data})->last - 3600) < 1e-9);
+  CHECK(std::abs(s->quote({*s->findInstrument("HG"), eur, none, data})->last - 4.5 * 1000 / 0.45359237) < 1e-6);
 }
 
 TEST(a_second_load_replaces_the_quote_and_leaves_no_bar) {
@@ -170,20 +189,20 @@ TEST(a_refusal_ends_the_load_and_another_failure_only_that_request) {
     source.load(*store, http, said);
     const auto s = store->snapshot();
     CHECK(s->findInstrument("XAU") && !s->findInstrument("XPT"));  // gold was first; silver was refused, and the rest were not asked for
-    CHECK(said.messages.size() == 1 && said.messages[0].find("XAG/EUR: HTTP 429, stopping") != std::string::npos);
-    CHECK(http.urls.back().find("XAG/EUR") != std::string::npos);
+    CHECK(said.messages.size() == 1 && said.messages[0].find("XAG/USD: HTTP 429, stopping") != std::string::npos);
+    CHECK(http.urls.back().find("XAG/USD") != std::string::npos);
   }
   {
     auto store = makeMemoryStore();
     FakeHttp http;
-    http.answer = [](const std::string & url) { return url.find("XAG/EUR") != std::string::npos ? failed(500) : answerPrices(url); };
+    http.answer = [](const std::string & url) { return url.find("XAG/USD") != std::string::npos ? failed(500) : answerPrices(url); };
     Said said;
     GoldApiSource source(std::chrono::minutes(2), std::chrono::milliseconds(0));
     source.load(*store, http, said);
     const auto s = store->snapshot();
     const InstrumentId silver = *s->findInstrument("XAG");
-    CHECK(s->edges(*s->findMarket(kNoMarket)).size() == 13 && s->findInstrument("ETH"));  // only that one price is missing
-    CHECK(said.messages.size() == 1 && said.messages[0].find("XAG/EUR: HTTP 500") != std::string::npos && silver.valid());
+    CHECK(s->edges(*s->findMarket(kNoMarket)).size() == 6 && s->findInstrument("ETH"));  // only that one price is missing
+    CHECK(said.messages.size() == 1 && said.messages[0].find("XAG/USD: HTTP 500") != std::string::npos && silver.valid());
   }
 }
 
@@ -196,7 +215,7 @@ TEST(an_answer_for_another_symbol_or_currency_or_no_price_is_not_taken_for_the_o
     return ok("<html>maintenance</html>");
   };
   Said said;
-  GoldApiSource source(std::chrono::minutes(2), std::chrono::milliseconds(0));
+  GoldApiSource source(std::chrono::minutes(2), std::chrono::milliseconds(0), {"EUR", "USD"});
   source.load(*store, http, said);
   CHECK(!store->snapshot()->findInstrument("XAU") && said.messages.size() == 2);
   CHECK(said.messages[0].find("the answer is for XAU/USD") != std::string::npos && said.messages[1].find("not a price") != std::string::npos);
@@ -221,9 +240,9 @@ TEST(a_failed_symbols_request_uses_the_list_from_before_and_with_none_says_so) {
   CHECK(source.refreshInterval() == std::chrono::minutes(2) && source.datasetCodes() == std::vector<std::string>{kGoldApiDataset} && source.name() == "gold-api");
 }
 
-TEST(the_gold_estimate_is_made_in_euros_and_in_dollars_from_gold_api_com_and_beats_the_other_spot) {
+TEST(the_gold_estimate_is_made_in_dollars_from_gold_api_com_and_beats_the_other_spot) {
   auto store = makeMemoryStore();
-  // Nordnet's gold, in dollars only, a little different; and gold-api.com's, in both.
+  // Nordnet's gold, in dollars, a little different; and gold-api.com's, in dollars too (a spot in two currencies is tried below).
   InstrumentId usd = store->addInstrument("USD", "US dollar", InstrumentKind::Currency), eur = store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
   InstrumentId kulta = store->addInstrument("GOLD", "Kulta", InstrumentKind::Commodity, "XC0009655157");
   MarketId none = store->addMarket(kNoMarket, "No market");
@@ -248,13 +267,20 @@ TEST(the_gold_estimate_is_made_in_euros_and_in_dollars_from_gold_api_com_and_bea
   prices.load(*store, http, said);
   estimate.load(*store, http, said);
   s = store->snapshot();
+  CHECK(s->edges(off).size() == 2);  // the bar and the coin, in dollars: gold-api.com's, not Nordnet's 3500
+  CHECK(std::abs(s->quote({*s->findInstrument("GOLDCOIN"), usd, off, *s->findDataset(kPhysicalDataset)})->last - 3600 * 0.98) < 1e-6);
+  // The estimator makes an edge for each currency a spot is in, whoever gave it: with the euros of gold-api.com asked for as well, in euros too.
+  GoldApiSource both(std::chrono::minutes(2), std::chrono::milliseconds(0), {"EUR", "USD"});
+  both.load(*store, http, said);
+  estimate.load(*store, http, said);
+  s = store->snapshot();
   CHECK(s->edges(off).size() == 4);  // the bar and the coin, each in euros and in dollars
   const DatasetId estimateData = *s->findDataset(kPhysicalDataset);
   const InstrumentId coin = *s->findInstrument("GOLDCOIN"), bar = *s->findInstrument("GOLDBAR");
   const double inEuros = s->quote({coin, eur, off, estimateData})->last;
   const double inDollars = s->quote({coin, usd, off, estimateData})->last;
-  CHECK(std::abs(inEuros - 3240 * 0.98) < 1e-6);     // gold-api.com's euros
-  CHECK(std::abs(inDollars - 3600 * 0.98) < 1e-6);   // and its dollars, not Nordnet's 3500
+  CHECK(std::abs(inEuros - 3240 * 0.98) < 1e-6);     // the spot's euros
+  CHECK(std::abs(inDollars - 3600 * 0.98) < 1e-6);   // and its dollars
   CHECK(std::abs(s->quote({bar, eur, off, estimateData})->last - 3240 * 0.0321507466 * 0.97) < 1e-6);
   // A portfolio in euros holds the bar and values it in euros directly, with no pair needed.
   const PortfolioId p{portfolioKey(1)->value};
@@ -275,7 +301,7 @@ TEST(the_gold_estimate_is_made_in_euros_and_in_dollars_from_gold_api_com_and_bea
   CHECK(v.rows[0].value && std::abs(*v.rows[0].value - 100 * 3240 * 0.0321507466 * 0.97) < 1e-4);
 }
 
-TEST(a_sample_of_physical_platinum_is_priced_from_the_platinum_spot_in_both_currencies_and_gold_is_not_touched) {
+TEST(a_sample_of_physical_platinum_is_priced_from_the_platinum_spot_and_gold_is_not_touched) {
   auto store = makeMemoryStore();
   FakeHttp http;
   Said said;
@@ -284,23 +310,22 @@ TEST(a_sample_of_physical_platinum_is_priced_from_the_platinum_spot_in_both_curr
   CHECK(loadPhysicalTable(shipped, error));  // the file the program ships with
   PhysicalSource estimate(shipped);
   // Only gold has a price at first (the other spot has not answered): the platinum is waited for, the gold is not.
-  GoldApiSource prices(std::chrono::minutes(2), std::chrono::milliseconds(0), {"EUR", "USD"});
+  GoldApiSource prices(std::chrono::minutes(2), std::chrono::milliseconds(0));
   http.answer = [](const std::string & url) { return url.find("XPT") != std::string::npos ? failed(500) : answerPrices(url); };
   prices.load(*store, http, said);
   estimate.load(*store, http, said);
   auto s = store->snapshot();
   const MarketId off = *s->findMarket(kOffExchange);
-  CHECK(s->edges(off).size() == 4 && !s->findInstrument("PLATBAR"));
+  CHECK(s->edges(off).size() == 2 && !s->findInstrument("PLATBAR"));
   http.answer = answerPrices;
   prices.load(*store, http, said);
   estimate.load(*store, http, said);
   s = store->snapshot();
-  CHECK(s->edges(off).size() == 6);  // the gold bar, the gold coin and the platinum bar, each in euros and in dollars
+  CHECK(s->edges(off).size() == 3);  // the gold bar, the gold coin and the platinum bar, in dollars
   const DatasetId data = *s->findDataset(kPhysicalDataset);
-  const InstrumentId bar = *s->findInstrument("PLATBAR"), eur = *s->findInstrument("EUR"), usd = *s->findInstrument("USD");
-  CHECK(s->name(NodeRef(bar)) == "Platinum bar (1 g fine)" && s->kind(bar) == InstrumentKind::Commodity && portfolio::tradable(*s, GroupKey{bar, eur}));
+  const InstrumentId bar = *s->findInstrument("PLATBAR"), usd = *s->findInstrument("USD");
+  CHECK(s->name(NodeRef(bar)) == "Platinum bar (1 g fine)" && s->kind(bar) == InstrumentKind::Commodity && portfolio::tradable(*s, GroupKey{bar, usd}));
   const double gram = 0.0321507466;
-  CHECK(std::abs(s->quote({bar, eur, off, data})->last - 1300 * 0.9 * gram * 0.93) < 1e-6);
   CHECK(std::abs(s->quote({bar, usd, off, data})->last - 1300 * gram * 0.93) < 1e-6);
   // The gold bar is the gold's, not the platinum's.
   const InstrumentId goldBar = *s->findInstrument("GOLDBAR");
@@ -321,7 +346,7 @@ TEST(a_metal_has_the_isin_of_its_commodity_and_is_the_instrument_another_source_
   CHECK(s->findInstrumentByIsin("XC0009655157") == std::optional<InstrumentId>(nordnetGold) && s->findInstrument("XAU") == std::optional<InstrumentId>(nordnetGold));
   CHECK(s->name(NodeRef(nordnetGold)) == "Kulta" && s->said(NodeRef(nordnetGold), predicate::type) == "COMMODITY");
   const MarketId none = *s->findMarket(kNoMarket);
-  CHECK(s->edges(none).size() == 14 && s->quote({nordnetGold, *s->findInstrument("EUR"), none, *s->findDataset(kGoldApiDataset)}));
+  CHECK(s->edges(none).size() == 7 && s->quote({nordnetGold, *s->findInstrument("USD"), none, *s->findDataset(kGoldApiDataset)}));
   // Every symbol has a real (valid) ISIN, the ones source/KnownIsins.h names, and none is one of ours: there is no second gold, and the coins are not private.
   for (auto [symbol, isin] : {std::pair{"XAU", "XC0009655157"}, {"XAG", "XC0009653103"}, {"XPT", "XC0009665545"}, {"XPD", "XC0009665529"}, {"HG", "XC0005705501"},
                               {"BTC", "XTV15WLZJMF0"}, {"ETH", "XTD5RG2FHH04"}}) {
