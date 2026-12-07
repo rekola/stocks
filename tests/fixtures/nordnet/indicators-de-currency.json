@@ -1,0 +1,218 @@
+[
+ {
+  "instrumentId": "e1e837ae-f1c2-4bd7-ac5f-960eb99a3b68",
+  "name": "EUR/USD",
+  "orderBookId": "6834e817-8f91-4c78-9d41-b8029e670f19",
+  "price": {
+   "absoluteDevelopment": -0.0006,
+   "accessType": "REALTIME",
+   "close": 1.0827,
+   "development": -0.06,
+   "high": 1.0828,
+   "last": 1.0821,
+   "low": 1.0814,
+   "orderBookId": "6834e817-8f91-4c78-9d41-b8029e670f19",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796601305000
+  },
+  "slug": {
+   "displaySlug": "eur-usd",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "e1e837ae-f1c2-4bd7-ac5f-960eb99a3b68",
+   "isNordnetMarkets": false,
+   "orderBookId": "6834e817-8f91-4c78-9d41-b8029e670f19"
+  },
+  "symbol": "EURUSD",
+  "type": "CURRENCY"
+ },
+ {
+  "instrumentId": "f87d22dc-4e28-4c59-b71d-526c3b5c726c",
+  "name": "EUR/CHF",
+  "orderBookId": "52519ca2-3a64-452a-8895-fb5067ffd604",
+  "price": {
+   "absoluteDevelopment": -0.0001,
+   "accessType": "REALTIME",
+   "close": 0.9238,
+   "development": -0.01,
+   "high": 0.9274,
+   "last": 0.9238,
+   "low": 0.9166,
+   "orderBookId": "52519ca2-3a64-452a-8895-fb5067ffd604",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796601327000
+  },
+  "slug": {
+   "displaySlug": "eur-chf",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "f87d22dc-4e28-4c59-b71d-526c3b5c726c",
+   "isNordnetMarkets": false,
+   "orderBookId": "52519ca2-3a64-452a-8895-fb5067ffd604"
+  },
+  "symbol": "EURCHF",
+  "type": "CURRENCY"
+ },
+ {
+  "instrumentId": "2be83da7-1e59-49fd-b3ec-5a95399d4d1d",
+  "name": "EUR/GBP",
+  "orderBookId": "9135f008-cafa-4769-8930-3051c3efb8d1",
+  "price": {
+   "absoluteDevelopment": -0.0001,
+   "accessType": "REALTIME",
+   "close": 0.8335,
+   "development": -0.01,
+   "high": 0.8336,
+   "last": 0.8334,
+   "low": 0.827,
+   "orderBookId": "9135f008-cafa-4769-8930-3051c3efb8d1",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796601353000
+  },
+  "slug": {
+   "displaySlug": "eur-gbp",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "2be83da7-1e59-49fd-b3ec-5a95399d4d1d",
+   "isNordnetMarkets": false,
+   "orderBookId": "9135f008-cafa-4769-8930-3051c3efb8d1"
+  },
+  "symbol": "EURGBP",
+  "type": "CURRENCY"
+ },
+ {
+  "instrumentId": "8623b13f-ae7f-47a7-8ab8-946f4b3e6b14",
+  "name": "EUR/SEK",
+  "orderBookId": "00e05645-4e7f-4676-9bba-c88257da40c5",
+  "price": {
+   "absoluteDevelopment": 0.0028,
+   "accessType": "REALTIME",
+   "close": 11.2258,
+   "development": 0.02,
+   "high": 11.2292,
+   "last": 11.2286,
+   "low": 11.1696,
+   "orderBookId": "00e05645-4e7f-4676-9bba-c88257da40c5",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796601355000
+  },
+  "slug": {
+   "displaySlug": "eur-sek",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "8623b13f-ae7f-47a7-8ab8-946f4b3e6b14",
+   "isNordnetMarkets": false,
+   "orderBookId": "00e05645-4e7f-4676-9bba-c88257da40c5"
+  },
+  "symbol": "EURSEK",
+  "type": "CURRENCY"
+ },
+ {
+  "instrumentId": "dc86e17c-0dc7-4901-9a55-e9ee454f77fd",
+  "name": "EUR/NOK",
+  "orderBookId": "706f883e-5a7f-43fb-875c-8999eaa6717a",
+  "price": {
+   "absoluteDevelopment": -0.0067,
+   "accessType": "REALTIME",
+   "close": 10.739,
+   "development": -0.06,
+   "high": 10.7393,
+   "last": 10.7323,
+   "low": 10.4236,
+   "orderBookId": "706f883e-5a7f-43fb-875c-8999eaa6717a",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796601358000
+  },
+  "slug": {
+   "displaySlug": "eur-nok",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "dc86e17c-0dc7-4901-9a55-e9ee454f77fd",
+   "isNordnetMarkets": false,
+   "orderBookId": "706f883e-5a7f-43fb-875c-8999eaa6717a"
+  },
+  "symbol": "EURNOK",
+  "type": "CURRENCY"
+ },
+ {
+  "instrumentId": "3424a8d8-673c-44f6-adcb-6ee30b11c9e5",
+  "name": "EUR/DKK",
+  "orderBookId": "a0042ad0-dee6-4c71-8e16-6b7374ace9a1",
+  "price": {
+   "absoluteDevelopment": -0.0004,
+   "accessType": "REALTIME",
+   "close": 7.4732,
+   "development": -0.01,
+   "high": 7.4732,
+   "last": 7.4728,
+   "low": 7.4597,
+   "orderBookId": "a0042ad0-dee6-4c71-8e16-6b7374ace9a1",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796601356000
+  },
+  "slug": {
+   "displaySlug": "eur-dkk",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "3424a8d8-673c-44f6-adcb-6ee30b11c9e5",
+   "isNordnetMarkets": false,
+   "orderBookId": "a0042ad0-dee6-4c71-8e16-6b7374ace9a1"
+  },
+  "symbol": "EURDKK",
+  "type": "CURRENCY"
+ },
+ {
+  "instrumentId": "c2009b5f-c71f-4768-827d-e3b04163bcc9",
+  "name": "EUR/JPY",
+  "orderBookId": "94b47b69-9479-4bf0-ab1a-21d6fd4bfaf4",
+  "price": {
+   "absoluteDevelopment": -0.1556,
+   "accessType": "REALTIME",
+   "close": 174.0996,
+   "development": -0.09,
+   "high": 174.0996,
+   "last": 173.944,
+   "low": 173.597,
+   "orderBookId": "94b47b69-9479-4bf0-ab1a-21d6fd4bfaf4",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796601356000
+  },
+  "slug": {
+   "displaySlug": "eur-jpy",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "c2009b5f-c71f-4768-827d-e3b04163bcc9",
+   "isNordnetMarkets": false,
+   "orderBookId": "94b47b69-9479-4bf0-ab1a-21d6fd4bfaf4"
+  },
+  "symbol": "EURJPY",
+  "type": "CURRENCY"
+ },
+ {
+  "instrumentId": "eab1e29f-c432-49ed-bb5e-780c30250931",
+  "name": "EUR/CAD",
+  "orderBookId": "806b4c64-c3da-4f82-a50e-12e0272c2934",
+  "price": {
+   "absoluteDevelopment": -0.0012,
+   "accessType": "REALTIME",
+   "close": 1.5406,
+   "development": -0.08,
+   "high": 1.5406,
+   "last": 1.5394,
+   "low": 1.5358,
+   "orderBookId": "806b4c64-c3da-4f82-a50e-12e0272c2934",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796601354000
+  },
+  "slug": {
+   "displaySlug": "eur-cad",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "eab1e29f-c432-49ed-bb5e-780c30250931",
+   "isNordnetMarkets": false,
+   "orderBookId": "806b4c64-c3da-4f82-a50e-12e0272c2934"
+  },
+  "symbol": "EURCAD",
+  "type": "CURRENCY"
+ }
+]

@@ -1,0 +1,321 @@
+[
+ {
+  "countryCode": "SE",
+  "instrumentId": "d0181782-e327-4891-83e5-8ed5a9e6fa0c",
+  "isin": "SE0000744195",
+  "name": "OMX Stockholm PI",
+  "orderBookId": "77db15e3-d392-42ea-99be-6802f7be1ab4",
+  "price": {
+   "absoluteDevelopment": 0.69,
+   "accessType": "DELAYED",
+   "close": 1169.63,
+   "development": 0.06,
+   "high": 1174.28,
+   "last": 1170.32,
+   "low": 1162.66,
+   "orderBookId": "77db15e3-d392-42ea-99be-6802f7be1ab4",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796401851380
+  },
+  "slug": {
+   "displaySlug": "omxspi",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "d0181782-e327-4891-83e5-8ed5a9e6fa0c",
+   "isNordnetMarkets": false,
+   "orderBookId": "77db15e3-d392-42ea-99be-6802f7be1ab4"
+  },
+  "symbol": "OMXSPI",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "SE",
+  "instrumentId": "793909eb-2344-4a77-92c4-2c6aa84980fd",
+  "isin": "SE0000337842",
+  "name": "OMX Stockholm 30",
+  "orderBookId": "96c0a6c2-fbcf-44fc-a535-a45b1a1b86c3",
+  "price": {
+   "absoluteDevelopment": -3.27,
+   "accessType": "DELAYED",
+   "close": 3362.48,
+   "development": -0.1,
+   "high": 3374.49,
+   "last": 3359.21,
+   "low": 3329.67,
+   "orderBookId": "96c0a6c2-fbcf-44fc-a535-a45b1a1b86c3",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796401800100
+  },
+  "slug": {
+   "displaySlug": "omxs30",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "793909eb-2344-4a77-92c4-2c6aa84980fd",
+   "isNordnetMarkets": false,
+   "orderBookId": "96c0a6c2-fbcf-44fc-a535-a45b1a1b86c3"
+  },
+  "symbol": "OMXS30",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "SE",
+  "instrumentId": "6bf8f295-1a5e-48b9-844f-24ab406b1f44",
+  "isin": "SE0004270494",
+  "name": "OMX Stockholm 30 Future",
+  "orderBookId": "403d8353-e32e-484a-9310-facee8ea1e70",
+  "price": {
+   "absoluteDevelopment": 4.0,
+   "accessType": "DELAYED",
+   "close": 3365.75,
+   "development": 0.12,
+   "high": 3379.5,
+   "last": 3369.75,
+   "low": 3337.0,
+   "orderBookId": "403d8353-e32e-484a-9310-facee8ea1e70",
+   "orderBookStatus": "POST_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796403594040
+  },
+  "slug": {
+   "displaySlug": "omxs30f",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "6bf8f295-1a5e-48b9-844f-24ab406b1f44",
+   "isNordnetMarkets": false,
+   "orderBookId": "403d8353-e32e-484a-9310-facee8ea1e70"
+  },
+  "symbol": "OMXS30F",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "SE",
+  "instrumentId": "619ac22c-2a34-42dc-9312-b7db6f377241",
+  "isin": "SE0004383784",
+  "name": "Rahoitus",
+  "orderBookId": "3ff230fc-25b1-47df-a2af-a2b03b15173c",
+  "price": {
+   "absoluteDevelopment": -1.52,
+   "accessType": "DELAYED",
+   "close": 4723.01,
+   "development": -0.03,
+   "high": 4750.53,
+   "last": 4721.5,
+   "low": 4701.15,
+   "orderBookId": "3ff230fc-25b1-47df-a2af-a2b03b15173c",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796401851616
+  },
+  "slug": {
+   "displaySlug": "sx30pi",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "619ac22c-2a34-42dc-9312-b7db6f377241",
+   "isNordnetMarkets": false,
+   "orderBookId": "3ff230fc-25b1-47df-a2af-a2b03b15173c"
+  },
+  "symbol": "SX30PI",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "SE",
+  "instrumentId": "7a83af52-27c9-4c0e-91c8-1eb4907e4e08",
+  "isin": "SE0004383388",
+  "name": "Teollisuustuotteet",
+  "orderBookId": "d064499e-08c4-442e-8aba-e7c7a876f7c2",
+  "price": {
+   "absoluteDevelopment": -15.46,
+   "accessType": "DELAYED",
+   "close": 4705.49,
+   "development": -0.33,
+   "high": 4706.54,
+   "last": 4690.04,
+   "low": 4650.65,
+   "orderBookId": "d064499e-08c4-442e-8aba-e7c7a876f7c2",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796401851460
+  },
+  "slug": {
+   "displaySlug": "sx50pi",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "7a83af52-27c9-4c0e-91c8-1eb4907e4e08",
+   "isNordnetMarkets": false,
+   "orderBookId": "d064499e-08c4-442e-8aba-e7c7a876f7c2"
+  },
+  "symbol": "SX50PI",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "SE",
+  "instrumentId": "beccebf4-fea1-49d7-8661-3a5687c614b2",
+  "isin": "SE0004383891",
+  "name": "Teknologia",
+  "orderBookId": "bed5103c-8a0a-4bd1-a64a-6064c8bc4054",
+  "price": {
+   "absoluteDevelopment": -9.46,
+   "accessType": "DELAYED",
+   "close": 2141.39,
+   "development": -0.44,
+   "high": 2137.14,
+   "last": 2131.92,
+   "low": 2108.42,
+   "orderBookId": "bed5103c-8a0a-4bd1-a64a-6064c8bc4054",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796401851644
+  },
+  "slug": {
+   "displaySlug": "sx10pi",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "beccebf4-fea1-49d7-8661-3a5687c614b2",
+   "isNordnetMarkets": false,
+   "orderBookId": "bed5103c-8a0a-4bd1-a64a-6064c8bc4054"
+  },
+  "symbol": "SX10PI",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "SE",
+  "instrumentId": "4db0eea9-17ee-4f13-9d57-a3364c9355dc",
+  "isin": "SE0004383743",
+  "name": "Yhdyskuntapalvelut",
+  "orderBookId": "188ab3bc-bb30-4ae8-883e-19cb260afbc8",
+  "price": {
+   "absoluteDevelopment": 9.33,
+   "accessType": "DELAYED",
+   "close": 732.07,
+   "development": 1.27,
+   "high": 752.58,
+   "last": 741.39,
+   "low": 715.28,
+   "orderBookId": "188ab3bc-bb30-4ae8-883e-19cb260afbc8",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796401791604
+  },
+  "slug": {
+   "displaySlug": "sx65pi",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "4db0eea9-17ee-4f13-9d57-a3364c9355dc",
+   "isNordnetMarkets": false,
+   "orderBookId": "188ab3bc-bb30-4ae8-883e-19cb260afbc8"
+  },
+  "symbol": "SX65PI",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "SE",
+  "instrumentId": "c6e56dc8-5307-49b7-a025-ada450bb8932",
+  "isin": "SE0004383594",
+  "name": "Terveydenhuolto",
+  "orderBookId": "9655bee4-0179-4f76-a3ec-41d82cd5c810",
+  "price": {
+   "absoluteDevelopment": 62.93,
+   "accessType": "DELAYED",
+   "close": 4563.84,
+   "development": 1.38,
+   "high": 4641.41,
+   "last": 4626.77,
+   "low": 4597.06,
+   "orderBookId": "9655bee4-0179-4f76-a3ec-41d82cd5c810",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796401851540
+  },
+  "slug": {
+   "displaySlug": "sx20pi",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "c6e56dc8-5307-49b7-a025-ada450bb8932",
+   "isNordnetMarkets": false,
+   "orderBookId": "9655bee4-0179-4f76-a3ec-41d82cd5c810"
+  },
+  "symbol": "SX20PI",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "SE",
+  "instrumentId": "30494132-994b-4137-b893-c70e09d03c34",
+  "isin": "SE0004383313",
+  "name": "Perusteollisuus",
+  "orderBookId": "b3eb7f18-517c-4880-8787-5e04c9a206ee",
+  "price": {
+   "absoluteDevelopment": -5.3,
+   "accessType": "DELAYED",
+   "close": 2928.63,
+   "development": -0.18,
+   "high": 2932.87,
+   "last": 2923.32,
+   "low": 2881.38,
+   "orderBookId": "b3eb7f18-517c-4880-8787-5e04c9a206ee",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796401851432
+  },
+  "slug": {
+   "displaySlug": "sx55pi",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "30494132-994b-4137-b893-c70e09d03c34",
+   "isNordnetMarkets": false,
+   "orderBookId": "b3eb7f18-517c-4880-8787-5e04c9a206ee"
+  },
+  "symbol": "SX55PI",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "SE",
+  "instrumentId": "22151dbb-9592-4edc-ad00-8d0c74369a08",
+  "isin": "SE0004383701",
+  "name": "Tietoliikennepalvelut",
+  "orderBookId": "13c41a75-ae89-4827-bbea-241343cd93b9",
+  "price": {
+   "absoluteDevelopment": 2.93,
+   "accessType": "DELAYED",
+   "close": 1133.37,
+   "development": 0.26,
+   "high": 1143.56,
+   "last": 1136.3,
+   "low": 1126.31,
+   "orderBookId": "13c41a75-ae89-4827-bbea-241343cd93b9",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796401851588
+  },
+  "slug": {
+   "displaySlug": "sx15pi",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "22151dbb-9592-4edc-ad00-8d0c74369a08",
+   "isNordnetMarkets": false,
+   "orderBookId": "13c41a75-ae89-4827-bbea-241343cd93b9"
+  },
+  "symbol": "SX15PI",
+  "type": "INDEX"
+ },
+ {
+  "countryCode": "SE",
+  "instrumentId": "c63a732a-7d9c-4621-85ca-d8a5df945cd9",
+  "isin": "SE0004383263",
+  "name": "Öljy, kaasu ja polttoaineet",
+  "orderBookId": "94307f13-bbc0-453f-b2c0-1360a134e9c7",
+  "price": {
+   "absoluteDevelopment": -25.91,
+   "accessType": "DELAYED",
+   "close": 2821.35,
+   "development": -0.92,
+   "high": 2831.93,
+   "last": 2795.43,
+   "low": 2791.4,
+   "orderBookId": "94307f13-bbc0-453f-b2c0-1360a134e9c7",
+   "orderBookStatus": "CONTINUOUS_TRADING",
+   "priceSource": "MORNINGSTAR",
+   "timestamp": 1796401851420
+  },
+  "slug": {
+   "displaySlug": "sx60pi",
+   "instrumentClass": "INDICATOR",
+   "instrumentId": "c63a732a-7d9c-4621-85ca-d8a5df945cd9",
+   "isNordnetMarkets": false,
+   "orderBookId": "94307f13-bbc0-453f-b2c0-1360a134e9c7"
+  },
+  "symbol": "SX60PI",
+  "type": "INDEX"
+ }
+]

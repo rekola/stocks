@@ -1,8 +1,10 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -39,6 +41,14 @@ class Http {
     r.error = "this Http does not post";
     return r;
   }
+  // A blocking GET whose body is not waited for: it is given to `onChunk` in the pieces it arrives in (for a server-sent-events stream, which
+  // has no end), and the call returns when the answer ends, when `onChunk` says false (stop), or when the Http is cancelled (about a second
+  // after: httpclient asks once a second), with the status and the error but no body. `onOpen` is told the status once, when the first bytes
+  // of the answer come: only an answer with a 2xx status is given to `onChunk` (any other is the result's status and error). It is called
+  // on the calling thread, and `cancel()` may be called from another. There is no time limit on the whole answer, only on silence
+  // (`silenceSeconds`, 0 for none). The default reads the whole answer with `get()` and gives it as one chunk: what a test's fake does.
+  virtual HttpResult stream(const std::string & url, const HttpHeaders & headers, const std::function<void(int)> & onOpen,
+                            const std::function<bool(std::string_view)> & onChunk, int silenceSeconds = 60);
   // For a thread that is to stop: the request in progress ends soon (httpclient asks about once a second) and every later
   // one at once, with no answer (status 0). Any thread may call it.
   void cancel() { cancelled_ = true; }

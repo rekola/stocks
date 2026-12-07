@@ -1,12 +1,14 @@
 #pragma once
 
 #include "source/DatasetCodes.h"
+#include "source/NordnetBooks.h"
 #include "source/NordnetDetails.h"
 #include "source/NordnetHistory.h"
 #include "source/Source.h"
 
 #include <chrono>
 #include <map>
+#include <memory>
 
 // One listing of an instrument on a market, as Nordnet's instrument search gives it. The ids are what the history
 // requests need.
@@ -47,6 +49,9 @@ struct NordnetIndicator {
   bool hasQuote = false;
   Quote quote;
   Ranges ranges;  // the day's high and low where the row has them (the price block's `high` and `low`)
+  // The edge it was written to (the price made it): what the stream of its list writes a message of the same order book to.
+  bool written = false;
+  EdgeKey edge;
 };
 
 // Nordnet's unofficial search endpoints: no key and no login (a cookie is not needed). Discovery loads every instrument
@@ -96,6 +101,11 @@ class NordnetSource : public Source {
   const std::vector<NordnetListing> & listings() const { return listings_; }
   // What loads the price history of the edges it found, when they are wanted.
   std::shared_ptr<HistoryProvider> historyProvider() override { return history_; }
+  // Its stream: the prices of the indicator lists as they change (NordnetStream.h), written as a poll of them is. It reads the order books this
+  // source found (`books()`), so it is made from the source that discovers them.
+  std::shared_ptr<load::StreamAdapter> streamAdapter(Store &) override;
+  // The order books discovery found on each indicator list, and the edge each was written to: what a stream needs of discovery.
+  std::shared_ptr<nordnet::Books> books() const { return books_; }
 
   // One page of a list.
   struct Page {
@@ -126,6 +136,7 @@ class NordnetSource : public Source {
   std::chrono::milliseconds refresh_;
   std::vector<NordnetListing> listings_;
   std::vector<NordnetIndicator> indicators_;
+  std::shared_ptr<nordnet::Books> books_ = std::make_shared<nordnet::Books>();
   NordnetDetails details_;
   std::shared_ptr<NordnetHistory> history_;
   size_t loadIndicators(const List &, Store &, Http &, SourceListener &, bool & stop);

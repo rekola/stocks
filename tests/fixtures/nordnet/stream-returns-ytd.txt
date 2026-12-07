@@ -1,0 +1,24 @@
+id:1
+event:returns
+data:{"timestamp":1796600265071,"accessType":"DELAYED","priceSource":"MORNINGSTAR","orderBookId":"b5dd0c9b-2f7c-4a2b-9a19-a3b17abe7ec1","rows":[{"absoluteDevelopment":46.31,"close":760.77,"development":6.09,"high":872.24,"low":721.08,"period":"YTD","turnOverPerDay":0}]}
+
+id:2
+event:returns
+data:{"timestamp":1796600275075,"accessType":"DELAYED","priceSource":"MORNINGSTAR","orderBookId":"b5dd0c9b-2f7c-4a2b-9a19-a3b17abe7ec1","rows":[{"absoluteDevelopment":46.30,"close":760.77,"development":6.09,"high":872.24,"low":721.08,"period":"YTD","turnOverPerDay":0}]}
+
+id:3
+event:heartbeat
+data:{"timeStampUTC":"2026-12-06 23:53:02"}
+
+id:4
+event:returns
+data:{"timestamp":1796600290076,"accessType":"DELAYED","priceSource":"MORNINGSTAR","orderBookId":"b5dd0c9b-2f7c-4a2b-9a19-a3b17abe7ec1","rows":[{"absoluteDevelopment":46.31,"close":760.77,"development":6.09,"high":872.24,"low":721.08,"period":"YTD","turnOverPerDay":0}]}
+
+id:5
+event:heartbeat
+data:{"timeStampUTC":"2026-12-06 23:53:12"}
+
+id:6
+event:heartbeat
+data:{"timeStampUTC":"2026-12-06 23:53:22"}
+

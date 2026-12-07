@@ -47,4 +47,13 @@ std::unique_ptr<Source> makeSource(const std::string & name, const Environment &
 // (`suppliesAllDataClash`) are refused. False, with `error` as a sentence for the person who typed the names, and `out` empty.
 bool makeSources(const std::vector<std::string> & names, const Environment & environment, std::vector<std::unique_ptr<Source>> & out, std::string & error);
 
+// THE ONE PLACE THE STREAM IS WIRED (nothing calls it yet): the stream adapter of the sources that run, made for the store they write to, or null where none of
+// them pushes (today only Nordnet's does: `Source::streamAdapter`). What the program does with it, when the poll path that reads `shouldPoll()` is there:
+//   auto adapter = sources::makeStreamAdapter(sources, store);
+//   load::StreamSession session(adapter, clock, expire);      // `expire`: the coordinator's `expire()`
+//   adapter->attach(session.events(), {&sessionLock, wake, say});  // before the first tick; every call on `session` under `sessionLock`
+//   session.follow(true);  then  session.tick()  now and when the time it returns, or `wake`, comes
+// and, before the session goes, `adapter->closeAll()` (see NordnetStream.h). What it needs of the app is in the report that came with this.
+std::shared_ptr<load::StreamAdapter> makeStreamAdapter(const std::vector<std::unique_ptr<Source>> & sources, Store & store);
+
 }  // namespace sources

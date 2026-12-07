@@ -27,6 +27,18 @@ inline HttpHeaders marketDataHeaders(const std::string & url) {
                               {"x-locale", "fi-FI"}});
 }
 
+// The streams (server-sent events, NordnetStream): the same as the indicator lists, asking for an event stream that is not cached, and with the body as it
+// is, not compressed, so that nothing waits in a compressor for the next price.
+inline HttpHeaders streamHeaders(const std::string & url) {
+  return browserHeaders(url, {{"Accept", "text/event-stream"},
+                              {"Accept-Encoding", "identity"},
+                              {"Cache-Control", "no-cache"},
+                              {"Accept-Language", "fi-FI,fi;q=0.9"},
+                              {"Origin", "https://www.nordnet.fi"},
+                              {"Referer", "https://www.nordnet.fi/"},
+                              {"x-locale", "fi-FI"}});
+}
+
 // An instrument's own page: the same, and the descriptions come in the language asked for.
 inline HttpHeaders detailHeaders(const std::string & url) {
   return browserHeaders(url, {{"Accept-Language", "en-US,en;q=0.9,fi;q=0.8"},

@@ -95,6 +95,12 @@ std::unique_ptr<Source> makeSource(const std::string & name, const Environment &
   return nullptr;
 }
 
+std::shared_ptr<load::StreamAdapter> makeStreamAdapter(const std::vector<std::unique_ptr<Source>> & sources, Store & store) {
+  for (const std::unique_ptr<Source> & source : sources)
+    if (auto adapter = source->streamAdapter(store)) return adapter;  // one adapter streams: the session has one
+  return nullptr;
+}
+
 bool makeSources(const std::vector<std::string> & names, const Environment & environment, std::vector<std::unique_ptr<Source>> & out, std::string & error) {
   out.clear();
   error.clear();
