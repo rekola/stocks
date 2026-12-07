@@ -12,6 +12,8 @@
 
 namespace {
 
+std::atomic<uint64_t> g_downloaded{0};
+
 // One browser, kept in step: the user agent and the client hints both follow the Chrome major version.
 constexpr int kChromeMajor = 158;
 
@@ -124,7 +126,10 @@ class HttpClientHttp : public Http {
    public:
     explicit Response(const Http & http) : http_(http) {}
     bool onIdle() override { return !http_.cancelled(); }
-    bool handleChunk(std::string_view chunk) override { return !http_.cancelled() && HTTPResponse::handleChunk(chunk); }
+    bool handleChunk(std::string_view chunk) override {
+      g_downloaded += chunk.size();
+      return !http_.cancelled() && HTTPResponse::handleChunk(chunk);
+    }
 
    private:
     const Http & http_;
@@ -136,6 +141,7 @@ class HttpClientHttp : public Http {
         : http_(http), onOpen_(onOpen), onChunk_(onChunk) {}
     bool onIdle() override { return !http_.cancelled(); }
     bool handleChunk(std::string_view chunk) override {
+      g_downloaded += chunk.size();
       if (http_.cancelled()) return false;
       if (!begun_) {
         begun_ = true;
@@ -161,6 +167,8 @@ class HttpClientHttp : public Http {
 };
 
 }  // namespace
+
+uint64_t httpBytesDownloaded() { return g_downloaded; }
 
 HttpResult Http::stream(const std::string & url, const HttpHeaders & headers, const std::function<void(int)> & onOpen,
                         const std::function<bool(std::string_view)> & onChunk, int /*silenceSeconds*/) {

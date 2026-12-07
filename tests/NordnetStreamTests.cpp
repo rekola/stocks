@@ -699,7 +699,7 @@ TEST(a_session_follows_the_lists_falls_back_to_polling_when_one_goes_quiet_and_c
     CHECK(session.streams().healthy("DE_INDEX") && !session.shouldPoll(dax));
     CHECK(expired.size() == 7 && std::find(expired.begin(), expired.end(), dax) != expired.end());
   });
-  CHECK(adapter->connections() == 13 && rig.server.connections("DE_INDEX") == 2);
+  CHECK(waitFor([&] { return adapter->connections() == 13 && rig.server.connections("DE_INDEX") == 2; }));
 
   // The program ends: the stream stops following, and then the adapter's threads go before the session does.
   locked([&] { session.follow(false); });

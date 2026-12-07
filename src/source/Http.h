@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -26,6 +27,10 @@ enum class BrowserRequest { Fetch, Page };
 // cross-origin fetch carries that page's Origin. `own` is added to them: a header of the same name (any case) replaces the
 // browser's, and one with an empty value is not sent.
 HttpHeaders browserHeaders(const std::string & url, const HttpHeaders & own = {}, BrowserRequest kind = BrowserRequest::Fetch);
+
+// The bytes of answers received through every real Http since the program started (bodies, as they arrive, failed or cancelled
+// answers too; not headers or what is sent). A fake counts nothing. Any thread may read it: the browser's download meter does.
+uint64_t httpBytesDownloaded();
 
 // A blocking GET, so a source can be tested with canned responses. The real one is httpclient's: WinHTTP on Windows,
 // libcurl elsewhere.
