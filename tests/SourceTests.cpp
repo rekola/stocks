@@ -54,7 +54,6 @@ YahooPace fast() {
   p.demandHold = std::chrono::milliseconds(0);
   return p;
 }
-constexpr double kOldPrice = 100.0;
 const Timestamp kOldTime = (dayNumber(2026, 11, 1) - kUnixEpochDayNumber) * 86400 + 15 * 3600 + 1800;  // before the fixtures' real quotes (20 November)
 
 // A small list of its own, so the tests do not depend on what the lists on disk hold.

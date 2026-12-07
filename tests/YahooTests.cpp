@@ -490,7 +490,6 @@ TEST(a_ticker_yahoo_has_none_of_is_not_asked_again_by_the_fill_or_the_loader) {
 // ---- A row primed with an old price (point 6 of the task: what the rest of the program does with it; nothing in the model changed for it) ----
 
 namespace {
-constexpr Timestamp kNow = 1'800'000'000;
 }
 
 TEST(an_old_placeholder_is_left_out_beside_a_real_quote_of_another_dataset_and_the_popup_says_it_is_old) {
