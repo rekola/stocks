@@ -125,7 +125,9 @@ add_executable(stocks src/main.cpp)
 
 # The data the program ships with (data/lists, data/funds): a copy beside the program in the build directory, and in share/stocks when installed
 # (the program is found by its own path, so either place works wherever it is run from).
-add_custom_target(stocks_data ALL COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/data $<TARGET_FILE_DIR:stocks>/data
+# The old copy goes first: a file that has left data/ (an old list) must not stay beside the program, where every *.csv of data/lists is read.
+add_custom_target(stocks_data ALL COMMAND ${CMAKE_COMMAND} -E remove_directory $<TARGET_FILE_DIR:stocks>/data
+                  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/data $<TARGET_FILE_DIR:stocks>/data
                   COMMENT "Copying data beside the program")
 add_dependencies(stocks stocks_data)
 include(GNUInstallDirs)
