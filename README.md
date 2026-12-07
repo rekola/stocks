@@ -14,6 +14,7 @@ A stock data browser for the terminal and a GTK window, built on
   a price trace on each row. It stays fast with tens of thousands of rows.
 - **Portfolios**: record buys and sells and see each position's value and P&L.
 - **News**: headlines about instruments, markets and countries.
+- **Top**: the best performers of every period, from a day to ten years, as cards with a line, a price and the change.
 - **Charts** of any row over a period from a day to ten years.
 - Works offline: the last prices are kept between runs.
 
@@ -41,7 +42,7 @@ Common keys:
 | key | does |
 |---|---|
 | arrows, PgUp/PgDn, Home/End | move |
-| `Tab`, `Shift+Tab` | switch between Markets, Portfolio and News |
+| `Tab`, `Shift+Tab` | switch between Markets, Portfolio, News and Top |
 | `]`, `[` | next / previous period (1d … 10y) |
 | `c` or `Enter` on a trace | show the row as a large chart |
 | `i` | everything known about the row |

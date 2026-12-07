@@ -4,6 +4,8 @@
 #include "model/Period.h"
 #include "Positions.h"
 #include "PricePopup.h"
+#include "Top.h"
+#include "TopPage.h"
 #include "icons/IconLoader.h"
 #include "model/Store.h"
 
@@ -29,8 +31,10 @@
 // Commands (named, run by a key or from the application's command palette) do what
 // the keys and the mouse do: show a preset, choose a period, move the focus, quit. A click on a
 // heading sorts by it. The status line is the echo area.
-enum class Context { Markets, Portfolio, News };
-inline constexpr size_t kContextCount = 3;
+// Top is the page of the top performers (Top.h): for each period the cards of the groups that rose most, under the period's heading; the tags are the
+// presets of what is ranked (stocks, a market, funds ...), and there are no period tags, since every period is on the page.
+enum class Context { Markets, Portfolio, News, Top };
+inline constexpr size_t kContextCount = 4;
 
 class Quotes;
 
@@ -71,6 +75,16 @@ class Browser {
   // The news of the `i`th news preset.
   void showNews(int i);
   void refreshNews(std::shared_ptr<const Snapshot>);
+  // The top performers of the `i`th Top preset, as the page of cards.
+  void showTop(int i);
+  void refreshTop(std::shared_ptr<const Snapshot>);
+  // The edge a card stands for (one member of its group), if there is one at the place.
+  std::optional<EdgeKey> topEdge(int section, int index) const;
+  // The chart of a card's line over its period, and its info.
+  void openTopChart(int section, int index);
+  void showTopInfo(const EdgeKey &);
+  // Tells the history loader which edges the cards on the page are made of, each for the period it is shown in.
+  void requestTopHistory();
   // What a tag stands for in the context shown.
   void showTag(int i);
   void showContext(Context);
@@ -167,6 +181,12 @@ class Browser {
   enum class Fit { Narrow, Medium, Wide };
   Fit fit_ = Fit::Medium;
   cellui::Table table_;
+  TopPage top_;         // the Top context's page, where the table is
+  TopLists top_lists_;  // what it shows: the edge of each card, by period
+  int shown_top_ = -1;  // the Top preset it shows
+  int top_count_ = 0;   // how many cards each period has: two rows of the width's columns
+  std::vector<std::pair<EdgeKey, Period>> top_wanted_, top_sent_;  // the members of its cards, each for the period of its section; what the loader was last told
+  int64_t top_sent_minute_ = -1;
   cellui::Label info_;
   cellui::Label hint_;  // over the table's first rows where the Portfolio context has nothing to show
   cellui::Label link_;  // the display's link, at the right end of the info line
@@ -208,5 +228,5 @@ class Browser {
   bool pending_ = false;        // the store changed and the table does not show it yet
   bool icons_pending_ = false;  // an icon arrived and the table does not show it yet
   std::optional<std::string> message_pending_;  // what a source said, not yet on the status line
-  cellui::Connection period_tag_, button_, chart_click_, chart_enter_, resized_, display_, tag_, message_, frame_, changed_, said_, loaded_, hovered_, pressed_, wheeled_, key_;
+  cellui::Connection top_open_, period_tag_, button_, chart_click_, chart_enter_, resized_, display_, tag_, message_, frame_, changed_, said_, loaded_, hovered_, pressed_, wheeled_, key_;
 };

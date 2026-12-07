@@ -98,6 +98,9 @@ class Coordinator {
   // are read from the disk, if they are not in memory (`Store::want`).
   // The first `visible` of the edges are on the screen, the rest are the margin around it (all of them visible by default).
   void want(const std::vector<EdgeKey> & edges, Period period, size_t visible = SIZE_MAX);
+  // The same for a page that shows several periods at once (the top performers of a day, a month, a year): each edge for the period it is shown in, an
+  // edge that is in two periods for both (what each reads is asked for). The first `visible` are on the screen. Replaces what was wanted before.
+  void wantEach(const std::vector<std::pair<EdgeKey, Period>> & edges, size_t visible = SIZE_MAX);
   // What is kept current whether or not it is shown (`watchedEdges()`, Watched.h): planned after the rows, and under their budget. Replaces what was
   // watched before.
   void wantWatched(const std::vector<EdgeKey> & edges, Period period);
@@ -150,6 +153,7 @@ class Coordinator {
   bool record_dirty_ = false;
   int64_t record_kept_ = INT64_MIN;
   std::vector<EdgeKey> window_edges_;                      // the last `want()`
+  std::vector<Period> window_periods_;                     // the period of each of those, where `wantEach()` said (empty: all of `window_period_`)
   Period window_period_ = kDefaultPeriod;
   std::vector<EdgeKey> watched_;                           // the last `wantWatched()`
   Period watched_period_ = kDefaultPeriod;
