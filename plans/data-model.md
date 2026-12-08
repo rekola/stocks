@@ -622,18 +622,17 @@ That much is arithmetic. What is not settled:
 ### The entries the instrument list left out
 
 To visit at the end of the Yahoo work: they may turn out to be useful. The list as built (the whole stock list asked, 13,409
-instruments; 12,271 have a listing that answered) has 13,338 rows: 11,408 companies, 1,838 ETFs, 87 currency pairs and 5 indices.
+instruments; 12,276 have a listing that answered) has 13,343 rows: 11,413 companies, 1,838 ETFs, 87 currency pairs and 5 indices.
 `tools/lists/build_instruments.py` prints the counts when it writes the list. What it left out:
 
 - **Preferred shares** (806 of the stock list) and **over-the-counter shares** (15): left out as shares of a second class; a
   preferred share is a real instrument with its own price and its own ISIN.
 - **Listings with no recent price** (35): the chart had no price in the last two weeks.
-- **Listings on exchanges with no market** (1,302 in the first run, 23 in the last). Taken from the ISO 10383 database, the German
+- **Listings on exchanges with no market** (1,302 in the first run, 18 in the last). Taken from the ISO 10383 database, the German
   regional floors (`STU`, `FRA`, `MUN`, `DUS`, `HAM`, `HAN`), `LUX`, the multilateral venues (`CXE`, `AQS`, `BTS`, `NEO`, `CNQ`,
   `TEX` = the Texas Stock Exchange), the over-the-counter tiers (`PNK`, `OQB`, `OQX`) and `BVC` have a market and a line in
   `EXCHANGE_MIC`, and so do the main exchanges that Yahoo sometimes spells by MIC or by a longer name (`NYSE`, `XSWX`, `XBRU`, `XAMS`,
-  `XPAR`, `XMAD`, `TSX`, `TSXV`, `OSTO`, `OHEL`, and, after the last run, `OTCM`, `TXSE`, `AMEX`; a new run picks up their few
-  listings). Still without one, because the database has no code that is theirs: `IOB` (the London international order book, 11
+  `XPAR`, `XMAD`, `TSX`, `TSXV`, `OSTO`, `OHEL`, `OTCM`, `TXSE`, `AMEX`). Still without one, because the database has no code that is theirs: `IOB` (the London international order book, 11
   listings), `XTER` (6) and `LTS` (1). `build_instruments.py --check-mics FILE` checks every code of the table against the database,
   and a run asks again for the instruments that had a listing left out for an exchange that is in the table by now. Each of these is a
   row of its own (the same ISIN on another market), taken by the fill in decreasing cap like the rest.
