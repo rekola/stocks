@@ -538,7 +538,7 @@ for a frame. The UI never waits on a source.
   dividends and splits (request 1); the 3 and 10 years' weekly bars (request 0) are asked for once the daily ones are there. The
   Browser asks the loader for every member of the visible rows (`Quotes::members`: those that count, left out for being behind
   or stale included, and not the ones switched off), so a primed Yahoo edge is among them whatever other sources run. (3) **The
-  fill**, `load()`: goes through the list in decreasing market value and loads each row with no daily queue or an old one, at most
+  fill**, `load()`: goes through the list, the rows with no market (`XXXX`: the currency pairs, the indices, the spot prices) first and then in decreasing market value, and loads each row with no daily queue or an old one, at most
   `kYahooPassLimit` requests a pass, a pass after `refreshInterval()` (`YahooSession.h` has the numbers). All the requests of
   (2) and (3) share one pace, four a second in all, and one refusal (403, 429) stops both for the session; the screen's go
   first (the fill holds off for a second after one). A ticker with no data (404, an answer with no data) is not asked again that

@@ -239,7 +239,7 @@ TEST(a_response_that_holds_no_data_is_refused_and_changes_nothing) {
   CHECK(error == "No data found");
 }
 
-TEST(the_fill_asks_for_every_instrument_in_decreasing_cap_and_remembers_the_ones_it_has_no_data_for) {
+TEST(the_fill_asks_for_every_instrument_no_market_first_then_in_decreasing_cap_and_remembers_the_ones_it_has_no_data_for) {
   auto store = makeMemoryStore();
   FakeHttp http;
   http.answer = [](const std::string & url) {
@@ -253,9 +253,9 @@ TEST(the_fill_asks_for_every_instrument_in_decreasing_cap_and_remembers_the_ones
   YahooSource yahoo(testList(), fast());
   yahoo.load(*store, http, listener);
   CHECK(listener.changes == 4);  // the first start's, and three loaded
-  // The largest first: Nokia (40), Sampo (20), Fortum (10), then the ones with none in the order of the list.
+  // The ones that are on no market first (in the order of the list), then the largest: Nokia (40), Sampo (20), Fortum (10).
   CHECK(http.urls.size() == 6);
-  const char * order[] = {"/NOKIA.HE?", "/SAMPO.HE?", "/FORTUM.HE?", "/GC=F?", "/SI=F?", "/EURUSD=X?"};
+  const char * order[] = {"/GC=F?", "/SI=F?", "/EURUSD=X?", "/NOKIA.HE?", "/SAMPO.HE?", "/FORTUM.HE?"};
   for (size_t i = 0; i < 6; i++) CHECK(http.urls[i].find(order[i]) != std::string::npos);
   CHECK(listener.messages.size() == 1 && listener.messages[0] == "yahoo: 3 tickers it has no data for, not asked again");
   CHECK(http.urls.front().find("https://query1.finance.yahoo.com/v8/finance/chart/") == 0);
