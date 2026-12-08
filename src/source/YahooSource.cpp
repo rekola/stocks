@@ -113,11 +113,16 @@ void YahooSource::load(Store & store, Http & http, SourceListener & listener) {
 
 void YahooSource::fill(const InstrumentList & list, Store & store, Http & http, SourceListener & listener) {
   if (session_->refused()) return;
-  // The largest first (the list is sorted so already: a stable sort keeps the order of ties).
+  // The rows that are quoted on no market first (the currency pairs, the indices, the spot prices: what the others are measured by, and no market value
+  // says how much they matter), then the largest by market value; a stable sort keeps the order of the list among ties.
+  const auto noMarket = [](const ListEntry * e) { return e->mic == kNoMarket; };
   std::vector<const ListEntry *> order;
   order.reserve(list.size());
   for (const ListEntry & e : list) order.push_back(&e);
-  std::stable_sort(order.begin(), order.end(), [](const ListEntry * a, const ListEntry * b) { return a->cap > b->cap; });
+  std::stable_sort(order.begin(), order.end(), [&](const ListEntry * a, const ListEntry * b) {
+    if (noMarket(a) != noMarket(b)) return noMarket(a);
+    return a->cap > b->cap;
+  });
   const YahooPace & pace = session_->pace();
   const YahooSession::Sleep sleep = [&](std::chrono::milliseconds d) { return listener.pause(d); };
   const std::string query = yahoo::dailyQuery(pace.range);

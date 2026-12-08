@@ -41,7 +41,7 @@ std::string fixture(const std::string & name) {
 const Timestamp kOldTime = (dayNumber(2026, 11, 1) - kUnixEpochDayNumber) * 86400 + 15 * 3600 + 1800;  // not midnight
 
 constexpr const char * kNokia = "FI0009000681", * kFortum = "FI0009007132", * kSampo = "FI4000552500";
-
+// Nokia is the largest, then Sampo, then Fortum; the gold and the pair have no market, and the fill takes them first. The list is in neither order.
 // Nokia is the largest, then Sampo, then Fortum; the gold and the pair have no market value. In this order of the list the fill must not go.
 InstrumentList theList() {
   return {
@@ -356,7 +356,7 @@ TEST(the_edges_wanted_are_loaded_before_the_fill_and_the_fill_waits_for_them) {
   CHECK(session.acquire(false, sleep) && now == 2500);  // and then at its own pace
 }
 
-TEST(the_fill_goes_in_decreasing_cap_obeys_the_pass_limit_and_keeps_four_requests_a_second) {
+TEST(the_fill_goes_with_no_market_first_then_in_decreasing_cap_obeys_the_pass_limit_and_keeps_four_requests_a_second) {
   auto store = makeMemoryStore();
   FakeHttp http;
   http.answer = chartFor;
@@ -365,17 +365,17 @@ TEST(the_fill_goes_in_decreasing_cap_obeys_the_pass_limit_and_keeps_four_request
   pace.passLimit = 3;
   YahooSource source(theList(), pace);
   source.load(*store, http, clock);
-  // Nokia (40), Sampo (20), Fortum (10): the pass ends at its limit.
+  // The gold and the pair (no market: first, in the order of the list), then Nokia (40): the pass ends at its limit.
   CHECK(http.urls.size() == 3);
-  CHECK(http.urls[0].find("/NOKIA.HE?") != std::string::npos && http.urls[1].find("/SAMPO.HE?") != std::string::npos &&
-        http.urls[2].find("/FORTUM.HE?") != std::string::npos);
+  CHECK(http.urls[0].find("/GC=F?") != std::string::npos && http.urls[1].find("/EURUSD=X?") != std::string::npos &&
+        http.urls[2].find("/NOKIA.HE?") != std::string::npos);
   // Four a second: a quarter of a second between two requests, and the first at once.
   CHECK(clock.waits.size() == 2 && clock.waits[0] == 250 && clock.waits[1] == 250);
   CHECK(std::chrono::milliseconds(1000 / kYahooRequestsPerSecond) == milliseconds(250));
   // The next pass (after refreshInterval) goes on with the ones that have no daily queue; the ones loaded are fresh.
   CHECK(source.refreshInterval() == pace.refresh && pace.refresh == std::chrono::hours(6));
   source.load(*store, http, clock);
-  CHECK(http.urls.size() == 5 && http.urls[3].find("/GC=F?") != std::string::npos && http.urls[4].find("/EURUSD=X?") != std::string::npos);
+  CHECK(http.urls.size() == 5 && http.urls[3].find("/SAMPO.HE?") != std::string::npos && http.urls[4].find("/FORTUM.HE?") != std::string::npos);
   // Every request, from the first to the last of the two passes, was at least a quarter second after the one before.
   for (int64_t w : clock.waits) CHECK(w <= 250);
   CHECK(clock.now - 1'000'000 >= static_cast<int64_t>(http.urls.size() - 1) * 250);
