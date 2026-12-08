@@ -170,7 +170,7 @@ An item is identified by its dataset and the dataset's own id: two datasets with
 The Top context is a page of **cards** where the table is: for every period (1 day, 1 week, 1 month, 3 months, 1 year,
 3 years, 10 years) a heading, an empty row, and then the cards of the groups that rose most over it, best first, as many as
 fill a row of the width (so a wider screen shows more), and under them a row of the ones that fell most, worst first. A heading's note says what the cards are the best of ("of 1204":
-the groups that have a number for that period). The tags are the same presets as in Markets; each has a command (`show-top-all`, `show-top-etfs`, ...). A rate is never ranked with prices.
+the groups that have a number for that period). The tags are the same presets as in Markets; each has a command (`show-top-all`, `show-top-etfs`, ...). A rate is never ranked with prices, and an instrument whose bars do not reach back over a whole period (a listing younger than ten years) is not ranked for that period.
 
 A card has the instrument's name, its ticker and where, the line of the period, the price and the change, in the colour
 the table uses. **Where** is how the numbers were made: a card of a preset that is every market's is the group's, what

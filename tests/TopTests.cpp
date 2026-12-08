@@ -77,6 +77,21 @@ TEST(the_worst_performers_are_the_other_end_of_the_order_worst_first_and_never_a
   CHECK(two.worst[month][0].change < two.worst[month][1].change);
 }
 
+TEST(a_group_whose_bars_cover_a_period_only_in_part_is_not_ranked_for_it_whatever_a_source_says) {
+  World w;
+  // A source says a rise of millions of per cent over the year for the worst stock, whose 100 bars do not reach back a year.
+  Changes said;
+  said.pct[static_cast<size_t>(Period::Year)] = 3895100;
+  w.store->setChanges(w.edges[2], said);
+  const auto snapshot = w.snap();
+  CHECK(groupChange(*snapshot, mixOf(*snapshot, groupOf(w.edges[2]), {}, std::nullopt, 0), Period::Year) == 3895100);
+  const TopLists top = topPerformers(*snapshot, w.edges, 4);
+  for (const Performer & p : top.best[static_cast<size_t>(Period::Year)]) CHECK(p.edge.base != w.stocks[2]);
+  for (const Performer & p : top.worst[static_cast<size_t>(Period::Year)]) CHECK(p.edge.base != w.stocks[2]);
+  // The month, which the bars do cover, is as before.
+  CHECK(top.best[static_cast<size_t>(Period::Month)].size() == 4);
+}
+
 TEST(a_period_the_bars_do_not_cover_has_no_performers_and_is_ranked_of_none) {
   World w;
   const TopLists top = topPerformers(*w.snap(), w.edges, 4);
