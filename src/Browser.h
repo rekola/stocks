@@ -201,7 +201,7 @@ class Browser {
   TopPage top_;         // the Top context's page, where the table is
   TopLists top_lists_;  // what it shows: the edge of each card, by period
   int shown_top_ = -1;  // the Top preset it shows
-  int top_count_ = 0;   // how many cards each period has: two rows of the width's columns
+  int top_count_ = 0;   // how many winners and how many losers each period has: a row of the width's columns each
   std::vector<std::pair<EdgeKey, Period>> top_wanted_, top_sent_;  // the members of its cards, each for the period of its section; what the loader was last told
   int64_t top_sent_minute_ = -1;
   cellui::Label info_;

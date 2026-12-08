@@ -158,10 +158,9 @@ An item is identified by its dataset and the dataset's own id: two datasets with
 ## Top performers
 
 The Top context is a page of **cards** where the table is: for every period (1 day, 1 week, 1 month, 3 months, 1 year,
-3 years, 10 years) a heading, and under it the cards of the groups that rose most over it, best first, as many as fill
-two rows of the width (so a wider screen shows more). A heading's note says what the cards are the best of ("of 1204":
-the groups that have a number for that period). The tags are what is ranked: stocks, Nasdaq Helsinki, ETFs, funds,
-crypto, commodities, indices and all; each has a command (`show-top-stocks`, ...). A rate is never ranked with prices.
+3 years, 10 years) a heading, an empty row, and then the cards of the groups that rose most over it, best first, as many as
+fill a row of the width (so a wider screen shows more), and under them a row of the ones that fell most, worst first. A heading's note says what the cards are the best of ("of 1204":
+the groups that have a number for that period). The tags are the same presets as in Markets; each has a command (`show-top-all`, `show-top-etfs`, ...). A rate is never ranked with prices.
 
 A card has the instrument's name, its ticker and where, the line of the period, the price and the change, in the colour
 the table uses. **Where** is how the numbers were made: a card of a preset that is every market's is the group's, what

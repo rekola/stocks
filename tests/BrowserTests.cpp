@@ -2918,11 +2918,12 @@ TEST(the_top_context_shows_the_best_of_each_period_as_cards_under_the_periods_he
   CHECK(f.text().find("3m") != std::string::npos);  // the period tags
   for (int i = 0; i < 3; i++) f.press(Key::Tab);
   CHECK(f.browser->context() == Context::Top);
+  CHECK(f.text().find("Commodities") != std::string::npos);  // the tags are Markets'
+  f.app->execute("show-top-all");
   std::string text = f.text();
-  CHECK(text.find("Stocks") != std::string::npos);  // the first Top preset is a tag
   CHECK(text.find("1 day") != std::string::npos);
   CHECK(text.find("Stock 3") != std::string::npos);  // the best of the period, on the first card
-  CHECK(text.find("Showing Top: Stocks") != std::string::npos);
+  CHECK(text.find("Showing Top: All") != std::string::npos);
   CHECK(text.find("3m") == std::string::npos);  // every period is on the page: no tags to choose one
   // The cursor goes down the page and the view follows it to the last section.
   f.press(Key::End);
@@ -2968,9 +2969,10 @@ void addRisers(Store & store) {
 TEST(enter_and_a_click_on_a_card_open_the_chart_of_its_period_and_i_its_info) {
   Fixture f(false);
   addRisers(*f.store);
-  f.app->execute("show-top-stocks");
+  f.app->execute("show-top-all");
   f.press(Key::Right);  // the cursor appears on the first card of the day
-  f.press(Key::Down);   // and goes to the week's, which has a line
+  f.press(Key::Down);   // and to the day's losers
+  f.press(Key::Down);   // and to the week's, which has a line
   std::string shown;
   CHECK(f.inModal([&] { f.press(Key::Enter); }, {[&] { shown = f.text(); }, [&] { f.press(Key::Escape); }}));
   CHECK(shown.find("1 week") != std::string::npos);
@@ -2979,7 +2981,7 @@ TEST(enter_and_a_click_on_a_card_open_the_chart_of_its_period_and_i_its_info) {
   const auto [heading, unused] = cellOf(page, "1 week");
   CHECK(heading >= 0);
   shown.clear();
-  CHECK(f.inModal([&] { f.click(heading + 1, 5); }, {[&] { shown = f.text(); }, [&] { f.press(Key::Escape); }}));
+  CHECK(f.inModal([&] { f.click(heading + 2, 5); }, {[&] { shown = f.text(); }, [&] { f.press(Key::Escape); }}));
   CHECK(shown.find("1 week") != std::string::npos);
   CHECK(f.browser->context() == Context::Top);
   f.press(Key::Down);  // the Escape's key again: a bare Escape and a character are Meta and that character

@@ -24,9 +24,13 @@ TopLists topPerformers(const Snapshot & snapshot, const std::vector<EdgeKey> & e
     if (a.change != b.change) return a.change > b.change;
     return groupOf(a.edge) < groupOf(b.edge);
   };
-  for (auto & list : lists.best) {
+  for (size_t p = 0; p < kPeriodCount; p++) {
+    auto & list = lists.best[p];
+    std::sort(list.begin(), list.end(), better);
+    // The losers are the other end of the same order, the worst first, from what the winners left.
     const size_t keep = std::min(count, list.size());
-    std::partial_sort(list.begin(), list.begin() + static_cast<std::ptrdiff_t>(keep), list.end(), better);
+    const size_t lose = std::min(count, list.size() - keep);
+    lists.worst[p].assign(list.rbegin(), list.rbegin() + static_cast<std::ptrdiff_t>(lose));
     list.resize(keep);
   }
   return lists;

@@ -60,6 +60,23 @@ TEST(the_top_performers_of_a_period_are_the_groups_that_rose_most_best_first_and
   CHECK(top.best[static_cast<size_t>(Period::Quarter)].size() == 4);
 }
 
+TEST(the_worst_performers_are_the_other_end_of_the_order_worst_first_and_never_among_the_best) {
+  World w;
+  const TopLists top = topPerformers(*w.snap(), w.edges, 4);
+  const size_t month = static_cast<size_t>(Period::Month);
+  // Six groups: the four best, and the two that are left, the worst first.
+  CHECK(top.worst[month].size() == 2);
+  if (top.worst[month].size() == 2) {
+    CHECK(top.worst[month][0].change <= top.worst[month][1].change);
+    CHECK(top.worst[month][1].change <= top.best[month].back().change);
+    for (const Performer & l : top.worst[month])
+      for (const Performer & b : top.best[month]) CHECK(l.edge.base != b.edge.base);
+  }
+  const TopLists two = topPerformers(*w.snap(), w.edges, 2);
+  CHECK(two.best[month].size() == 2 && two.worst[month].size() == 2);
+  CHECK(two.worst[month][0].change < two.worst[month][1].change);
+}
+
 TEST(a_period_the_bars_do_not_cover_has_no_performers_and_is_ranked_of_none) {
   World w;
   const TopLists top = topPerformers(*w.snap(), w.edges, 4);
