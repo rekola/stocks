@@ -334,7 +334,7 @@ does not fit 32 bits, or with no close, is not in a queue (it stays in the data)
 - **Periods** (`Period.cpp`, on the queues). A period reads the queues of the resolutions that feed it (`readsOf()`); where the rules
   are the same as before they work on the queue's bars, decoded to `Candle`s, and what changed is here:
   - *The last price* was the latest daily bar's close where that bar was as new as the series; it is now the quote's last price, which the
-    store keeps at least as new as every bar it was given, and with no quote the last bar's close. The trace ends with it as before. A daily
+    store keeps at least as new as every bar it was given, and with no quote the last bar's close. The trace is the bars' closes alone: the quote is not a point of it, so a tick moves the price and the change and not the line. A daily
     bar is dated by its day, which is no time of it, so the newest word of a day is the source's quote (the list's, with its tick time) or a
     bar later in the day, not the daily bar.
   - *The base* is the first bar of the period's window of the queue: the month and the quarter are cut from the same daily queue (30 and

@@ -304,19 +304,6 @@ TEST(one_used_member_gives_its_own_view_and_several_give_the_combined_trace) {
   CHECK(!groupPeriodView(*w.snap(), w.group(), Period::Month, true, [](DatasetId) { return false; }).hasChange());
 }
 
-TEST(a_members_quote_adds_no_volume_to_the_group_at_its_point) {
-  World w;
-  const int64_t today = dayNumberOfInstant(kNow);
-  w.store->appendCandles(w.key(w.a), Resolution::Day, {{today - 1, 10, 10, 10, 10, 300}, {today, 12, 12, 12, 12, 700}});
-  w.store->appendCandles(w.key(w.b), Resolution::Day, {{today - 1, 20, 20, 20, 20, 100}, {today, 22, 22, 22, 22, 200}});
-  w.store->setQuote(w.key(w.a), Quote{13, kUndefined, kUndefined, kNow});  // moved since the last bar: a point of its own
-  w.store->setQuote(w.key(w.b), Quote{22, kUndefined, kUndefined, kNow});
-  const PeriodView v = groupPeriodView(*w.snap(), w.group(), Period::Month, true);
-  CHECK(v.closes.size() == 3 && v.volumes.size() == 3);
-  CHECK(v.volumes[0] == 400 && v.volumes[1] == 900);
-  CHECK(!isDefined(v.volumes[2]));  // the quote is not the last bar traded again
-}
-
 TEST(a_member_with_fewer_bars_carries_its_last_close_and_counts_only_after_its_first) {
   World w;
   const int64_t today = dayNumberOfInstant(kNow);
