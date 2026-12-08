@@ -258,6 +258,7 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
   app.input().setFocus(&table_);
   // The table eases to a scroll position where the display scrolls smoothly: it moves with each frame, and asks for the next.
   frame_ = app.frame_started.connect([this](double seconds) {
+    flush_requested_ = false;
     requestIcons();
     requestHistory();
     // A chart that is open says it is loading while the loader works: it is told when that stops or starts.
@@ -265,20 +266,28 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
       chart_busy_ = !chart_busy_;
       chart_refresh_();
     }
-    const bool waiting = flushUpdates();
+    flushUpdates();
     if (context_ == Context::Top) {
       requestTopHistory();
-      if (top_.render() || waiting) app_.requestFrame();
+      if (top_.render()) app_.requestFrame();
       return;
     }
     if (price_popup_.visible()) updatePricePopup(hover_row_, hover_column_);
-    if (table_.tick(seconds) || waiting) app_.requestFrame();
+    if (table_.tick(seconds)) app_.requestFrame();
   });
-  // The meter is looked at twice a second, whether or not a frame is due, and a frame is asked for only when it has something to show: data
-  // came since the last reading, or the rate has yet to fall to nothing.
-  app.setBeforeTurn([this] { return downloadWait(); });
+  // The loop is woken for what is not a frame's own work: the meter is looked at twice a second, and what arrived and was held back is shown
+  // when the wait is over. A frame is asked for only when there is something to show; a frame that asked for the next to see whether it was time
+  // yet would draw 800 frames a second.
+  app.setBeforeTurn([this] {
+    const int download = downloadWait(), flush = flushWait();
+    return flush < 0 ? download : std::min(download, flush);
+  });
   app.setAfterTurn([this](bool) {
     if (downloadWait() == 0 && sampleDownload()) app_.requestFrame();
+    if (flushWait() == 0) {
+      flush_requested_ = true;
+      app_.requestFrame();
+    }
   });
 }
 
@@ -384,6 +393,14 @@ void Browser::showPreset(int i) {
   showEmptyHint();
 }
 
+double Browser::refreshWait() const { return min_refresh_ > 0 ? std::max(min_refresh_, 10 * refresh_cost_) : 0; }
+
+int Browser::flushWait() const {
+  if ((!pending_ && !icons_pending_ && !message_pending_) || flush_requested_) return -1;
+  const double left = refreshWait() - std::chrono::duration<double>(std::chrono::steady_clock::now() - last_refresh_).count();
+  return left <= 0 ? 0 : static_cast<int>(std::ceil(left * 1000));
+}
+
 bool Browser::flushUpdates() {
   if (!pending_ && !icons_pending_ && !message_pending_) return false;
   const auto now = std::chrono::steady_clock::now();
@@ -391,8 +408,8 @@ bool Browser::flushUpdates() {
   // at least ten times what the last one cost, so it takes a tenth of the time at most. A test that sets no wait gets none. The
   // wait is one for all that changes the view, so a screen that is blurred under a dialog, or a trace that moves, changes at one
   // moment and not at several.
-  const double wait = min_refresh_ > 0 ? std::max(min_refresh_, 10 * refresh_cost_) : 0;
-  if (std::chrono::duration<double>(now - last_refresh_).count() < wait) return true;  // the next frame asks again
+  const double wait = refreshWait();
+  if (std::chrono::duration<double>(now - last_refresh_).count() < wait) return true;  // the loop is woken when it is time (flushWait())
   last_refresh_ = now;
   if (message_pending_) {
     status_.setMessage(*message_pending_);

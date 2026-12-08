@@ -130,8 +130,12 @@ class Browser {
   void refresh();
   // The view is changed by what arrives (the store's data, icons, a source's message) only once every min_refresh_, all at
   // the same time: whatever is waiting is shown together when it is time, and at once when it has been a while. True while
-  // something still waits, so the next frame asks again.
+  // something still waits: the loop is woken when it is time (`flushWait()`), no frame asks for the next in the meantime.
   bool flushUpdates();
+  // How long the loop may wait before what waits is shown, in milliseconds: none when it is time, and negative when nothing waits or the frame
+  // for it has been asked for (a loop that is told "now" until the frame has started would spin in the meantime).
+  int flushWait() const;
+  double refreshWait() const;  // seconds the view keeps what it shows, whatever arrives
   void layout(int rows, int cols);
   // The info line's help: the keys as this display's keymap binds them.
   void showHelp();
@@ -255,6 +259,7 @@ class Browser {
   double refresh_cost_ = 0;  // seconds the last refresh took: the next waits longer than that many times over, so loading never keeps the UI busy
   std::chrono::steady_clock::time_point last_refresh_{};
   std::optional<int> action_row_;  // the row a button was clicked on, while its command runs: not the selected one
+  bool flush_requested_ = false;  // the frame that shows what waits has been asked for
   bool pending_ = false;        // the store changed and the table does not show it yet
   bool icons_pending_ = false;  // an icon arrived and the table does not show it yet
   std::optional<std::string> message_pending_;  // what a source said, not yet on the status line
