@@ -130,8 +130,12 @@ class Browser {
   void refresh();
   // The view is changed by what arrives (the store's data, icons, a source's message) only once every min_refresh_, all at
   // the same time: whatever is waiting is shown together when it is time, and at once when it has been a while. True while
-  // something still waits, so the next frame asks again.
+  // something still waits: the loop is woken when it is time (`flushWait()`), no frame asks for the next in the meantime.
   bool flushUpdates();
+  // How long the loop may wait before what waits is shown, in milliseconds: none when it is time, and negative when nothing waits or the frame
+  // for it has been asked for (a loop that is told "now" until the frame has started would spin in the meantime).
+  int flushWait() const;
+  double refreshWait() const;  // seconds the view keeps what it shows, whatever arrives
   void layout(int rows, int cols);
   // The info line's help: the keys as this display's keymap binds them.
   void showHelp();
@@ -153,6 +157,13 @@ class Browser {
   void showChart();
   // The chart of `row`, if `column` is a trace column.
   void openChartAt(int row, int column);
+  // Whether the history of an edge for a period is on its way (the loader has work and the bars that cover it are not there): what a chart says
+  // while it waits.
+  bool historyLoading(const Snapshot &, const EdgeKey &, Period) const;
+  // Brings the chart that is open up to date with the store: set while one is open, run when bars arrive (StoreChanged) and when the loader
+  // stops or starts, since the data it was built from, once, is not what it has later.
+  std::function<void()> chart_refresh_;
+  bool chart_busy_ = false;
   // The menu of a row (the button at the end of it): info, a position's transactions, buy and sell, and the lists it can be put on or
   // taken off.
   void openMenu(int row);
@@ -248,6 +259,7 @@ class Browser {
   double refresh_cost_ = 0;  // seconds the last refresh took: the next waits longer than that many times over, so loading never keeps the UI busy
   std::chrono::steady_clock::time_point last_refresh_{};
   std::optional<int> action_row_;  // the row a button was clicked on, while its command runs: not the selected one
+  bool flush_requested_ = false;  // the frame that shows what waits has been asked for
   bool pending_ = false;        // the store changed and the table does not show it yet
   bool icons_pending_ = false;  // an icon arrived and the table does not show it yet
   std::optional<std::string> message_pending_;  // what a source said, not yet on the status line

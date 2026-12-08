@@ -88,6 +88,8 @@ class HistoryLoader {
 
   // Whether a provider's refusal has stopped it for this session.
   bool refused() const;
+  // Whether something is queued or being loaded: what a chart that has too little history says it is waiting for.
+  bool busy() const;
   // Blocks until nothing is queued or being loaded (for tests).
   void waitIdle();
   // The same, for at most `timeout`: whether it is idle. A program that must stop in time (the market-data server's history driver) waits in

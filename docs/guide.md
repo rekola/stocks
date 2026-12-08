@@ -102,6 +102,16 @@ value under it: `Left` and `Right` move it, `Page Up`/`Page Down` by a tenth, `H
 the pointer. `Esc`, `Enter`, `q` or a click outside the chart close it. (The chart is cellui's `ChartModal`, the
 same line chart as the table's traces.)
 
+The chart is drawn on a time axis: each bar's close is at the end of its bar, and the current price is the last point, at the time the
+source gave it (the end of the last bar where it gave none), so a price a minute after a bar is a minute long and a gap in the data is as wide as
+the time it spans. A price in the bar that is still forming replaces that bar's close. A stretch up to three bars long is joined with a solid line;
+a longer one is solid only where the series shows it is how it goes (a night, a weekend or a holiday: the weekend is taken out first, unless the
+series trades it, and the same closure must happen elsewhere in the series). Any other is **missing data** and is drawn dashed and dim, with a dot
+at the price where it is the last one, and the reading says "no data for 6 h before". A history shorter than the period is that part of the
+chart at its right end, as in the table, and while the history is on its way the chart says "Loading history..." and is built again when bars arrive.
+Because it judges from the series alone, a closure that happens once in it (a lunch break in a single day of bars, or the one night between two
+sessions) is shown as missing.
+
 ## The row menu
 
 At the end of each row is the **≡** button. Click it, or move the cursor onto it with `Right` and press `Enter`
