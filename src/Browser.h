@@ -138,7 +138,7 @@ class Browser {
   // The link text from the backend, drawn again when it changed.
   void showLink();
   void showDownload();
-  void sampleDownload();
+  bool sampleDownload();
   int downloadWait() const;
   static constexpr double kDownloadInterval = 0.5;  // seconds between the readings of the meter
   // The attribute viewer for the selected row, from the store's snapshot now.
@@ -210,6 +210,7 @@ class Browser {
   DownloadMeter meter_;
   double last_download_shown_ = 0;
   uint64_t shown_total_ = 0;
+  bool download_shown_ = false;   // the meter has been read and shown once
   bool download_active_ = false;  // data came since the last reading, or the rate is still falling
   cellui::Label link_;  // the display's link, at the right end of the info line
   cellui::StatusLine status_;
