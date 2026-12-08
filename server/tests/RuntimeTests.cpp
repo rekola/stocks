@@ -233,6 +233,25 @@ TEST(runtime_health_says_restoring_the_sources_their_last_load_and_what_failed) 
   runtime.stop();
 }
 
+TEST(runtime_sources_endpoint_says_the_state_of_each_source) {
+  ScratchDb db("sqlite");
+  Lines lines;
+  Runtime runtime(storeOptionsOf(db.config, [](const std::string &) {}), listOf(std::make_unique<DummySource>("dummy", "DUMMYA", "EUR"), std::make_unique<ThrowingSource>()), optionsOf(lines));
+  Running server(runtime);
+  CHECK(eventually([&] {
+    const auto a = server.get("/sources");
+    const json * dummy = a.status == 200 ? sourceNamed(a.body, "dummy") : nullptr;
+    const json * broken = a.status == 200 ? sourceNamed(a.body, "broken") : nullptr;
+    return dummy && broken && (*dummy)["state"] == "working" && (*broken)["state"] == "trouble";
+  }));
+  const auto answer = server.get("/sources");
+  const json * broken = sourceNamed(answer.body, "broken");
+  CHECK(answer.body["now"].is_number() && answer.body["restoring"] == false);
+  CHECK(broken && (*broken)["error"] == "the provider said no" && (*broken)["last_load"].is_null());
+  CHECK(server.get("/sources?x=1").status == 404 || server.get("/sources?x=1").status == 400);
+  runtime.stop();
+}
+
 TEST(runtime_a_source_that_throws_does_not_stop_the_others) {
   ScratchDb db("sqlite");
   Lines lines;

@@ -9,6 +9,8 @@
 #include "source/SourceRunner.h"
 
 #include <atomic>
+#include <chrono>
+#include <optional>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -72,6 +74,8 @@ class Runtime {
   bool ready() const { return ready_; }
   // The body of /health.
   std::string health() const;
+  // The body of /sources: each source with its state ("working", "trouble", "waiting"), as the application's status page says it.
+  std::string sourcesStatus() const;
 
  private:
   void start();  // the thread that waits for the restore and starts the sources

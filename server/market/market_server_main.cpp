@@ -8,7 +8,7 @@
 //
 //   market-server [--config FILE] [--port N] [--listen ADDRESS] [--sources a,b,c]
 //
-//   GET /health   GET /instruments   GET /summary[?edge=ID,..&dataset=CODE&resolution=R,..]        (see market/Api.h, market/Runtime.h)
+//   GET /health   GET /sources   GET /instruments   GET /summary[?edge=ID,..&dataset=CODE&resolution=R,..]        (see market/Api.h, market/Runtime.h)
 #include "Sources.h"
 #include "market/Backends.h"
 #include "market/Config.h"

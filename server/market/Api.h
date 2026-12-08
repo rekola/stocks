@@ -13,6 +13,7 @@
 // instruments, and combining them (the median across the datasets that have a row) is the client's.
 //
 //   GET /health                    {"status": "ok", "instruments": N}; a server that runs sources says more (Runtime.h): "restoring" and "sources"
+//   GET /sources                   the data sources and whether each is working (a server that runs sources only: Runtime.h)
 //   GET /instruments[?filters]     the instruments, without bars: what /summary says of each, and "first_bar_time"
 //   GET /summary[?filters]         the instruments with their queues (and `resolution`, below)
 //
@@ -99,9 +100,10 @@ ApiResponse handleApi(Store &, const std::string & path, const std::map<std::str
 
 // Serves `current()` (the store to answer from now: the live one a server's sources write into, or null while there is none to answer from, which is
 // a 503 for /instruments and /summary) until `stop()`. `health`, if given, is the whole body of /health (JSON), which then answers even with no store.
+// `sources`, if given, is the whole body of /sources (JSON, the data source status: Runtime.h) and answers the same way; a 404 without it.
 class ApiServer {
  public:
-  explicit ApiServer(std::function<std::shared_ptr<Store>()> current, std::function<std::string()> health = {});
+  explicit ApiServer(std::function<std::shared_ptr<Store>()> current, std::function<std::string()> health = {}, std::function<std::string()> sources = {});
   ~ApiServer();
   // Binds the address; a port of 0 takes any free one (see port()). False, with `error`, where it cannot bind.
   bool bind(const std::string & host, int port, std::string & error);

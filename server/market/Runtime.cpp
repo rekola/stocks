@@ -32,7 +32,7 @@ Runtime::Runtime(StoreOptions store, std::vector<std::unique_ptr<Source>> source
   if (!store.notice) store.notice = [this](const std::string & text) { if (options_.log) options_.log("store: " + oneLine(text)); };
   store_ = std::shared_ptr<Store>(makeMemoryStore(std::move(store)));
   // The API answers from the live store, once there is one to answer from.
-  api_ = std::make_unique<ApiServer>([this]() -> std::shared_ptr<Store> { return ready_ ? store_ : nullptr; }, [this] { return health(); });
+  api_ = std::make_unique<ApiServer>([this]() -> std::shared_ptr<Store> { return ready_ ? store_ : nullptr; }, [this] { return health(); }, [this] { return sourcesStatus(); });
   starter_ = std::thread([this] { start(); });
 }
 
@@ -113,6 +113,28 @@ std::string Runtime::health() const {
                        {"last_load", s.last_load ? json(*s.last_load) : json(nullptr)},
                        {"error", s.error.empty() ? json(nullptr) : json(s.error)}});
   return json{{"status", "ok"}, {"instruments", store_->snapshot()->quoteRowCount()}, {"restoring", !ready_.load()}, {"sources", std::move(sources)}}.dump();
+}
+
+std::string Runtime::sourcesStatus() const {
+  using nlohmann::json;
+  std::vector<SourceRunner::Status> statuses;
+  {
+    std::lock_guard lock(mutex_);
+    statuses = runner_ ? runner_->status() : initial_;
+  }
+  const auto orNull = [](const std::string & text) { return text.empty() ? json(nullptr) : json(text); };
+  const auto orNullTime = [](const std::optional<int64_t> & t) { return t ? json(*t) : json(nullptr); };
+  json sources = json::array();
+  for (const SourceRunner::Status & s : statuses)
+    sources.push_back({{"name", s.name},
+                       {"state", sourceState(s)},
+                       {"datasets", s.datasets},
+                       {"last_load", orNullTime(s.last_load)},
+                       {"error", orNull(s.error)},
+                       {"message", orNull(s.message)},
+                       {"message_at", orNullTime(s.message_at)}});
+  const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+  return json{{"now", now}, {"restoring", !ready_.load()}, {"sources", std::move(sources)}}.dump();
 }
 
 }  // namespace market

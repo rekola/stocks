@@ -276,7 +276,7 @@ struct ApiServer::Impl {
   std::atomic<bool> stopped{false};  // httplib's stop() is for once: a second one, while the first is ending the loop, asserts
 };
 
-ApiServer::ApiServer(std::function<std::shared_ptr<Store>()> current, std::function<std::string()> health) : impl_(std::make_unique<Impl>()) {
+ApiServer::ApiServer(std::function<std::shared_ptr<Store>()> current, std::function<std::string()> health, std::function<std::string()> sources) : impl_(std::make_unique<Impl>()) {
   httplib::Server & s = impl_->server;
   // Read-only: any method but GET (and HEAD) is refused before it is routed.
   s.set_pre_routing_handler([](const httplib::Request & req, httplib::Response & res) {
@@ -286,10 +286,15 @@ ApiServer::ApiServer(std::function<std::shared_ptr<Store>()> current, std::funct
     res.set_content(json{{"error", "read-only: only GET"}}.dump(), "application/json");
     return httplib::Server::HandlerResponse::Handled;
   });
-  auto serve = [current, health](const httplib::Request & req, httplib::Response & res) {
+  auto serve = [current, health, sources](const httplib::Request & req, httplib::Response & res) {
     if (health && req.path == "/health" && req.params.empty()) {
       res.status = 200;
       res.set_content(health(), "application/json");
+      return;
+    }
+    if (sources && req.path == "/sources" && req.params.empty()) {
+      res.status = 200;
+      res.set_content(sources(), "application/json");
       return;
     }
     std::map<std::string, std::string> params;
@@ -305,6 +310,7 @@ ApiServer::ApiServer(std::function<std::shared_ptr<Store>()> current, std::funct
     res.set_content(answer.body, "application/json");
   };
   s.Get("/health", serve);
+  s.Get("/sources", serve);
   s.Get("/instruments", serve);
   s.Get("/summary", serve);
   s.set_error_handler([](const httplib::Request &, httplib::Response & res) {

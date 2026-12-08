@@ -25,8 +25,6 @@ struct SourceStatusTable {
 };
 // `now` is UTC seconds, for "12 s ago". DETAIL is the error, or else the last message and when it was said.
 SourceStatusTable buildSourceStatusTable(const std::vector<SourceRunner::Status> & statuses, int64_t now);
-// "working", "trouble" or "waiting".
-const char * sourceState(const SourceRunner::Status & status);
 
 // A modal that shows a SourceStatusTable: a heading row that stays and the rows scrolling under it. Escape closes it.
 class SourceStatusModal : public cellui::ModalDialog {

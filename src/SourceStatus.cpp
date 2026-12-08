@@ -39,14 +39,6 @@ const char * SourceStatusTable::heading(Column c) {
   return "";
 }
 
-const char * sourceState(const SourceRunner::Status & s) {
-  if (!s.error.empty()) return "trouble";
-  if (!s.last_load) return s.message.empty() ? "waiting" : "trouble";
-  // Something said after the last good load is a failure it handled itself, or a note: trouble until a load that says nothing.
-  if (s.message_at && *s.message_at >= *s.last_load) return "trouble";
-  return "working";
-}
-
 SourceStatusTable buildSourceStatusTable(const std::vector<SourceRunner::Status> & statuses, int64_t now) {
   SourceStatusTable table;
   for (const SourceRunner::Status & s : statuses) {

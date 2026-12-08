@@ -52,3 +52,7 @@ class SourceRunner {
   mutable std::mutex status_mutex_;
   std::vector<Status> status_;
 };
+
+// "working" (its last load came back without an error and it has said nothing since), "trouble" (its last load threw, or it said something after
+// its last good load) or "waiting" (it has not finished a load yet): the status page of the application and the server's /sources say the same.
+const char * sourceState(const SourceRunner::Status & status);
