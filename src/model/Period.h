@@ -25,8 +25,7 @@
 // value and the trace are the same for both.
 //
 // The last price of a period is the Price column's: the edge's quote, which the store keeps at least as new as any bar it was given (a bar
-// newer than the quote sets it), and the trace ends with it as one more point when it differs from the last bar's close, so the Price, the
-// Change and the line agree. The base is never moved. The bars are the edge's queues (Summary.h), not its data, and a queue that is not in
+// newer than the quote sets it), and the trace is the bars' closes alone, without it: a tick moves the Price and the Change, not the line. The base is never moved. The bars are the edge's queues (Summary.h), not its data, and a queue that is not in
 // memory has none: the row shows its price and no trace until it is read. A fund's NAV is a bar of one value and works the same way.
 //
 // The high and the low of a period are the highest high and the lowest low of the same bars the change is measured over (the period's window of the

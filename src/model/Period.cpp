@@ -79,18 +79,12 @@ void addTraded(const Seq<Candle> & bars, PeriodView & v) {
 }
 
 // Fills in the last price and the trace of a period from its bars (of resolution `r`). The last price is the quote's, the one the Price column shows (the store
-// sets it from any bar newer than it, so it is never older than the bars), and the trace ends with it as one more point when it differs from
-// the last bar's close, so the Price, the Change and the line agree. With no quote it is the last bar's close.
+// sets it from any bar newer than it, so it is never older than the bars); with no quote it is the last bar's close. The trace is the bars' closes alone: the
+// live price is not a point of it, so a tick moves the Price and the Change and leaves the line (and the picture drawn from it) as it was.
 void finish(Resolution r, const Seq<Candle> & bars, const std::optional<Quote> & quote, PeriodView & v, bool withTrace) {
   v.last = quote && isDefined(quote->last) ? quote->last : bars.back().close;
   if (!withTrace) return;
   trace(r, bars, v);
-  if (v.last != bars.back().close) {
-    v.closes.push_back(static_cast<float>(v.last));
-    v.times.push_back(quote && quote->time != 0 ? quote->time : v.times.back());  // at the quote's time, else with the last bar
-    if (!v.volumes.empty()) v.volumes.push_back(kUndefined);  // nothing has traded at the quote: the last bar's volume is that bar's alone
-    if (!v.light.empty()) v.light.push_back(v.light.back());  // the latest price is the last bar's, as it goes on
-  }
 }
 
 }  // namespace

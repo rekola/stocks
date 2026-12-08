@@ -1403,10 +1403,10 @@ TEST(the_days_base_is_the_previous_close_of_that_session_never_one_left_from_an_
   // A newer session's bars: a close said for the one before is not its base.
   f.store->appendCandles(rows.riseFall, Resolution::Day, {{kToday + 1, 1, 1, 1, 22, 1}});
   f.store->appendCandles(rows.riseFall, Resolution::Min5, {{fiveMinuteSlot(kToday + 1, 0), 1, 1, 1, 23, 1}});
-  // The quote (22, said at noon) is newer than the session's one five-minute bar (23): it is the last price, and the trace ends with it.
+  // The quote (22, said at noon) is newer than the session's one five-minute bar (23): it is the last price, and the trace does not take it up.
   f.store->setQuote(rows.riseFall, {22, kUndefined, kUndefined, (kToday + 1 - kUnixEpochDayNumber) * 86400 + 12 * 3600});
   PeriodView v = periodView(*snapshot(), rows.riseFall, Period::Day, true);
-  CHECK(v.base == 20 && v.last == 22 && v.closes.size() == 2 && v.closes[0] == 23.0f && v.closes[1] == 22.0f);
+  CHECK(v.base == 20 && v.last == 22 && v.closes.size() == 1 && v.closes[0] == 23.0f);
 }
 
 namespace {
@@ -1433,7 +1433,7 @@ EdgeKey seriesWorld(Store & store, Period period, std::vector<Candle> daily) {
 }
 }  // namespace
 
-TEST(a_newer_quote_is_the_last_price_of_the_day_week_and_year_and_ends_their_trace) {
+TEST(a_newer_quote_is_the_last_price_of_the_day_week_and_year_and_not_a_point_of_their_trace) {
   const auto noon = [](int64_t day) { return (day - kUnixEpochDayNumber) * 86400 + 12 * 3600; };
   for (Period period : {Period::Day, Period::Week, Period::Year}) {
     auto store = makeMemoryStore();
@@ -1442,14 +1442,13 @@ TEST(a_newer_quote_is_the_last_price_of_the_day_week_and_year_and_ends_their_tra
     EdgeKey k = seriesWorld(*store, period, {{kToday - 1, 1, 1, 1, 9, 1}, {kToday, 1, 1, 1, 12, 1}});
     store->setQuote(k, {12, kUndefined, kUndefined, noon(kToday)});
     PeriodView v = periodView(*store->snapshot(), k, period, true);
-    CHECK(v.last == 12 && !v.closes.empty() && v.closes.back() == 12.0f);
+    CHECK(v.last == 12 && !v.closes.empty() && v.closes.back() == 10.0f);
     CHECK(v.change() > 0);
-    // The same close as the series' last bar adds no point.
     PeriodView same = periodView(*store->snapshot(), k, period, false);
     CHECK(same.last == 12 && same.base == v.base);
-    store->setQuote(k, {10, kUndefined, kUndefined, noon(kToday) + 60});
+    store->setQuote(k, {11, kUndefined, kUndefined, noon(kToday) + 60});
     PeriodView still = periodView(*store->snapshot(), k, period, true);
-    CHECK(still.last == 10 && still.closes.back() == 10.0f && still.closes.size() == v.closes.size() - 1);
+    CHECK(still.last == 11 && still.closes == v.closes);  // a tick leaves the line as it was
   }
 }
 
