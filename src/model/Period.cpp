@@ -33,6 +33,20 @@ int64_t lastDayOf(const std::optional<Quote> & quote, int64_t lastBarDay) {
 // A bar's start as UTC seconds: a date is its midnight.
 Timestamp instantOf(Resolution r, int64_t key) { return isDateResolution(r) ? (key - kUnixEpochDayNumber) * 86400 : instantOfSlot(r, key); }
 
+}  // namespace
+
+int64_t barSeconds(Resolution r) {
+  switch (r) {
+    case Resolution::Day: return 86400;
+    case Resolution::Week: return 7 * 86400;
+    case Resolution::Month: return 30 * 86400;
+    case Resolution::Quarter: return 90 * 86400;
+    default: return seconds(r);
+  }
+}
+
+namespace {
+
 void trace(Resolution r, const Seq<Candle> & bars, PeriodView & v) {
   v.closes.reserve(bars.size());
   v.times.reserve(bars.size() + 1);
@@ -83,8 +97,11 @@ void addTraded(const Seq<Candle> & bars, PeriodView & v) {
 // live price is not a point of it, so a tick moves the Price and the Change and leaves the line (and the picture drawn from it) as it was.
 void finish(Resolution r, const Seq<Candle> & bars, const std::optional<Quote> & quote, PeriodView & v, bool withTrace) {
   v.last = quote && isDefined(quote->last) ? quote->last : bars.back().close;
+  // The price's time: the quote's, else where the last bar ends (a bar is stamped with its start; its close is at its end).
+  v.time = quote && quote->time != 0 ? quote->time : instantOf(r, bars.back().time) + barSeconds(r);
   if (!withTrace) return;
   trace(r, bars, v);
+  v.bar = barSeconds(r);
 }
 
 }  // namespace

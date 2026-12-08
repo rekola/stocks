@@ -1108,6 +1108,38 @@ TEST(a_click_on_a_trace_cell_opens_its_chart_with_dates_and_a_reading_and_a_clic
   CHECK(shown.empty());  // no modal was opened, so the loop its step was to run in never ran
 }
 
+TEST(an_open_chart_is_built_again_when_bars_arrive_and_its_cursor_stays_on_the_latest) {
+  Fixture f;
+  f.app->execute("show-nasdaq-helsinki");
+  Table & table = f.browser->table();
+  const int row = table.rowAt(0);
+  const auto & quotes = static_cast<const Quotes &>(*table.model());
+  const EdgeKey edge = quotes.edge(row);
+  const auto before = periodView(*f.store->snapshot(), edge, Period::Quarter, true);
+  CHECK(before.closes.size() > 2);
+  table.select(0);
+  f.app->execute("focus-table");
+  table.setCursor(Quotes::HISTORY);
+  std::string opened, later;
+  const int64_t next = dayNumberOfInstant(before.times.back()) + 1;
+  bool closed = f.inModal([&] { f.press(Key::Enter); },
+                          {[&] { opened = f.text(); },
+                           [&] {
+                             // A bar arrives from the loader's thread, and its post wakes the table.
+                             f.store->appendCandles(edge, Resolution::Day, {{next, 1, 2000, 1, 1987.65, 1}});
+                             f.app->widgets().postToRoot(StoreChanged{});
+                           },
+                           [&] { later = f.text(); },
+                           [&] { f.press(Key::Escape); }});
+  CHECK(closed);
+  CHECK(opened.find("1987.65") == std::string::npos);
+  CHECK(later.find("1987.65") != std::string::npos);  // the reading under the cursor, which was on the latest value and is on the new one
+  const Date d = dateOfDayNumber(next);
+  char date[48];
+  std::snprintf(date, sizeof date, "%04d-%02u-%02u", d.year, d.month, d.day);
+  CHECK(later.find(date) != std::string::npos);
+}
+
 TEST(enter_on_a_trace_cell_and_the_show_chart_command_open_the_chart) {
   Fixture f;
   f.app->execute("show-nasdaq-helsinki");
