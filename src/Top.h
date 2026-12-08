@@ -12,8 +12,7 @@
 //
 // A group's change is the one a table row has (`groupChange`: what the datasets that count say together), so a card and the row of the same instrument
 // agree, and a period for which a group has no number leaves it out of that period's list only. A rate is not a price (its change is in basis points) and
-// is never ranked with prices. A group whose bars reach back over only part of a period is not ranked for it, whatever number a source gives
-// for that period: the line on its card would not be the one the number is of. Ties are broken by the group's key, so the same data always gives the same page.
+// is never ranked with prices. Ties are broken by the group's key, so the same data always gives the same page.
 struct Performer {
   EdgeKey edge;  // one member of the group, which stands for it (as the edge of a row does)
   double change = kUndefined;  // per cent

@@ -27,29 +27,11 @@ TopLists topPerformers(const Snapshot & snapshot, const std::vector<EdgeKey> & e
   for (size_t p = 0; p < kPeriodCount; p++) {
     auto & list = lists.best[p];
     std::sort(list.begin(), list.end(), better);
-    // A number a source gave for a period its bars reach back over only in part is not of the line the card draws, and is no match for the others' (a
-    // listing of three years has ten years from a list, in thousands of per cent): such a group is left out. Only the ones that would be shown are looked at.
-    const auto whole = [&](const Performer & performer) {
-      const GroupKey group = groupOf(performer.edge);
-      const Mix mix = mixOf(snapshot, group, scope.filter, scope.market, now);
-      bool partial = false;
-      for (const Member & m : mix.members) {
-        if (m.state != MemberState::Used) continue;
-        const PeriodView v = periodView(snapshot, m.edge, static_cast<Period>(p), false);
-        if (isDefined(v.base)) return true;  // a member whose bars reach back the whole period says it
-        partial = partial || v.span < 1.0;
-      }
-      return !partial;  // no bars at all (a price a list says) or a trace that is only a part of the period
-    };
-    const size_t n = list.size();
-    std::vector<Performer> best, worst;
-    size_t front = 0;
-    for (; front < n && best.size() < count; front++)
-      if (whole(list[front])) best.push_back(list[front]);
-    for (size_t back = n; back > front && worst.size() < count; back--)
-      if (whole(list[back - 1])) worst.push_back(list[back - 1]);  // the worst first
-    lists.best[p] = std::move(best);
-    lists.worst[p] = std::move(worst);
+    // The losers are the other end of the same order, the worst first, from what the winners left.
+    const size_t keep = std::min(count, list.size());
+    const size_t lose = std::min(count, list.size() - keep);
+    lists.worst[p].assign(list.rbegin(), list.rbegin() + static_cast<std::ptrdiff_t>(lose));
+    list.resize(keep);
   }
   return lists;
 }
