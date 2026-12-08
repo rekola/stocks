@@ -3006,12 +3006,12 @@ TEST(enter_and_a_click_on_a_card_open_the_chart_of_its_period_and_i_its_info) {
   std::string shown;
   CHECK(f.inModal([&] { f.press(Key::Enter); }, {[&] { shown = f.text(); }, [&] { f.press(Key::Escape); }}));
   CHECK(shown.find("1 week") != std::string::npos);
-  // A click on a card (a press and a release on it) is the same: the first card under the week's heading.
+  // A click on a card (a press and a release on it) is the same: the first card under the week's heading, below the empty row.
   const std::string page = f.text();
   const auto [heading, unused] = cellOf(page, "1 week");
   CHECK(heading >= 0);
   shown.clear();
-  CHECK(f.inModal([&] { f.click(heading + 1, 5); }, {[&] { shown = f.text(); }, [&] { f.press(Key::Escape); }}));
+  CHECK(f.inModal([&] { f.click(heading + 2, 5); }, {[&] { shown = f.text(); }, [&] { f.press(Key::Escape); }}));
   CHECK(shown.find("1 week") != std::string::npos);
   CHECK(f.browser->context() == Context::Top);
   f.press(Key::Down);  // the Escape's key again: a bare Escape and a character are Meta and that character
