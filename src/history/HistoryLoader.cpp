@@ -59,6 +59,11 @@ bool HistoryLoader::refused() const {
   return coordinator_.refused();
 }
 
+bool HistoryLoader::busy() const {
+  std::lock_guard lock(mutex_);
+  return !coordinator_.idle();
+}
+
 void HistoryLoader::waitIdle() {
   std::unique_lock lock(mutex_);
   idle_.wait(lock, [&] { return coordinator_.idle(); });

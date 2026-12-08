@@ -151,6 +151,13 @@ class Browser {
   void showChart();
   // The chart of `row`, if `column` is a trace column.
   void openChartAt(int row, int column);
+  // Whether the history of an edge for a period is on its way (the loader has work and the bars that cover it are not there): what a chart says
+  // while it waits.
+  bool historyLoading(const Snapshot &, const EdgeKey &, Period) const;
+  // Brings the chart that is open up to date with the store: set while one is open, run when bars arrive (StoreChanged) and when the loader
+  // stops or starts, since the data it was built from, once, is not what it has later.
+  std::function<void()> chart_refresh_;
+  bool chart_busy_ = false;
   // The menu of a row (the button at the end of it): info, a position's transactions, buy and sell, and the lists it can be put on or
   // taken off.
   void openMenu(int row);

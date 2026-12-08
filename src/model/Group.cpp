@@ -205,6 +205,8 @@ PeriodView groupPeriodView(const Snapshot & snapshot, const GroupKey & group, Pe
     out.primary = out.primary || v.primary;
     out.dated = out.dated && v.dated;
     out.span = std::max(out.span, v.span);
+    out.time = std::max(out.time, v.time);
+    if (v.bar > 0) out.bar = out.bar > 0 ? std::min(out.bar, v.bar) : v.bar;  // the union of the members' times is as fine as the finest
     bases.push_back(v.base);
     lasts.push_back(v.last);
     highs.push_back(v.high);

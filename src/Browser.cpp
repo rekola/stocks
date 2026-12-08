@@ -4,6 +4,7 @@
 
 #include "AttributeView.h"
 #include "Cards.h"
+#include "ChartData.h"
 #include "SourceStatus.h"
 #include "TransactionsView.h"
 #include "News.h"
@@ -219,6 +220,7 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
   changed_ = table_.on<StoreChanged>([this](const StoreChanged &, EventContext &) {
     pending_ = true;
     flushUpdates();
+    if (chart_refresh_) chart_refresh_();
     app_.requestFrame();  // the data came from another thread, not from an input
     return Handled::no;
   });
@@ -258,6 +260,11 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
   frame_ = app.frame_started.connect([this](double seconds) {
     requestIcons();
     requestHistory();
+    // A chart that is open says it is loading while the loader works: it is told when that stops or starts.
+    if (chart_refresh_ && history_ && history_->busy() != chart_busy_) {
+      chart_busy_ = !chart_busy_;
+      chart_refresh_();
+    }
     const bool moving = sampleDownload();
     const bool waiting = flushUpdates();
     if (context_ == Context::Top) {
@@ -654,69 +661,6 @@ void Browser::showHelp() {
                 app_.bindingFor("quit") + ": quit");
 }
 
-namespace {
-
-// When a bar is, for the chart's axis: a date for a daily or longer bar, else the date and the time in UTC (no market calendars yet).
-std::string timeLabel(Timestamp at, bool dated) {
-  const int64_t day = dayNumberOfInstant(at);
-  const Date d = dateOfDayNumber(day);
-  char buf[32];
-  if (dated) {
-    std::snprintf(buf, sizeof buf, "%04d-%02u-%02u", d.year, d.month, d.day);
-  } else {
-    const int64_t second = at - (day - kUnixEpochDayNumber) * 86400;
-    std::snprintf(buf, sizeof buf, "%02u-%02u %02d:%02d", d.month, d.day, static_cast<int>(second / 3600), static_cast<int>(second % 3600 / 60));
-  }
-  return buf;
-}
-
-// A volume as a short number: 1.23M, 45.6k, 789.
-std::string volumeText(double v) {
-  if (v >= 1e9) return fixed(v / 1e9, 2) + "B";
-  if (v >= 1e6) return fixed(v / 1e6, 2) + "M";
-  if (v >= 1e3) return fixed(v / 1e3, 1) + "k";
-  return fixed(v, 0);
-}
-
-// The large chart of a period's trace: its values and dates, the volume of each bar as its note, and the line in the colour of the change. None, and why, where
-// there is too little history to draw a line.
-std::optional<cellui::ChartData> chartOf(const Snapshot & snapshot, const EdgeKey & found, const PeriodView & view, Period period, std::string & why) {
-  if (view.closes.size() < 2) {
-    why = "No history over this period to chart";
-    return std::nullopt;
-  }
-  std::string label = snapshot.ticker(found.base);
-  if (label.empty()) label = snapshot.name(found.base);
-  const bool rate = view.rate;
-  cellui::ChartData data;
-  data.title = label + "  " + info(period).trace;
-  if (view.sources > 1) data.title += "  " + std::to_string(view.sources) + " datasets";
-  data.values = view.closes;
-  data.light = view.light;  // the volume traded at each point, as how bright the line is there, as in the table
-  // The volume is each point's note: read after the value at the cursor.
-  for (size_t i = 0; i < view.times.size(); i++) {
-    data.labels.push_back(timeLabel(view.times[i], view.dated));
-    const bool traded = i < view.volumes.size() && isDefined(view.volumes[i]) && view.volumes[i] > 0;
-    std::string note = traded ? "vol " + volumeText(view.volumes[i]) : std::string();
-    // How much the datasets disagree at this point: the typical distance of one from the combined value.
-    if (i < view.spread.size() && view.sources > 1) note += std::string(note.empty() ? "" : "  ") + "spread " + fixed(view.spread[i] * 100, 2) + "%";
-    data.notes.push_back(std::move(note));
-  }
-  // Decimals enough that the labels at the bottom, middle and top of the axis differ: a narrow range (a currency pair) needs more
-  // than the usual two (three for a rate).
-  int decimals = rate ? 3 : 2;
-  if (const auto [low, high] = std::minmax_element(view.closes.begin(), view.closes.end()); low != view.closes.end() && *high > *low) {
-    const double step = (static_cast<double>(*high) - static_cast<double>(*low)) / 4;
-    decimals = std::clamp(std::max(decimals, static_cast<int>(std::ceil(-std::log10(step)))), 0, 8);
-  }
-  data.format = [rate, decimals](float v) { return rate ? fixed(v, decimals) + "%" : fixed(v, decimals); };
-  // The line is the colour of the period's change, as the table's trace is.
-  if (const std::optional<cellui::Color> color = trendColor(view.change())) data.color = *color;
-  return data;
-}
-
-}  // namespace
-
 void Browser::showChart() {
   // On the page of cards it is the card the cursor is on.
   if (context_ == Context::Top) {
@@ -742,7 +686,7 @@ void Browser::showChart() {
     auto snapshot = store_->snapshot();
     const PeriodView view = quotes ? groupPeriodView(*snapshot, quotes->group(row), period_, true, quotes->filter(), &quotes->mix(row))
                                    : periodView(*snapshot, *found, period_, true);
-    return chartOf(*snapshot, *found, view, period_, why);
+    return chartDataOf(*snapshot, *found, view, period_, historyLoading(*snapshot, *found, period_), why);
   };
   std::string why;
   std::optional<cellui::ChartData> data = build(first, why);
@@ -757,6 +701,7 @@ void Browser::showChart() {
   for (int i = 0; i < table_.model()->rowCount(); i++) {
     if (table_.rowAt(i) == first) position = i;
   }
+  int shown = first;  // the model row the chart is of
   chart.onStep = [&](int delta) {
     for (int p = position + delta; p >= 0 && p < table_.model()->rowCount(); p += delta) {
       const int row = table_.rowAt(p);
@@ -764,6 +709,7 @@ void Browser::showChart() {
       if (row < 0) continue;
       if (std::optional<cellui::ChartData> next = build(row, unused)) {
         position = p;
+        shown = row;
         table_.select(row);
         chart.setData(std::move(*next));
         app_.requestFrame();
@@ -771,10 +717,17 @@ void Browser::showChart() {
       }
     }
   };
+  // The data was built when it opened: bars that arrive meanwhile (StoreChanged), or the loader finishing, bring it up to date.
+  chart_busy_ = history_ && history_->busy();
+  chart_refresh_ = [&] {
+    std::string unused;
+    if (std::optional<cellui::ChartData> now = build(shown, unused)) chart.update(std::move(*now));
+  };
   // The input that got us here does not return until the chart is closed, so no frame follows it: ask for the one that shows the
   // new selection and the chart.
   app_.requestFrame();
   chart.showModal();
+  chart_refresh_ = nullptr;
   app_.requestFrame();
 }
 
@@ -800,7 +753,7 @@ void Browser::openTopChart(int section, int index) {
     const auto snapshot = store_->snapshot();
     const Period period = static_cast<Period>(s);
     const Mix mix = mixOf(*snapshot, groupOf(*edge), {}, preset.mic ? snapshot->findMarket(preset.mic) : std::nullopt, clock_ ? clock_() : 0);
-    return chartOf(*snapshot, *edge, groupPeriodView(*snapshot, groupOf(*edge), period, true, {}, &mix), period, why);
+    return chartDataOf(*snapshot, *edge, groupPeriodView(*snapshot, groupOf(*edge), period, true, {}, &mix), period, historyLoading(*snapshot, *edge, period), why);
   };
   std::string why;
   std::optional<cellui::ChartData> data = build(section, index, why);
@@ -811,6 +764,11 @@ void Browser::openTopChart(int section, int index) {
   cellui::ChartModal chart(app_.widgets(), app_.root(), app_.backend().eventLoop(), app_.charts(), std::move(*data));
   // Up and Down go on to the next card of the same period, in the order of the page, that has a line, and stop at its ends.
   int at = index;
+  chart_busy_ = history_ && history_->busy();
+  chart_refresh_ = [&] {
+    std::string unused;
+    if (std::optional<cellui::ChartData> now = build(section, at, unused)) chart.update(std::move(*now));
+  };
   chart.onStep = [&](int delta) {
     for (int i = at + delta; i >= 0 && i < static_cast<int>(top_lists_.best[static_cast<size_t>(section)].size()); i += delta) {
       std::string unused;
@@ -825,7 +783,12 @@ void Browser::openTopChart(int section, int index) {
   };
   app_.requestFrame();
   chart.showModal();
+  chart_refresh_ = nullptr;
   app_.requestFrame();
+}
+
+bool Browser::historyLoading(const Snapshot & snapshot, const EdgeKey & edge, Period period) const {
+  return history_ && history_->busy() && !periodCovered(snapshot, edge, period).covered;
 }
 
 void Browser::showInfo() {

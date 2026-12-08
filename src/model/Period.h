@@ -25,7 +25,7 @@
 // value and the trace are the same for both.
 //
 // The last price of a period is the Price column's: the edge's quote, which the store keeps at least as new as any bar it was given (a bar
-// newer than the quote sets it), and the trace is the bars' closes alone, without it: a tick moves the Price and the Change, not the line. The base is never moved. The bars are the edge's queues (Summary.h), not its data, and a queue that is not in
+// newer than the quote sets it), and the trace is the bars' closes alone, without it: a tick moves the Price and the Change, not the line. The large chart reads the price's time (`PeriodView::time`) and draws the price as its last point on a time axis (ChartAxis.h). The base is never moved. The bars are the edge's queues (Summary.h), not its data, and a queue that is not in
 // memory has none: the row shows its price and no trace until it is read. A fund's NAV is a bar of one value and works the same way.
 //
 // The high and the low of a period are the highest high and the lowest low of the same bars the change is measured over (the period's window of the
@@ -86,6 +86,8 @@ struct PeriodView {
   double low = kUndefined;        // its highest and lowest); undefined where those bars do not cover the period, as the change is
   std::vector<float> closes;      // the trace: the period's closes, oldest first (only when asked for)
   std::vector<Timestamp> times;   // when each close is, as UTC seconds (a daily or longer bar: midnight of its date), one for each of `closes`
+  Timestamp time = 0;             // when `last` is, UTC seconds: the quote's time, else (a source that gives none, or no quote) the end of the last bar. Only the large chart reads it: the Price and Change columns do not. 0 where there are no bars
+  int64_t bar = 0;                // how long a bar of the trace is, in seconds (a day: 86400; the finest of a group's), 0 where there is no trace; a bar is stamped with its start, so its close is at times[i] + bar
   double span = 1.0;              // how much of the period the trace covers, 0 to 1: less than 1 only where the bars do not reach back far enough (no change then)
   bool dated = false;             // the bars are days or longer, so the times say a date and no time of day
   std::vector<float> light;       // how bright the trace is at each close, 0 to 1: the volume of its bar against the period's usual (see activity())
@@ -100,6 +102,8 @@ struct PeriodView {
     return rate ? (last - base) * 100.0 : (last / base - 1.0) * 100.0;
   }
 };
+// How long a bar of the resolution is, in seconds: a date resolution has no fixed length (calendars), so it is the usual one (a week 7 days, a month 30).
+int64_t barSeconds(Resolution);
 // Whether the edge is a rate: its quote is the per cent unit (a Unit instrument with that symbol). The one rule for it.
 bool isRate(const Snapshot &, const EdgeKey &);
 // The brightness of a trace at each bar: 0 for no volume (a medium brightness), 0.25 for the period's usual volume (its median

@@ -79,7 +79,7 @@ FetchContent_Declare(SQLiteCpp
 FetchContent_MakeAvailable(SQLiteCpp)
 
 # The data model: plain values and the Store they live in. Knows nothing of the screen.
-add_library(stocks_model STATIC src/model/MemoryStore.cpp src/model/Isin.cpp src/model/Period.cpp src/model/Group.cpp src/model/NodeKey.cpp src/model/LegacyNodeKey.cpp
+add_library(stocks_model STATIC src/model/MemoryStore.cpp src/model/Isin.cpp src/model/Period.cpp src/model/ChartAxis.cpp src/model/Group.cpp src/model/NodeKey.cpp src/model/LegacyNodeKey.cpp
   src/model/FactWriter.cpp src/model/SqliteFactStore.cpp src/model/SummaryRecords.cpp src/model/SummaryWriter.cpp src/model/BarWriter.cpp src/model/SqliteSummaryStore.cpp src/model/SqliteBarStore.cpp src/load/Planner.cpp src/load/Watched.cpp src/load/Record.cpp src/load/SqliteRecordStore.cpp src/portfolio/Portfolio.cpp src/portfolio/Transaction.cpp)
 target_include_directories(stocks_model PUBLIC src)
 target_compile_features(stocks_model PUBLIC cxx_std_20)
@@ -115,7 +115,7 @@ add_library(stocks_sources STATIC src/Sources.cpp src/history/HistoryLoader.cpp 
 target_include_directories(stocks_sources PUBLIC src)
 target_link_libraries(stocks_sources PUBLIC cellui stocks_model stocks_nodes stocks_http stocks_market_client httpclient::httpclient nlohmann_json::nlohmann_json pugixml::pugixml)
 
-add_library(stocks_lib STATIC src/SourceStatus.cpp src/Browser.cpp src/BrowserPortfolio.cpp src/Positions.cpp src/News.cpp src/AttributeView.cpp src/TransactionsView.cpp src/Quotes.cpp src/Cards.cpp src/Top.cpp src/TopPage.cpp src/PricePopup.cpp src/icons/IconLoader.cpp)
+add_library(stocks_lib STATIC src/SourceStatus.cpp src/Browser.cpp src/BrowserPortfolio.cpp src/Positions.cpp src/News.cpp src/AttributeView.cpp src/TransactionsView.cpp src/Quotes.cpp src/Cards.cpp src/ChartData.cpp src/Top.cpp src/TopPage.cpp src/PricePopup.cpp src/icons/IconLoader.cpp)
 target_include_directories(stocks_lib PUBLIC src)
 target_link_libraries(stocks_lib PUBLIC stocks_sources cellui stocks_model stocks_nodes stocks_http stocks_market_client httpclient::httpclient nlohmann_json::nlohmann_json pugixml::pugixml)
 target_compile_definitions(stocks_lib PUBLIC STOCKS_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
@@ -168,7 +168,7 @@ endif()
 # The browser on a test display: keys in, what it shows out. cellui's test display
 # (TestBackend) is built where there is a POSIX event loop, so not on Windows.
 if(NOT WIN32)
-  add_executable(stocks_tests tests/test_main.cpp tests/Synthetic.cpp tests/BrowserTests.cpp tests/ModelTests.cpp tests/SourceTests.cpp tests/YahooTests.cpp tests/InstrumentListsTests.cpp tests/NordnetTests.cpp tests/HistoryTests.cpp tests/NordnetHistoryTests.cpp tests/DatesTests.cpp tests/IconTests.cpp tests/FundTests.cpp tests/DataDirectoryTests.cpp tests/FactTests.cpp tests/NodeKeyTests.cpp tests/NordnetDetailsTests.cpp tests/NordnetNewsTests.cpp tests/SuomenPankkiTests.cpp tests/EcbTests.cpp tests/PortfolioTests.cpp tests/PortfolioFileTests.cpp tests/PhysicalTests.cpp tests/KnownIsinsTests.cpp tests/GoldApiTests.cpp tests/GoldPriceTests.cpp tests/SeriesReaderTests.cpp tests/MetalTests.cpp tests/SifterTests.cpp tests/SummaryTests.cpp tests/SummaryStoreTests.cpp tests/BarStoreTests.cpp tests/GroupTests.cpp tests/MarketServerTests.cpp tests/LoadPlannerTests.cpp tests/LoadCoordinatorTests.cpp tests/LoadScheduleTests.cpp tests/LoadStreamTests.cpp tests/SseTests.cpp tests/NordnetStreamTests.cpp tests/ChangeThrottleTests.cpp tests/DownloadMeterTests.cpp tests/TopTests.cpp tests/SourceStatusTests.cpp)
+  add_executable(stocks_tests tests/test_main.cpp tests/Synthetic.cpp tests/BrowserTests.cpp tests/ModelTests.cpp tests/SourceTests.cpp tests/YahooTests.cpp tests/InstrumentListsTests.cpp tests/NordnetTests.cpp tests/HistoryTests.cpp tests/NordnetHistoryTests.cpp tests/DatesTests.cpp tests/IconTests.cpp tests/FundTests.cpp tests/DataDirectoryTests.cpp tests/FactTests.cpp tests/NodeKeyTests.cpp tests/NordnetDetailsTests.cpp tests/NordnetNewsTests.cpp tests/SuomenPankkiTests.cpp tests/EcbTests.cpp tests/PortfolioTests.cpp tests/PortfolioFileTests.cpp tests/PhysicalTests.cpp tests/KnownIsinsTests.cpp tests/GoldApiTests.cpp tests/GoldPriceTests.cpp tests/SeriesReaderTests.cpp tests/MetalTests.cpp tests/SifterTests.cpp tests/SummaryTests.cpp tests/SummaryStoreTests.cpp tests/BarStoreTests.cpp tests/GroupTests.cpp tests/MarketServerTests.cpp tests/LoadPlannerTests.cpp tests/LoadCoordinatorTests.cpp tests/LoadScheduleTests.cpp tests/LoadStreamTests.cpp tests/SseTests.cpp tests/NordnetStreamTests.cpp tests/ChangeThrottleTests.cpp tests/DownloadMeterTests.cpp tests/TopTests.cpp tests/ChartDataTests.cpp tests/SourceStatusTests.cpp)
   target_link_libraries(stocks_tests PRIVATE stocks_lib SQLiteCpp)  # the tests of the file make an old one with it
   add_test(NAME stocks_tests COMMAND stocks_tests)
   set_tests_properties(stocks_tests PROPERTIES TIMEOUT 60)
