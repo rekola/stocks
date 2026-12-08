@@ -265,7 +265,6 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
       chart_busy_ = !chart_busy_;
       chart_refresh_();
     }
-    const bool moving = sampleDownload();
     const bool waiting = flushUpdates();
     if (context_ == Context::Top) {
       requestTopHistory();
@@ -273,7 +272,13 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
       return;
     }
     if (price_popup_.visible()) updatePricePopup(hover_row_, hover_column_);
-    if (table_.tick(seconds) || waiting || moving) app_.requestFrame();
+    if (table_.tick(seconds) || waiting) app_.requestFrame();
+  });
+  // The meter is looked at twice a second, whether or not a frame is due, and a frame is asked for only when it has something to show: data
+  // came since the last reading, or the rate has yet to fall to nothing.
+  app.setBeforeTurn([this] { return downloadWait(); });
+  app.setAfterTurn([this](bool) {
+    if (downloadWait() == 0 && sampleDownload()) app_.requestFrame();
   });
 }
 
@@ -641,19 +646,27 @@ void Browser::showLink() { link_.setText(linkStatusText(app_.backend().linkStatu
 
 void Browser::showDownload() { down_.setText(downloadText(meter_) + "  "); }
 
-// Reads the byte count of every real Http; the meter shows once a half second (and at once when it first moves), and a frame is wanted
-// for as long as data is coming or the rate has yet to fall to nothing.
+// Reads the byte count of every real Http and shows it, from the loop's own turn (once a half second: `downloadWait()` says when). Says whether
+// a frame is wanted to show it: data came since the last reading, or the rate has yet to fall to nothing. A frame that asked for the next for as
+// long as data was coming would never end while a stream is open, and a loop that waits for a reading only a frame takes would spin until the
+// first frame (the window's first frame waits for an idle loop).
 bool Browser::sampleDownload() {
   const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
   const uint64_t total = httpBytesDownloaded();
-  const bool active = total != meter_.total() || meter_.rate() > 0;
   meter_.sample(total, now);
-  if (now - last_download_shown_ >= 0.5 || (active && shown_total_ == 0)) {
-    last_download_shown_ = now;
-    shown_total_ = total;
-    showDownload();
-  }
-  return active;
+  download_active_ = total != shown_total_ || meter_.rate() > 0;
+  last_download_shown_ = now;
+  shown_total_ = total;
+  showDownload();
+  const bool first = !download_shown_;
+  download_shown_ = true;
+  return download_active_ || first;
+}
+
+// How long the loop may wait before the meter is read again, in milliseconds: none once a reading is due, and a reading clears that.
+int Browser::downloadWait() const {
+  const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  return std::max(0, static_cast<int>(std::ceil((last_download_shown_ + kDownloadInterval - now) * 1000)));
 }
 
 void Browser::showHelp() {

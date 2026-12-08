@@ -233,7 +233,7 @@ number, a time that is not a time (a day alone, or a time with an offset, is one
 **How the Yahoo source uses it.** On the first start (the store has no Yahoo edge once its summary files have been read) every row
 becomes an edge at once, with its old price as the price and its own time as the time: a row with an old price, and no request. After
 that the store has them, and the other sources' prices win over an old one. The rows on the screen (and the screen after and before) are
-loaded first, one request each, and then the whole list slowly, the largest first, about four requests a second in all and at most 2,000 a
+loaded first, one request each, and then the whole list slowly, the currency pairs and indices first and then the largest, about four requests a second in all and at most 2,000 a
 pass, a pass every six hours; a row is loaded again a day after it was. A refusal (403, 429) stops it for the session, and a ticker Yahoo has
 nothing for is not asked again that session. `--market MIC|NAME` (repeatable) keeps only that market's rows and `--lists DIR` reads
 another directory.

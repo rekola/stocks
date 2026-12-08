@@ -13,7 +13,7 @@
 //  1. On the FIRST START only (the store has no edge of the dataset, once what it kept has been read) it gives every entry of the list its edge at
 //     once, from the entry's old price: a listing and a placeholder quote, whose time is the list's own for the price. No request, no bar.
 //  2. On demand: the history loader asks YahooHistory for the edges on the screen that have no daily queue (or one a day old).
-//  3. The fill, `load()`: goes through the list in decreasing market value and loads each entry that has no daily queue or an old one, up to a limit of
+//  3. The fill, `load()`: goes through the list, the rows with no market (currency pairs, indices) first, then in decreasing market value, and loads each entry that has no daily queue or an old one, up to a limit of
 //     requests a pass, slowly (YahooSession.h: the requests of 2 and 3 share four a second, and a refusal stops both).
 class YahooSource : public Source {
  public:

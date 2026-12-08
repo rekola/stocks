@@ -6,6 +6,7 @@
 #include "source/InstrumentLists.h"
 
 #include <atomic>
+#include <clocale>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -84,6 +85,25 @@ TEST(the_venues_beyond_the_main_exchanges_are_markets_and_the_same_share_is_a_ro
   CHECK(error.empty() && u.size() == sizeof mics / sizeof *mics);
   for (const ListEntry & e : u) CHECK(!e.market.empty());
   CHECK(u.size() > 1 && u[1].market == "Boerse Stuttgart");
+}
+
+TEST(the_numbers_are_read_whatever_the_locale_says) {
+  // A window toolkit sets the locale, and in one with a decimal comma strtod reads "347.53" as 347 and refuses the rest.
+  const char * previous = std::setlocale(LC_NUMERIC, nullptr);
+  const std::string saved = previous ? previous : "C";
+  bool set = false;
+  for (const char * name : {"de_DE.UTF-8", "de_DE.utf8", "fi_FI.UTF-8", "fi_FI.utf8", "fr_FR.UTF-8", "fr_FR.utf8"})
+    if (std::setlocale(LC_NUMERIC, name)) {
+      set = true;
+      break;
+    }
+  TempDirectory dir;
+  dir.write("x.csv", std::string(kHeader) + "company,NOKIA,EUR,Nokia,NOKIA.HE,FI0009000681,XHEL,41479998087,347.53,2026-12-04T12:00:00Z\n");
+  std::string error;
+  const InstrumentList u = loadInstrumentLists(dir.path, error);
+  std::setlocale(LC_NUMERIC, saved.c_str());
+  CHECK(error.empty() && u.size() == 1 && u[0].price == 347.53 && u[0].cap == 41479998087.0);
+  (void)set;  // where no such locale is installed the test still runs, in the C one
 }
 
 TEST(a_wrong_list_is_refused_with_where_it_is_wrong) {

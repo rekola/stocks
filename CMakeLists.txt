@@ -105,7 +105,7 @@ target_link_libraries(stocks_market_client PUBLIC stocks_model stocks_nodes stoc
 # the data directory is: apart from the browser, so that the market-data server makes its instruments in exactly the same way as the application.
 add_library(stocks_nodes STATIC src/source/InstrumentLists.cpp src/source/KnownMarkets.cpp src/source/DataDirectory.cpp)
 target_include_directories(stocks_nodes PUBLIC src)
-target_link_libraries(stocks_nodes PUBLIC stocks_model)
+target_link_libraries(stocks_nodes PUBLIC cellui stocks_model)  # cellui: its number parsing, which never reads the locale
 target_compile_definitions(stocks_nodes PUBLIC STOCKS_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
 # The sources (the adapters of the providers, what runs them and what loads their history) and the one list that names them (src/Sources.h): apart from the

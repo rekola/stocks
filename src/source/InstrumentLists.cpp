@@ -5,6 +5,8 @@
 #include "source/DataDirectory.h"
 #include "source/KnownMarkets.h"
 
+#include <cellui/NumberParse.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -80,9 +82,10 @@ std::string isoTimestampOf(Timestamp t) {
 
 std::optional<double> parseNumber(const std::string & text) {
   if (text.empty()) return std::nullopt;
-  char * end = nullptr;
-  const double v = std::strtod(text.c_str(), &end);
-  if (end != text.c_str() + text.size() || !std::isfinite(v)) return std::nullopt;
+  // cellui::parseFloat, not strtod: the window toolkit sets the locale, and strtod would stop at the point in one with a decimal comma.
+  double v = 0;
+  const auto parsed = cellui::parseFloat(text.data(), text.data() + text.size(), v);
+  if (parsed.ec != std::errc() || parsed.ptr != text.data() + text.size() || !std::isfinite(v)) return std::nullopt;
   return v;
 }
 
