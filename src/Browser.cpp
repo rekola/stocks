@@ -1,3 +1,4 @@
+#include <cstring>
 #include "source/Http.h"
 #include "Browser.h"
 #include "load/Watched.h"
@@ -54,18 +55,6 @@ constexpr Preset kPresets[] = {
     {"Physical", "show-physical", kOffExchange, InstrumentKind::Commodity},
     {"All", "show-all", nullptr, {}, nullptr, true, Quotes::Size::MarketCap},
     {"Watchlist", "show-watchlist", nullptr, {}, "watchlist", true, Quotes::Size::MarketCap}};
-
-// What the Top context ranks: a preset is the groups of its kinds, of every market (the numbers are what the markets say together) or, with a market, of that
-// market alone (the numbers and the card are that market's). The kinds that have a price that moves like a company's; a rate is never ranked (Top.h).
-constexpr Preset kTopPresets[] = {
-    {"Stocks", "show-top-stocks", nullptr, InstrumentKind::Company},
-    {"Nasdaq Helsinki", "show-top-nasdaq-helsinki", "XHEL", InstrumentKind::Company},
-    {"ETFs", "show-top-etfs", nullptr, InstrumentKind::Etf},
-    {"Funds", "show-top-funds", nullptr, InstrumentKind::Fund},
-    {"Crypto", "show-top-crypto", nullptr, InstrumentKind::Crypto},
-    {"Commodities", "show-top-commodities", nullptr, InstrumentKind::Commodity, nullptr, false, Quotes::Size::None, kOffExchange},
-    {"Indices", "show-top-indices", nullptr, InstrumentKind::Index},
-    {"All", "show-top-all"}};
 
 // The lists the user keeps, each a code (what the store keeps its edges under) and a name. A row is put on one from its menu, and the
 // list is shown by the preset that names it (kPresets): a new list is a line here and a line there, and the menu, the commands
@@ -213,7 +202,7 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     showTag(i);
     table_.select(0);
     if (context_ == Context::News) status_.setMessage(std::string("Showing ") + kNewsPresets[i].tag + " news");
-    else if (context_ == Context::Top) status_.setMessage(std::string("Showing Top: ") + kTopPresets[i].tag);
+    else if (context_ == Context::Top) status_.setMessage(std::string("Showing Top: ") + kPresets[i].tag);
     else if (context_ == Context::Markets) status_.setMessage(std::string("Showing ") + kPresets[i].tag);
     else if (const auto positions = std::dynamic_pointer_cast<Positions>(table_.model())) status_.setMessage(positions->summary());
   });
@@ -653,7 +642,7 @@ void Browser::layout(int rows, int cols) {
   layoutColumns(lines + 2, 0, 1, cols, {{.widget = &hint_, .fill = 1}});  // the first row under the heading
   if (top) {
     // As many cards as fill two rows of the width: another width has another number, so the page is made again.
-    if (shown_top_ >= 0 && top_count_ != 2 * cellui::CardView::columnsFor(top_.getDim().second)) showTop(shown_top_);
+    if (shown_top_ >= 0 && top_count_ != cellui::CardView::columnsFor(top_.getDim().second)) showTop(shown_top_);
     else top_.redraw();
   }
   layoutColumns(rows - 2, 0, 1, cols, {{.widget = &info_, .fill = 1}, {.widget = &down_, .size = std::min(kDownCols, cols / 4)}, {.widget = &link_, .size = std::min(kLinkCols, cols / 2)}});
@@ -776,7 +765,7 @@ void Browser::openTopChart(int section, int index) {
     status_.setMessage("No card selected");
     return;
   }
-  const Preset & preset = kTopPresets[static_cast<size_t>(std::max(0, shown_top_))];
+  const Preset & preset = kPresets[static_cast<size_t>(std::max(0, shown_top_))];
   auto build = [&](int s, int i, std::string & why) -> std::optional<cellui::ChartData> {
     const std::optional<EdgeKey> edge = topEdge(s, i);
     if (!edge) return std::nullopt;
@@ -800,7 +789,7 @@ void Browser::openTopChart(int section, int index) {
     if (std::optional<cellui::ChartData> now = build(section, at, unused)) chart.update(std::move(*now));
   };
   chart.onStep = [&](int delta) {
-    for (int i = at + delta; i >= 0 && i < static_cast<int>(top_lists_.best[static_cast<size_t>(section)].size()); i += delta) {
+    for (int i = at + delta; i >= 0 && i < static_cast<int>(top_lists_.best[static_cast<size_t>(section)].size() + top_lists_.worst[static_cast<size_t>(section)].size()); i += delta) {
       std::string unused;
       if (std::optional<cellui::ChartData> next = build(section, i, unused)) {
         at = i;
@@ -875,7 +864,7 @@ void Browser::showTopInfo(const EdgeKey & edge) {
   auto snapshot = store_->snapshot();
   std::string label = snapshot->ticker(edge.base);
   if (label.empty()) label = snapshot->name(edge.base);
-  const Preset & preset = kTopPresets[static_cast<size_t>(std::max(0, shown_top_))];
+  const Preset & preset = kPresets[static_cast<size_t>(std::max(0, shown_top_))];
   const Mix mix = mixOf(*snapshot, groupOf(edge), {}, preset.mic ? snapshot->findMarket(preset.mic) : std::nullopt, clock_ ? clock_() : 0);
   AttributeModal modal(app_.widgets(), app_.root(), app_.backend().eventLoop(), "Info: " + label, snapshot, buildInfo(*snapshot, edge, &mix));
   app_.requestFrame();
@@ -953,7 +942,7 @@ void Browser::showTag(int i) {
 }
 
 void Browser::showTop(int i) {
-  shown_top_ = std::clamp(i, 0, static_cast<int>(std::size(kTopPresets)) - 1);
+  shown_top_ = std::clamp(i, 0, static_cast<int>(std::size(kPresets)) - 1);
   top_.cards().reset();
   refreshTop(store_->snapshot());
 }
@@ -962,9 +951,9 @@ void Browser::showTop(int i) {
 // or one market's where the preset is of one (Cards.h); the cursor stays on its place.
 void Browser::refreshTop(std::shared_ptr<const Snapshot> snapshot) {
   if (shown_top_ < 0) return;
-  const Preset & preset = kTopPresets[static_cast<size_t>(shown_top_)];
+  const Preset & preset = kPresets[static_cast<size_t>(shown_top_)];
   const std::optional<MarketId> market = preset.mic ? snapshot->findMarket(preset.mic) : std::nullopt;
-  top_count_ = 2 * cellui::CardView::columnsFor(top_.getDim().second);
+  top_count_ = cellui::CardView::columnsFor(top_.getDim().second);
   top_lists_ = topPerformers(*snapshot, edgesOf(*snapshot, preset), static_cast<size_t>(top_count_), {market, {}, clock_});
   const CardScope scope{market, {}, clock_};
   std::vector<cellui::CardSection> sections;
@@ -974,7 +963,10 @@ void Browser::refreshTop(std::shared_ptr<const Snapshot> snapshot) {
     cellui::CardSection section;
     section.heading = info(period).trace;
     section.note = top_lists_.best[p].empty() ? "no numbers for this period yet" : "of " + std::to_string(top_lists_.ranked[p]);
-    for (const Performer & performer : top_lists_.best[p]) {
+    section.break_at = static_cast<int>(top_lists_.best[p].size());  // the winners are the first row, the losers the second
+    std::vector<Performer> shown = top_lists_.best[p];
+    shown.insert(shown.end(), top_lists_.worst[p].begin(), top_lists_.worst[p].end());
+    for (const Performer & performer : shown) {
       const Mix mix = mixOf(*snapshot, groupOf(performer.edge), scope.filter, market, clock_ ? clock_() : 0);
       section.cards.push_back(cardOf(*snapshot, performer.edge, period, scope, &mix));
       // The bars of every dataset that makes the card are what its line and its change are made from.
@@ -993,8 +985,11 @@ void Browser::refreshTop(std::shared_ptr<const Snapshot> snapshot) {
 std::optional<EdgeKey> Browser::topEdge(int section, int index) const {
   if (section < 0 || section >= static_cast<int>(kPeriodCount) || index < 0) return std::nullopt;
   const auto & best = top_lists_.best[static_cast<size_t>(section)];
-  if (index >= static_cast<int>(best.size())) return std::nullopt;
-  return best[static_cast<size_t>(index)].edge;
+  const auto & worst = top_lists_.worst[static_cast<size_t>(section)];
+  if (index < static_cast<int>(best.size())) return best[static_cast<size_t>(index)].edge;
+  const size_t j = static_cast<size_t>(index) - best.size();
+  if (j >= worst.size()) return std::nullopt;
+  return worst[j].edge;
 }
 
 // What the loader is asked for while the page is shown: the cards' members for the periods they are in, again each minute as the table does.
@@ -1098,11 +1093,11 @@ void Browser::enterContext() {
   top_.show(top);
   if (top) {
     std::vector<std::string> tags;
-    for (const Preset & preset : kTopPresets) tags.push_back(preset.tag);
+    for (const Preset & preset : kPresets) tags.push_back(preset.tag);
     tags_.setTags(std::move(tags));
     shown_top_ = -1;  // laid out, and then shown whole
     layout(app_.rows(), app_.cols());
-    const int tag = std::clamp(v.tag, 0, static_cast<int>(std::size(kTopPresets)) - 1);
+    const int tag = std::clamp(v.tag, 0, static_cast<int>(std::size(kPresets)) - 1);
     tags_.select(tag);
     showTop(tag);
   } else if (context_ == Context::Markets) {
@@ -1133,7 +1128,7 @@ void Browser::enterContext() {
   showEmptyHint();
   if (!top) layout(app_.rows(), app_.cols());  // the table is the one in its place again
   app_.input().setFocus(top ? static_cast<cellui::Widget *>(&top_) : &table_);
-  if (top) status_.setMessage(std::string("Showing Top: ") + kTopPresets[static_cast<size_t>(tags_.selected())].tag);
+  if (top) status_.setMessage(std::string("Showing Top: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
   else if (context_ == Context::Markets) status_.setMessage(std::string("Showing Markets: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
   else if (context_ == Context::News) status_.setMessage(std::string("Showing News: ") + kNewsPresets[static_cast<size_t>(tags_.selected())].tag);
   else if (auto positions = std::dynamic_pointer_cast<Positions>(table_.model()); positions && portfolio_.valid()) status_.setMessage(positions->summary());
@@ -1263,8 +1258,9 @@ void Browser::defineCommands() {
       tags_.select(static_cast<int>(i));
     });
   }
-  for (size_t i = 0; i < std::size(kTopPresets); i++) {
-    commands.define(kTopPresets[i].command, std::string("Show the top performers of ") + kTopPresets[i].tag + " over every period, as cards", [this, i] {
+  for (size_t i = 0; i < std::size(kPresets); i++) {
+    // The Top context has the same presets as Markets: show-nasdaq-helsinki is show-top-nasdaq-helsinki there.
+    commands.define(std::string("show-top-") + (kPresets[i].command + std::strlen("show-")), std::string("Show the top performers of ") + kPresets[i].tag + " over every period, as cards", [this, i] {
       showContext(Context::Top);
       tags_.select(static_cast<int>(i));
     });
