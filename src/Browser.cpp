@@ -484,7 +484,7 @@ void Browser::updatePricePopup(int row, int column) {
   const int line = (position - table_.firstVisiblePosition()) * table_.rowHeight();
   const auto snapshot = store_->snapshot();
   const auto lines = priceLines(*snapshot, mix, [&](double v) { return quotes->priceText(row, v); }, clock_ ? clock_() : systemNow());
-  price_popup_.show(table_.getPosition().first + 1 + line, table_.columnSpan(column).first, priceTable(lines));
+  price_popup_.show(table_.screenPosition().first + 1 + line, table_.columnSpan(column).first, priceTable(lines));
 }
 
 void Browser::refresh() {
@@ -1163,7 +1163,7 @@ std::string Browser::rowLabel(int row) const {
 // Where the menu button of a model row is on the screen: its line in the table (the heading is the first line), and the table's last
 // column but one (the button is the last cell of a row). A row out of view is taken to be on the first line.
 std::pair<int, int> Browser::menuAnchor(int row) const {
-  const auto [top, left] = table_.getPosition();
+  const auto [top, left] = table_.screenPosition();
   const int first = table_.firstVisiblePosition(), count = table_.visibleRows();
   int line = 0;
   for (int p = first; p < first + count; p++)

@@ -27,9 +27,8 @@ class TopPage : public cellui::Widget {
   cellui::Signal<int, int> activated;  // section, index of the card
 
  private:
-  // Where the cards are on the plane the widget's own is the parent of, and a screen cell as the cards count it.
+  // The cards fill the page's own plane.
   void place();
-  std::pair<int, int> toArea(int screen_row, int screen_col) const;
 
   cellui::CardView cards_;
   bool focused_ = false;
