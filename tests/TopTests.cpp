@@ -101,6 +101,27 @@ TEST(a_source_s_number_for_a_period_older_than_the_instrument_is_no_change_and_t
   CHECK(groupChange(*later, mixOf(*later, groupOf(old), {}, std::nullopt, 0), Period::Year10) == 3895100);
 }
 
+TEST(an_instrument_s_start_day_says_which_periods_it_is_too_young_for_whatever_a_source_says) {
+  World w;
+  for (const EdgeKey & e : w.edges) w.store->setQuote(e, {150, 149, 151, (kToday - kUnixEpochDayNumber) * 86400 + 50000});
+  const EdgeKey young = w.edges[3], old = w.edges[4];
+  Changes said;
+  said.pct[static_cast<size_t>(Period::Year)] = 40;
+  said.pct[static_cast<size_t>(Period::Year10)] = 3895100;
+  w.store->setChanges(young, said);
+  w.store->setChanges(old, said);
+  w.store->setAttribute(young.base, {predicate::startDay, int64_t{kToday - 400}});  // 13 months old
+  w.store->setAttribute(old.base, {predicate::startDay, int64_t{dayNumber(2000, 1, 3)}});
+  const auto s = w.snap();
+  CHECK(startDayOf(*s, young.base) == kToday - 400 && startDayOf(*s, w.stocks[0]) == std::nullopt);
+  const auto change = [&](const EdgeKey & e, Period p) { return groupChange(*s, mixOf(*s, groupOf(e), {}, std::nullopt, 0), p); };
+  CHECK(change(young, Period::Year) == 40);              // it has lived the year
+  CHECK(!isDefined(change(young, Period::Year10)));      // and not ten
+  CHECK(!isDefined(change(young, Period::Year3)));
+  CHECK(change(old, Period::Year10) == 3895100);         // an old one keeps what is said
+  CHECK(isDefined(change(young, Period::Month)));        // the bars do the short ones
+}
+
 TEST(a_period_the_bars_do_not_cover_has_no_performers_and_is_ranked_of_none) {
   World w;
   const TopLists top = topPerformers(*w.snap(), w.edges, 4);

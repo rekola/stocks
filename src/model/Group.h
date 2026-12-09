@@ -75,6 +75,10 @@ struct Mix {
 };
 Mix mixOf(const Snapshot &, const GroupKey &, const DatasetFilter & filter = {}, std::optional<MarketId> market = std::nullopt, Timestamp now = 0);  // now 0: `systemNow()`
 
+// The day the instrument began (`predicate::startDay`: a share's first trade, a fund's inception, a product's first trading day), as a day number; none where no
+// source has said one. A property of the instrument, whatever listing says it.
+std::optional<int64_t> startDayOf(const Snapshot &, InstrumentId);
+
 // The change of a group over a period, in the unit of `PeriodView::change()`: `combine` of the used members' own changes
 // (`Snapshot::changes`); undefined where none says one.
 double groupChange(const Snapshot &, const GroupKey &, Period, const DatasetFilter & filter = {});

@@ -130,7 +130,7 @@ void storeDaily(Batch & b, const EdgeKey & edge, Listing listing, const DailyCha
   listing.key = edge;
   if (!chart.type.empty()) listing.type = chart.type;
   std::vector<Attribute> said;
-  if (chart.firstTradeDay) said.push_back({predicate::firstTradeDay, *chart.firstTradeDay});
+  if (chart.firstTradeDay) said.push_back({predicate::startDay, *chart.firstTradeDay});
   b.setRanges(edge, chart.ranges);
   if (!chart.timezone.empty()) b.setAttribute(edge.market, {predicate::timezone, chart.timezone});
   b.setListing(listing);

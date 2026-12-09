@@ -22,7 +22,7 @@ struct ShownValue {
 };
 
 // The value as shown: by its alternative (a visitor, so a new alternative of Value does not compile until it is handled
-// here), and a whole number of a day predicate ("report-day", "first-trade-day") as a date. A node is shown as the name
+// here), and a whole number of a day predicate ("report-day", "start-day") as a date. A node is shown as the name
 // the snapshot says of it (else its symbol, else its key as text).
 ShownValue showValue(const Snapshot & snapshot, const std::string & predicate, const Value & value);
 

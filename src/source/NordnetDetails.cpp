@@ -138,7 +138,7 @@ bool NordnetDetails::parseFund(const std::string & body, std::vector<Attribute> 
   text(j, {"dividend", "distributionType"}, "distribution", said);
   text(j, {"fundCompany", "name"}, "admin-company", said);
   text(j, {"fundCompany", "homepage"}, "admin-company-website", said);
-  day(j, {"inceptionDate"}, "start-day", said);
+  day(j, {"inceptionDate"}, predicate::startDay, said);
   flag(j, {"ucits"}, "ucits", said);
   real(j, {"tradingInfo", "minInvestment", "value"}, "min-investment", said);
   if (const json * stats = member(j, "risksStatistics")) {
