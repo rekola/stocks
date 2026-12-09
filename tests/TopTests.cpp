@@ -77,6 +77,30 @@ TEST(the_worst_performers_are_the_other_end_of_the_order_worst_first_and_never_a
   CHECK(two.worst[month][0].change < two.worst[month][1].change);
 }
 
+TEST(a_source_s_number_for_a_period_older_than_the_instrument_is_no_change_and_the_group_is_not_ranked_for_it) {
+  World w;
+  // A source says a rise of millions of per cent over ten years for the worst stock; it has weekly bars that start only a few weeks back (a young listing), which is what the card's line is made of.
+  const EdgeKey young = w.edges[2];
+  std::vector<Candle> weeks;
+  for (int i = 0; i < 12; i++) weeks.push_back({weekStart(kToday - 77 + i * 7), 100, 100, 100, 100 - i, 1000});
+  w.store->appendCandles(young, Resolution::Week, weeks);
+  Changes said;
+  said.pct[static_cast<size_t>(Period::Year10)] = 3895100;
+  w.store->setChanges(young, said);
+  const auto snapshot = w.snap();
+  const Mix mix = mixOf(*snapshot, groupOf(young), {}, std::nullopt, 0);
+  CHECK(!isDefined(groupChange(*snapshot, mix, Period::Year10)));
+  const TopLists top = topPerformers(*snapshot, w.edges, 4);
+  for (const Performer & p : top.best[static_cast<size_t>(Period::Year10)]) CHECK(p.edge.base != w.stocks[2]);
+  for (const Performer & p : top.worst[static_cast<size_t>(Period::Year10)]) CHECK(p.edge.base != w.stocks[2]);
+  CHECK(top.best[static_cast<size_t>(Period::Month)].size() == 4);  // the periods the bars do cover are as before
+  // With no bars of the year at all (nothing loaded yet) the source's number is all there is.
+  const EdgeKey old = w.edges[3];
+  w.store->setChanges(old, said);
+  const auto later = w.snap();
+  CHECK(groupChange(*later, mixOf(*later, groupOf(old), {}, std::nullopt, 0), Period::Year10) == 3895100);
+}
+
 TEST(a_period_the_bars_do_not_cover_has_no_performers_and_is_ranked_of_none) {
   World w;
   const TopLists top = topPerformers(*w.snap(), w.edges, 4);

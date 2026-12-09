@@ -143,10 +143,31 @@ std::vector<const Member *> membersWith(const Mix & mix, Has has) {
 
 }  // namespace
 
+namespace {
+
+// Whether the group is younger than the period: the bars of its members that were read for it start too late to measure the change from and none of them
+// reaches back far enough. Whatever a source says for such a period is not of this instrument's own life (Nordnet gives the ten years of a listing of five
+// as 3895100 %), and the line drawn beside it is a part of the period only; a period no member has bars for says nothing about it (the loader has not got
+// there, or only a list says the number), so the source's number is all there is.
+bool youngerThan(const Snapshot & snapshot, const Mix & mix, Period period) {
+  if (period != Period::Year3 && period != Period::Year10) return false;  // the periods whose bars only a history load brings: shorter ones are also made of bars a run has seen live
+  bool partial = false;
+  for (const Member & m : mix.members) {
+    if (m.state != MemberState::Used && m.state != MemberState::Behind && m.state != MemberState::Stale) continue;
+    const PeriodView v = periodView(snapshot, m.edge, period, false);
+    if (isDefined(v.base)) return false;
+    partial = partial || v.span < 1.0;
+  }
+  return partial;
+}
+
+}  // namespace
+
 double groupChange(const Snapshot & snapshot, const Mix & mix, Period period) {
   std::vector<double> changes;
   for (const Member * m : membersWith(mix, [&](const Member & x) { return isDefined(snapshot.changes(x.edge).pct[static_cast<size_t>(period)]); }))
     changes.push_back(snapshot.changes(m->edge).pct[static_cast<size_t>(period)]);
+  if (!changes.empty() && youngerThan(snapshot, mix, period)) return kUndefined;
   return combine(changes);
 }
 
