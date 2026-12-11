@@ -9,6 +9,7 @@
 
 #include <unistd.h>
 
+#include <format>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -165,10 +166,8 @@ class FakeSite : public Http {
       const int64_t days = est >= 0 ? est / 86400 : -((-est + 86399) / 86400);
       const Date d = civilFromUnixDays(days);
       const int rest = static_cast<int>(est - days * 86400);
-      char line[96];
-      std::snprintf(line, sizeof line, "%04d%02u%02u %02d%02d%02d;%.6f;%.6f;%.6f;%.6f;0\n", d.year, d.month, d.day, rest / 3600, rest % 3600 / 60, rest % 60,
-                    m.open, m.high, m.low, m.close);
-      csv += line;
+      csv += std::format("{:04}{:02}{:02} {:02}{:02}{:02};{:.6f};{:.6f};{:.6f};{:.6f};0\n", d.year, static_cast<unsigned>(d.month), static_cast<unsigned>(d.day),
+                         rest / 3600, rest % 3600 / 60, rest % 60, m.open, m.high, m.low, m.close);
     }
     return csv;
   }

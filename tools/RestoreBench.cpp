@@ -17,6 +17,7 @@
 #include "model/SqliteSummaryStore.h"
 #endif
 
+#include <format>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -55,8 +56,8 @@ struct Frames {
     std::sort(late.begin(), late.end());
     std::sort(work.begin(), work.end());
     const auto at = [](const std::vector<double> & v, double q) { return v[static_cast<size_t>(q * static_cast<double>(v.size() - 1))]; };
-    std::printf("  UI %-8s %zu frames: woke late p50 %.2f p99 %.2f max %.2f ms; frame took p50 %.3f p99 %.3f max %.3f ms\n", what, late.size(), at(late, .5), at(late, .99),
-                late.back(), at(work, .5), at(work, .99), work.back());
+    std::fputs(std::format("  UI {:<8} {} frames: woke late p50 {:.2f} p99 {:.2f} max {:.2f} ms; frame took p50 {:.3f} p99 {:.3f} max {:.3f} ms\n", what, late.size(),
+                           at(late, .5), at(late, .99), late.back(), at(work, .5), at(work, .99), work.back()).c_str(), stdout);
   }
 };
 
@@ -121,7 +122,7 @@ int main(int argc, char ** argv) {
     rest.changed.push_back(StoredFact{marketKey("XHEL")->value, predicate::name, std::string("Nasdaq Helsinki"), 1});
     rest.changed.push_back(StoredFact{datasetKey("nordnet")->value, predicate::name, std::string("Nordnet"), 1});
     store->apply(rest);
-    std::printf("made %d facts in %.0f ms\n", instruments * 25, since(t));
+    std::fputs(std::format("made {} facts in {:.0f} ms\n", instruments * 25, since(t)).c_str(), stdout);
   }
 #ifndef STOCKS_RESTORE_BENCH_BASELINE
   const fs::path summaries = dir / "summaries";
@@ -151,7 +152,7 @@ int main(int argc, char ** argv) {
       }
       store->apply(batch);
     }
-    std::printf("made %d edges in %.0f ms\n", edges, since(t));
+    std::fputs(std::format("made {} edges in {:.0f} ms\n", edges, since(t)).c_str(), stdout);
   }
 #endif
 
@@ -195,8 +196,8 @@ int main(int argc, char ** argv) {
   const auto parts = Clock::now();
   const size_t read = openSqliteFactStore(factsFile)->loadAll().size();  // for reference: what reading the facts alone costs
   const double readAll = since(parts);
-  std::printf("%d facts, %d edges: made %.0f ms, first row %s ms, restored %.0f ms; %zu instruments, %zu rows, %zu MiB resident\n", instruments * 25, edges, made,
-              first < 0 ? "-" : std::to_string(static_cast<int>(first)).c_str(), restored, s->nodeCount(NodeType::Instrument), s->quoteRowCount(), residentKiB() / 1024);
-  std::printf("(reading the %zu facts from the file alone: %.0f ms)\n", read, readAll);
+  std::fputs(std::format("{} facts, {} edges: made {:.0f} ms, first row {} ms, restored {:.0f} ms; {} instruments, {} rows, {} MiB resident\n", instruments * 25, edges, made,
+                         first < 0 ? "-" : std::to_string(static_cast<int>(first)), restored, s->nodeCount(NodeType::Instrument), s->quoteRowCount(), residentKiB() / 1024).c_str(), stdout);
+  std::fputs(std::format("(reading the {} facts from the file alone: {:.0f} ms)\n", read, readAll).c_str(), stdout);
   return 0;
 }

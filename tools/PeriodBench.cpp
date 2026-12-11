@@ -10,6 +10,7 @@
 #include "model/Dates.h"
 #include "model/Isin.h"
 
+#include <format>
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -63,7 +64,7 @@ int main(int argc, char ** argv) {
   const double listing = since(t);
   t = Clock::now();
   Quotes quotes(snapshot, keys);
-  std::printf("build (list %.1f ms, rows %.1f ms)\n", listing, since(t));
+  std::fputs(std::format("build (list {:.1f} ms, rows {:.1f} ms)\n", listing, since(t)).c_str(), stdout);
 
   // A sort: the order of the rows by a column, as the table does it (the keys read once, then compares).
   auto sorted = [&](int column) {
@@ -76,7 +77,7 @@ int main(int argc, char ** argv) {
   t = Clock::now();
   quotes.reset(snapshot, allQuoteEdges(*snapshot));
   sorted(Quotes::PRICE);
-  std::printf("reference: refresh sorted by Price %.1f ms\n", since(t));
+  std::fputs(std::format("reference: refresh sorted by Price {:.1f} ms\n", since(t)).c_str(), stdout);
   for (size_t p = 0; p < kPeriodCount; p++) {
     const Period period = static_cast<Period>(p);
     // Choosing the period.
@@ -104,7 +105,7 @@ int main(int argc, char ** argv) {
               quotes.color(r, Quotes::HISTORY).has_value() + quotes.text(r, Quotes::PRICE).size();
     }
     const double frame = since(t);
-    std::printf("%-7s period %.3f ms, sorted by Change %.1f ms | refresh %.1f ms, sorted by Change %.1f ms | frame of %d rows %.3f ms (%zu)\n",
-                info(period).id, choose, chooseSorted, refresh, refreshSorted, shown, frame, sink);
+    std::fputs(std::format("{:<7} period {:.3f} ms, sorted by Change {:.1f} ms | refresh {:.1f} ms, sorted by Change {:.1f} ms | frame of {} rows {:.3f} ms ({})\n",
+                           info(period).id, choose, chooseSorted, refresh, refreshSorted, shown, frame, sink).c_str(), stdout);
   }
 }

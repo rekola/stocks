@@ -1,5 +1,6 @@
 #pragma once
 
+#include <format>
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -46,10 +47,8 @@ inline std::string byteCountText(double bytes) {
     bytes /= 1000;
     u++;
   }
-  char buf[32];
   const int decimals = u == 0 ? 0 : bytes < 9.995 ? 2 : bytes < 99.95 ? 1 : 0;
-  std::snprintf(buf, sizeof buf, "%.*f %s", decimals, bytes, units[u]);
-  return buf;
+  return std::format("{:.{}f} {}", bytes, decimals, units[u]);
 }
 
 // "Down: 1.20 MB/s, 340 MB in all".
