@@ -7,6 +7,7 @@
 #include <cellui/Application.h>
 #include <cellui/TestBackend.h>
 
+#include <format>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -52,10 +53,10 @@ int main(int argc, char ** argv) {
     app->handle(cellui::BackendEvent::makeInput(cellui::keyInput(cellui::Key::PageDown, 0, cellui::Input::Kind::PRESS)));
     app->present();
   }
-  std::printf("PageDown + present: %.2f ms each\n", since(t) / 20);
+  std::fputs(std::format("PageDown + present: {:.2f} ms each\n", since(t) / 20).c_str(), stdout);
   t = Clock::now();
   for (int i = 0; i < 20; i++) app->present();
-  std::printf("present again: %.2f ms each\n", since(t) / 20);
+  std::fputs(std::format("present again: {:.2f} ms each\n", since(t) / 20).c_str(), stdout);
   // News: a full screen of headlines, scrolled by the key and by the wheel's steps.
   {
     std::vector<NewsItem> items;
@@ -76,13 +77,13 @@ int main(int argc, char ** argv) {
       app->handle(cellui::BackendEvent::makeInput(cellui::keyInput(cellui::Key::Down, 0, cellui::Input::Kind::PRESS)));
       app->present();
     }
-    std::printf("news Down + present: %.2f ms each\n", since(t) / 40);
+    std::fputs(std::format("news Down + present: {:.2f} ms each\n", since(t) / 40).c_str(), stdout);
     t = Clock::now();
     for (int i = 0; i < 20; i++) {
       app->handle(cellui::BackendEvent::makeInput(cellui::keyInput(cellui::Key::PageDown, 0, cellui::Input::Kind::PRESS)));
       app->present();
     }
-    std::printf("news PageDown + present: %.2f ms each\n", since(t) / 20);
+    std::fputs(std::format("news PageDown + present: {:.2f} ms each\n", since(t) / 20).c_str(), stdout);
   }
   for (int round = 0; round < 3; round++) {
     // a source adds a bar to one row, then the UI hears of it
@@ -95,7 +96,7 @@ int main(int argc, char ** argv) {
     const double post = since(t);
     t = Clock::now();
     app->present();
-    std::printf("store change: post %.2f ms, present %.2f ms\n", post, since(t));
+    std::fputs(std::format("store change: post {:.2f} ms, present {:.2f} ms\n", post, since(t)).c_str(), stdout);
   }
   (void)backend;
 }

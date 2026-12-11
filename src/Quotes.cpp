@@ -95,7 +95,7 @@ std::string wholeDigits(double v) {
 std::string fixed(double v, int decimals, bool sign) {
   // No value, no text.
   if (!std::isfinite(v)) return "";
-  // Whole numbers only: printf's %f writes the locale's decimal point, and a window toolkit sets the locale (a
+  // Whole numbers only: a locale-aware formatter writes the locale's decimal point, and a window toolkit sets the locale (a
   // decimal comma then reads back as another number when the table sorts).
   const double magnitude = std::abs(v);
   constexpr double kLimit = 9007199254740992.0;  // 2^53: from here a double is a whole number, and below it times a power of ten is exact enough
