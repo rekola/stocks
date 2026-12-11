@@ -5,9 +5,9 @@
 #include "source/KnownMarkets.h"
 #include "source/LeftOut.h"
 
-#include <cellui/NumberParse.h>
 #include <pugixml.hpp>
 
+#include <charconv>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -51,10 +51,10 @@ std::optional<double> rateOf(std::string text) {
   std::replace(text.begin(), text.end(), ',', '.');
   text.erase(std::remove(text.begin(), text.end(), ' '), text.end());
   if (text.empty()) return std::nullopt;
-  // cellui::parseFloat, not strtod: the window toolkit sets the locale, and strtod would stop at the point in one with a decimal comma.
+  // std::from_chars, not strtod: the window toolkit sets the locale, and strtod would stop at the point in one with a decimal comma.
   double v = 0;
   const char * last = text.data() + text.size();
-  const auto parsed = cellui::parseFloat(text.data(), last, v);
+  const auto parsed = std::from_chars(text.data(), last, v);
   if (parsed.ec != std::errc() || parsed.ptr != last || !std::isfinite(v)) return std::nullopt;
   return v;
 }

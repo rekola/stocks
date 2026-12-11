@@ -163,6 +163,8 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME stocks_rekey_isin COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/rekey_isin.py --selftest)
   set_tests_properties(stocks_rekey_isin PROPERTIES PASS_REGULAR_EXPRESSION "rekey_isin: ok")
+  # No text-to-float conversion that consults the locale (strtod, atof, scanf %f ...): use std::from_chars.
+  add_test(NAME stocks_no_locale_numbers COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_no_locale_numbers.py)
 endif()
 
 # The browser on a test display: keys in, what it shows out. cellui's test display

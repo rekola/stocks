@@ -2,6 +2,7 @@
 
 #include <mysql.h>
 
+#include <charconv>
 #include <cstring>
 
 namespace maria {
@@ -251,7 +252,9 @@ double Column::getDouble() const {
   if (c.isNull) return 0;
   if (c.kind == Cell::Real) return c.real;
   if (c.kind == Cell::Integer) return static_cast<double>(c.integer);
-  return std::strtod(std::string(c.bytes.data(), c.length).c_str(), nullptr);
+  double value = 0;
+  std::from_chars(c.bytes.data(), c.bytes.data() + c.length, value);  // never the locale
+  return value;
 }
 std::string Column::getString() const {
   const Cell & c = statement_->impl().cells[index_];

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <set>
@@ -61,9 +62,10 @@ bool number(const json & v, double & out) {
   if (v.is_string()) {
     const std::string s = v.get<std::string>();
     if (s.empty()) return false;
-    char * end = nullptr;
-    out = std::strtod(s.c_str(), &end);
-    return end == s.c_str() + s.size() && std::isfinite(out);
+    const char * first = s.data() + (s[0] == '+' ? 1 : 0);
+    const char * last = s.data() + s.size();
+    const auto parsed = std::from_chars(first, last, out);
+    return first != last && parsed.ec == std::errc() && parsed.ptr == last && std::isfinite(out);
   }
   return false;
 }
@@ -607,9 +609,9 @@ bool parseTime(const std::string & in, Timestamp & out) {
   const std::string s = in.substr(a, b - a);
   if (s.empty()) return false;
   if (std::all_of(s.begin(), s.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)) || c == '.'; })) {
-    char * end = nullptr;
-    const double d = std::strtod(s.c_str(), &end);
-    if (end != s.c_str() + s.size() || !std::isfinite(d) || d <= 0) return false;
+    double d = 0;
+    const auto parsed = std::from_chars(s.data(), s.data() + s.size(), d);
+    if (parsed.ec != std::errc() || parsed.ptr != s.data() + s.size() || !std::isfinite(d) || d <= 0) return false;
     out = ofNumber(d);
     return true;
   }
