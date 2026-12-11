@@ -6,6 +6,7 @@
 #include "source/MetalSource.h"
 #include "source/SchemaFile.h"
 
+#include <format>
 #include <optional>
 #include <set>
 
@@ -39,9 +40,7 @@ std::string iso(Timestamp t) {
 }
 
 std::string bar(Timestamp start, Timestamp end, double open, double high, double low, double close) {
-  char text[400];
-  std::snprintf(text, sizeof text, R"({"open":%g,"close":%g,"high":%g,"low":%g,"startDateTime":"%s","endDateTime":"%s"})", open, close, high, low, iso(start).c_str(), iso(end).c_str());
-  return text;
+  return std::format(R"({{"open":{},"close":{},"high":{},"low":{},"startDateTime":"{}","endDateTime":"{}"}})", open, close, high, low, iso(start), iso(end));
 }
 
 // The days of a week and the next, as such an answer has them: the bar from Friday's 15:00 to Saturday's is a few hours of the evening, and the one from Sunday's to Monday's is

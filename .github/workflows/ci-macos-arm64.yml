@@ -9,7 +9,7 @@ jobs:
   # Apple clang with Homebrew's libunistring; canvas draws with Quartz 2D
   # here. GTK is Linux only.
   build-and-test:
-    runs-on: macos-15
+    runs-on: macos-26
 
     # Clang does not search /opt/homebrew on its own.
     env:

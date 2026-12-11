@@ -5,8 +5,8 @@
 #include "source/KnownIsins.h"
 #include "source/KnownMarkets.h"
 
-#include <cellui/NumberParse.h>
 
+#include <charconv>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -28,7 +28,7 @@ std::vector<std::string> fields(const std::string & line) {
 std::optional<double> number(const std::string & text) {
   double v = 0;
   const char * last = text.data() + text.size();
-  const auto parsed = cellui::parseFloat(text.data(), last, v);
+  const auto parsed = std::from_chars(text.data(), last, v);
   if (text.empty() || parsed.ec != std::errc() || parsed.ptr != last || !std::isfinite(v)) return std::nullopt;
   return v;
 }

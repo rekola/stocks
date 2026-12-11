@@ -4,6 +4,7 @@
 #include "source/KnownIsins.h"
 #include "model/Dates.h"
 
+#include <charconv>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -46,12 +47,8 @@ bool digits(std::string_view s, size_t at, size_t n, unsigned & out) {
 
 bool number(std::string_view field, double & out) {
   if (field.empty() || field.size() > 31) return false;
-  char buffer[32];
-  field.copy(buffer, field.size());
-  buffer[field.size()] = '\0';
-  char * end = nullptr;
-  out = std::strtod(buffer, &end);
-  return end == buffer + field.size() && std::isfinite(out);
+  const auto parsed = std::from_chars(field.data(), field.data() + field.size(), out);
+  return parsed.ec == std::errc() && parsed.ptr == field.data() + field.size() && std::isfinite(out);
 }
 
 // The date a period's data is written in, in EST: where `time` (UTC seconds) is, as a year and month.

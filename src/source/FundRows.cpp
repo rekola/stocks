@@ -5,8 +5,8 @@
 #include "source/InstrumentLists.h"
 #include "source/KnownMarkets.h"
 
-#include <cellui/NumberParse.h>
 
+#include <charconv>
 #include <algorithm>
 #include <cstdio>
 #include <cmath>
@@ -21,7 +21,7 @@ std::optional<double> looseNumber(const json & v) {
   if (v.is_string()) {
     const std::string s = v.get<std::string>();
     double d = 0;
-    auto [end, ec] = cellui::parseFloat(s.data(), s.data() + s.size(), d);
+    auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), d);
     if (ec == std::errc() && end == s.data() + s.size() && std::isfinite(d)) return d;
   }
   return std::nullopt;

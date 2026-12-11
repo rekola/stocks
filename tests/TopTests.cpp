@@ -82,7 +82,7 @@ TEST(a_source_s_number_for_a_period_older_than_the_instrument_is_no_change_and_t
   // A source says a rise of millions of per cent over ten years for the worst stock; it has weekly bars that start only a few weeks back (a young listing), which is what the card's line is made of.
   const EdgeKey young = w.edges[2];
   std::vector<Candle> weeks;
-  for (int i = 0; i < 12; i++) weeks.push_back({weekStart(kToday - 77 + i * 7), 100, 100, 100, 100 - i, 1000});
+  for (int i = 0; i < 12; i++) weeks.push_back({weekStart(kToday - 77 + i * 7), 100, 100, 100, 100.0 - i, 1000});
   w.store->appendCandles(young, Resolution::Week, weeks);
   Changes said;
   said.pct[static_cast<size_t>(Period::Year10)] = 3895100;
