@@ -993,7 +993,7 @@ TEST(what_a_row_says_of_the_instrument_becomes_triples_of_the_predicates_it_has)
   const NordnetListing & bull = certificates.listings[1];
   CHECK(asInteger(*said(bull, "leverage")) == 1 && asText(*said(bull, "direction")) == "Long" && asBoolean(*said(bull, "high-risk")) == false);
   CHECK(asText(*said(bull, "underlying-name")) == "OMX Stockholm 30 Index" && asInteger(*said(bull, "underlying-id")) == 16104939);
-  CHECK(said(bull, "first-trading-day") && !said(bull, "management-fee"));
+  CHECK(said(bull, "start-day") && !said(bull, "management-fee"));
   CHECK(asText(*said(bull, "issuer")) == "Nordea Bank");
   CHECK(asReal(*said(certificates.listings[0], "management-fee")) == 0.0);  // zero is a fact; none is not
 }

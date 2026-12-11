@@ -88,7 +88,7 @@ const FactField kFactFields[] = {
     {"fund_info", "fund_raw_sfdr", "sfdr-class", Kind::Integer},
     {"fund_info", "fund_low_carbon", "low-carbon", Kind::Boolean},
     {"fund_info", "fund_nordnet_selection", "nordnet-selection", Kind::Boolean},
-    {"fund_info", "fund_start_date", "start-day", Kind::Day},
+    {"fund_info", "fund_start_date", predicate::startDay, Kind::Day},
     {"fund_info", "fund_total_fee", "total-fee", Kind::Real},
     {"fund_info", "fund_calculated_fee", "calculated-fee", Kind::Real},
     {"fund_info", "fund_yearly_fee", "yearly-fee", Kind::Real},
@@ -100,7 +100,7 @@ const FactField kFactFields[] = {
     {"etp_info", "direction", "direction", Kind::Text},
     {"etp_info", "market_view", "market-view", Kind::Text},
     {"etp_info", "management_fee", "management-fee", Kind::Real},
-    {"etp_info", "first_trading_date", "first-trading-day", Kind::Day},
+    {"etp_info", "first_trading_date", predicate::startDay, Kind::Day},
     {"etp_info", "underlying_instrument_id", "underlying-id", Kind::Integer},
     {"etp_info", "underlying_name", "underlying-name", Kind::Text},
 };

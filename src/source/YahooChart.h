@@ -28,7 +28,7 @@ std::optional<double> number(const nlohmann::json * column, size_t i);
 struct DailyChart {
   std::vector<Candle> bars;
   std::string type;                      // the chart's instrumentType
-  std::optional<int64_t> firstTradeDay;  // a day number
+  std::optional<int64_t> firstTradeDay;  // a day number (said of the instrument as its `startDay`)
   Ranges ranges;                         // the session's and the 52 weeks' highs and lows
   std::string timezone;                  // the market's
   double lastPrice = kUndefined;         // the chart's regularMarketPrice and the instant of it: a real quote, which replaces a placeholder

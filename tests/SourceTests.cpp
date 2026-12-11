@@ -508,7 +508,7 @@ TEST(yahoo_makes_the_instrument_from_the_isin_in_its_list_and_the_same_node_as_a
   CHECK(k.base == made && s->nodeCount(NodeType::Instrument) == 2);  // the one instrument, and the euro
   CHECK(s->symbol(k) == "NOKIA.HE");                          // what Yahoo calls it
   // Where Yahoo's history begins is said of the instrument.
-  auto first = s->attribute(k.base, predicate::firstTradeDay);
+  auto first = s->attribute(k.base, predicate::startDay);
   CHECK(first && *asInteger(*first) >= dayNumber(2000, 1, 1) && *asInteger(*first) < dayNumber(2000, 1, 10));
 
   // Run first, Yahoo makes the instrument itself: the ISIN is in the data.

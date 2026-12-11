@@ -106,7 +106,7 @@ int main(int argc, char ** argv) {
         put(predicate::country, std::string(i % 2 ? "FI" : "SE"));
         put(predicate::iconUrl, "https://example.invalid/icons/" + std::to_string(i) + ".png");
         put(predicate::webUrl, "https://example.invalid/i/" + std::to_string(i));
-        put(predicate::firstTradeDay, static_cast<int64_t>(730000 + i % 3000));
+        put(predicate::startDay, static_cast<int64_t>(730000 + i % 3000));
         for (int p = 10; p < 26; p++) {
           if (p % 3 == 0) put("fact-" + std::to_string(p), std::string("text ") + std::to_string(rng() % 500));
           else if (p % 3 == 1) put("fact-" + std::to_string(p), static_cast<int64_t>(rng() % 100000));

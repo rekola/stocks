@@ -1,5 +1,7 @@
 #include "model/Group.h"
 
+#include "model/Dates.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -143,14 +145,29 @@ std::vector<const Member *> membersWith(const Mix & mix, Has has) {
 
 }  // namespace
 
+std::optional<int64_t> startDayOf(const Snapshot & snapshot, InstrumentId instrument) {
+  const std::optional<Value> v = snapshot.attribute(NodeRef(instrument), predicate::startDay);
+  return v ? asInteger(*v) : std::nullopt;
+}
+
 namespace {
 
-// Whether the group is younger than the period: the bars of its members that were read for it start too late to measure the change from and none of them
-// reaches back far enough. Whatever a source says for such a period is not of this instrument's own life (Nordnet gives the ten years of a listing of five
-// as 3895100 %), and the line drawn beside it is a part of the period only; a period no member has bars for says nothing about it (the loader has not got
-// there, or only a list says the number), so the source's number is all there is.
+// Whether the group is younger than the period, so that a number for the whole period cannot be its own: whatever a source says for such a period is of
+// another time (Nordnet gives the ten years of a listing of five as 3895100 %), and a line drawn beside it covers a part of the period only.
+// Said by the instrument's start day where one is known (the period begins before it, by more than a third of the period, as for bars), and for the
+// 3 and 10 years also by the bars: the members' bars for the period start too late and none of them reaches back far enough. A period no member has
+// bars for says nothing about it (the loader has not got there, or only a list says the number), so the source's number is all there is.
 bool youngerThan(const Snapshot & snapshot, const Mix & mix, Period period) {
-  if (period != Period::Year3 && period != Period::Year10) return false;  // the periods whose bars only a history load brings: shorter ones are also made of bars a run has seen live
+  if (period == Period::Day) return false;
+  const PeriodInfo & in = info(period);
+  int64_t last = 0;
+  std::optional<int64_t> start;
+  for (const Member & m : mix.members) {
+    if (const std::optional<Quote> q = snapshot.quote(m.edge); q && q->time != 0) last = std::max(last, dayNumberOfInstant(q->time));
+    if (const std::optional<int64_t> s = startDayOf(snapshot, m.edge.base)) start = start ? std::min(*start, *s) : *s;
+  }
+  if (start && last != 0 && *start > last - in.days + 1 + in.days / 3) return true;
+  if (period != Period::Year3 && period != Period::Year10) return false;  // the bars of the shorter periods may be only what a run has seen live
   bool partial = false;
   for (const Member & m : mix.members) {
     if (m.state != MemberState::Used && m.state != MemberState::Behind && m.state != MemberState::Stale) continue;

@@ -1232,7 +1232,7 @@ TEST(a_node_is_shown_as_the_node_it_names_and_is_a_link) {
 TEST(values_are_shown_by_what_they_are_without_the_locale) {
   const Snapshot none;
   CHECK(showValue(none, "report-day", int64_t{dayNumber(2026, 3, 5)}).text == "2026-03-05");
-  CHECK(showValue(none, "first-trade-day", int64_t{dayNumber(1999, 12, 31)}).text == "1999-12-31");
+  CHECK(showValue(none, "start-day", int64_t{dayNumber(1999, 12, 31)}).text == "1999-12-31");
   CHECK(showValue(none, "owners", int64_t{250000}).text == "250000");  // not a day
   CHECK(showValue(none, "tradable", true).text == "yes");
   CHECK(showValue(none, "name", std::string("Nokia")).text == "Nokia");
