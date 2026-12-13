@@ -13,9 +13,13 @@ using Millis = std::chrono::milliseconds;
 
 namespace {
 
+// The tests never read the machine's clock: the wall clock starts at noon UTC on Wednesday 2 December 2026, and what is "today" is that day.
+constexpr int64_t kWall0 = 1'796'212'800'000;
+int64_t today() { return dayNumberOfInstant(kWall0 / 1000); }
+
 struct FakeClock {
   int64_t ms = 1'000'000;
-  const int64_t wall0 = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+  const int64_t wall0 = kWall0;
   Clock clock() {
     return {[this] { return ms; }, [this] { return wall0 + ms; }};
   }
@@ -65,17 +69,15 @@ struct Dummy : Adapter {
     for (const EdgeKey & e : edges) {
       const Outcome r = answerOf(e, askedOf[e]++);
       if (r == Outcome::Ok && has) {
-        const int64_t today = dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
         const size_t at = static_cast<size_t>(&e - &edges[0]);
-        const Range range = ranges.size() <= at || ranges[at].to_day == 0 ? Range{today - 364, today} : ranges[at];
+        const Range range = ranges.size() <= at || ranges[at].to_day == 0 ? Range{today() - 364, today()} : ranges[at];
         std::vector<Candle> bars;
         for (int64_t d = range.from_day; d <= range.to_day; d++)
-          if (weekday(d) < 5 && has(d - today)) bars.push_back({d, 1, 1, 1, 1, kUndefined});
+          if (weekday(d) < 5 && has(d - today())) bars.push_back({d, 1, 1, 1, 1, kUndefined});
         if (!bars.empty()) store.appendCandles(e, Resolution::Day, bars);
       } else if (r == Outcome::Ok && writes) {
-        const int64_t today = dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
         std::vector<Candle> bars;
-        for (int64_t d = today - 399; d <= today; d++) bars.push_back({d, 1, 1, 1, 1, kUndefined});
+        for (int64_t d = today() - 399; d <= today(); d++) bars.push_back({d, 1, 1, 1, 1, kUndefined});
         store.appendCandles(e, Resolution::Day, bars);
       }
       out.push_back(r);
@@ -467,7 +469,6 @@ Offer walking(Dummy & d) {
   o.empty.answers = 1;
   return o;
 }
-int64_t today() { return dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()); }
 }  // namespace
 
 TEST(coordinator_everything_walks_back_over_a_hole_to_the_start_of_the_history_and_ends) {
