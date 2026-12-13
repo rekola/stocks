@@ -451,8 +451,8 @@ TEST(a_dataset_that_is_left_out_of_a_price_says_why_in_the_popup) {
   CHECK(used_row >= 0 && off_row >= 0);
   const auto & used_cell = f.backend->frame().at(used_row, used_col);
   const auto & off_cell = f.backend->frame().at(off_row, off_col);
-  CHECK(used_cell.fg && *used_cell.fg == styles.emphasis_color);
-  CHECK(off_cell.fg && *off_cell.fg == styles.theme.text_secondary);
+  CHECK(used_cell.fg && *used_cell.fg == styles.tooltip_emphasis_color);
+  CHECK(off_cell.fg && *off_cell.fg == styles.tooltip_fg_color.blend(0.25f, styles.tooltip_bg_color));
 }
 
 TEST(the_commodities_preset_has_the_metals_of_the_london_bullion_market_beside_those_of_no_market) {
