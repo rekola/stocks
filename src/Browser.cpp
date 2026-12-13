@@ -4,6 +4,7 @@
 #include "load/Watched.h"
 
 #include "AttributeView.h"
+#include "PresetList.h"
 #include "Cards.h"
 #include "ChartData.h"
 #include "SourceStatus.h"
@@ -356,6 +357,23 @@ void Browser::showPeriod(Period period) {
 bool Browser::arrangeColumns(Quotes & quotes, int preset) const {
   const bool wide = fit_ == Fit::Wide;
   return quotes.setLayout(fit_ == Fit::Narrow, wide && kPresets[preset].volume, wide ? kPresets[preset].size : Quotes::Size::None, wide);
+}
+
+void Browser::printPreset(int i, bool top) {
+  const auto snapshot = store_->snapshot();
+  const Preset & preset = kPresets[i];
+  const std::optional<MarketId> market = preset.mic ? snapshot->findMarket(preset.mic) : std::nullopt;
+  PresetListScope scope;
+  scope.count = top ? 5 : 20;
+  scope.top = TopScope{market, {}, clock_};
+  if (top)
+    for (size_t p = 0; p < kPeriodCount; p++) scope.periods.push_back(static_cast<Period>(p));
+  else scope.periods.push_back(period_);
+  const std::string ellipsis = app_.asciiOutput() ? "~" : "\xE2\x80\xA6";
+  std::vector<cellui::StyledLine> lines;
+  lines.emplace_back(std::string(preset.tag) + (top ? ": top performers" : ": best performers"));
+  for (cellui::StyledLine & line : presetLines(*snapshot, edgesOf(*snapshot, preset), scope, app_.outputColumns(), 2, ellipsis)) lines.push_back(std::move(line));
+  app_.printLines(lines);
 }
 
 void Browser::showPreset(int i) {
@@ -1254,6 +1272,7 @@ void Browser::defineCommands() {
   for (size_t i = 0; i < std::size(kPresets); i++) {
     // A preset is of the Markets context: from another, that is shown first.
     commands.define(kPresets[i].command, std::string("Show the ") + kPresets[i].tag + " preset", [this, i] {
+      if (!app_.hasScreen()) return printPreset(static_cast<int>(i), false);
       showContext(Context::Markets);
       tags_.select(static_cast<int>(i));
     });
@@ -1261,6 +1280,7 @@ void Browser::defineCommands() {
   for (size_t i = 0; i < std::size(kPresets); i++) {
     // The Top context has the same presets as Markets: show-nasdaq-helsinki is show-top-nasdaq-helsinki there.
     commands.define(std::string("show-top-") + (kPresets[i].command + std::strlen("show-")), std::string("Show the top performers of ") + kPresets[i].tag + " over every period, as cards", [this, i] {
+      if (!app_.hasScreen()) return printPreset(static_cast<int>(i), true);
       showContext(Context::Top);
       tags_.select(static_cast<int>(i));
     });

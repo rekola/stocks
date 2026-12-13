@@ -115,7 +115,7 @@ add_library(stocks_sources STATIC src/Sources.cpp src/history/HistoryLoader.cpp 
 target_include_directories(stocks_sources PUBLIC src)
 target_link_libraries(stocks_sources PUBLIC cellui stocks_model stocks_nodes stocks_http stocks_market_client httpclient::httpclient nlohmann_json::nlohmann_json pugixml::pugixml)
 
-add_library(stocks_lib STATIC src/SourceStatus.cpp src/Browser.cpp src/BrowserPortfolio.cpp src/Positions.cpp src/News.cpp src/AttributeView.cpp src/TransactionsView.cpp src/Quotes.cpp src/Cards.cpp src/ChartData.cpp src/Top.cpp src/TopPage.cpp src/PricePopup.cpp src/icons/IconLoader.cpp)
+add_library(stocks_lib STATIC src/SourceStatus.cpp src/Browser.cpp src/BrowserPortfolio.cpp src/Positions.cpp src/News.cpp src/AttributeView.cpp src/TransactionsView.cpp src/Quotes.cpp src/Cards.cpp src/PresetList.cpp src/ChartData.cpp src/Top.cpp src/TopPage.cpp src/PricePopup.cpp src/icons/IconLoader.cpp)
 target_include_directories(stocks_lib PUBLIC src)
 target_link_libraries(stocks_lib PUBLIC stocks_sources cellui stocks_model stocks_nodes stocks_http stocks_market_client httpclient::httpclient nlohmann_json::nlohmann_json pugixml::pugixml)
 target_compile_definitions(stocks_lib PUBLIC STOCKS_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"

@@ -2,6 +2,7 @@
 
 #include "Cards.h"
 #include "Quotes.h"
+#include "PresetList.h"
 #include "Top.h"
 #include "TestIsin.h"
 #include "model/Dates.h"
@@ -214,4 +215,26 @@ TEST(a_card_with_no_history_has_a_price_and_no_line_and_no_number_for_a_period_i
   CHECK(!card.value.empty());
   CHECK(card.change.empty());
   CHECK(!card.accent.has_value());
+}
+
+TEST(a_preset_on_a_display_with_no_screen_is_lines_of_the_best_in_two_columns_a_heading_for_the_period_and_the_change_coloured) {
+  World w;
+  PresetListScope scope;
+  scope.periods = {Period::Month, Period::Year};
+  scope.count = 4;
+  const std::vector<cellui::StyledLine> lines = presetLines(*w.snap(), w.edges, scope, 72);
+  // The month: a heading, then four cells in two columns (two lines, filled down the columns); the year, which the lines do not reach back to, says so.
+  CHECK(lines.size() == 4);
+  if (lines.size() == 4) {
+    CHECK(lines[0].plain().find("of 6") != std::string::npos);
+    CHECK(lines[1].plain().find("Stock 1") != std::string::npos);  // the best first
+    CHECK(lines[1].plain().find("Stock 3") != std::string::npos);  // the second column starts at the third
+    CHECK(lines[2].plain().find("Stock 5") != std::string::npos);
+    CHECK(lines[3].plain().find("no numbers for this period yet") != std::string::npos);
+    bool coloured = false;
+    for (const cellui::StyledSpan & s : lines[1].spans) coloured = coloured || (s.color && s.text.find('%') != std::string::npos);
+    CHECK(coloured);
+    for (const cellui::StyledLine & line : lines) CHECK(line.width() <= 72);
+  }
+  CHECK(presetLines(*w.snap(), {}, scope, 72).size() == 1);  // nothing loaded yet: "loading"
 }
