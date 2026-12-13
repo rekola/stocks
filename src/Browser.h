@@ -79,6 +79,9 @@ class Browser {
  private:
   // The rows of preset `i` from the store's current snapshot.
   void showPreset(int i);
+  // Where there is no screen to select a preset on, the request is answered by printing the preset's instruments: `top` lists every period's best,
+  // else the current period's. The commands are the same either way; this is the presenter they use there.
+  void printPreset(int i, bool top);
   // The positions of the `i`th portfolio of the tags.
   void showPortfolio(int i);
   // The news of the `i`th news preset.
