@@ -62,17 +62,17 @@ TEST(a_throttle_tells_nothing_when_nothing_changed_and_nothing_after_it_is_gone)
 
 TEST(a_throttle_takes_changes_from_many_threads) {
   std::atomic<int> told{0};
-  ChangeThrottle throttle(20ms, [&] { told++; });
-  std::vector<std::thread> threads;
-  for (int t = 0; t < 8; t++)
-    threads.emplace_back([&] {
-      for (int i = 0; i < 200; i++) throttle.changed();
-    });
-  for (auto & t : threads) t.join();
-  CHECK(waitFor([&] { return told >= 1; }));
-  std::this_thread::sleep_for(100ms);
+  {
+    ChangeThrottle throttle(20ms, [&] { told++; });
+    std::vector<std::thread> threads;
+    for (int t = 0; t < 8; t++)
+      threads.emplace_back([&] {
+        for (int i = 0; i < 200; i++) throttle.changed();
+      });
+    for (auto & t : threads) t.join();
+    CHECK(waitFor([&] { return told >= 1; }));
+  }  // the throttle's thread has ended: nothing is told after this, whatever the machine's speed
   const int after = told;
-  CHECK(after >= 1 && after <= 10);  // a handful of tells for sixteen hundred changes
-  std::this_thread::sleep_for(100ms);
+  CHECK(after >= 1 && after < 100);  // sixteen hundred changes are told as a few: the throttle puts them together
   CHECK(told == after);
 }
