@@ -431,30 +431,32 @@ class MeetingSource : public Source {
 }  // namespace
 
 namespace {
-// A source that is realtime, and says when each load began (milliseconds on the clock).
+// A source that is realtime, and counts its loads.
 class RealtimeSource : public Source {
  public:
-  RealtimeSource(std::string code, std::vector<int64_t> & starts, std::mutex & mutex) : code_(std::move(code)), starts_(starts), mutex_(mutex) {}
+  RealtimeSource(std::string code, std::vector<size_t> & starts, std::mutex & mutex) : code_(std::move(code)), starts_(starts), mutex_(mutex) {}
   std::string name() const override { return "realtime-" + code_; }
   std::string description() const override { return ""; }
   std::vector<std::string> datasetCodes() const override { return {code_}; }
   Timeliness timeliness() const override { return Timeliness::Realtime; }
   void load(Store &, Http &, SourceListener &) override {
     std::lock_guard lock(mutex_);
-    starts_.push_back(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+    starts_.push_back(starts_.size());
   }
   std::chrono::milliseconds refreshInterval() const override { return std::chrono::hours(1); }  // not asked of a realtime source
 
  private:
   std::string code_;
-  std::vector<int64_t> & starts_;
+  std::vector<size_t> & starts_;
   std::mutex & mutex_;
 };
 }  // namespace
 
-TEST(realtime_sources_are_loaded_often_and_together_on_the_clock_and_their_datasets_say_how_timely_they_are) {
+// That they start together, on the grid of the clock, is the schedule's (LoadScheduleTests, on a clock of its own); here the threads run for real, so
+// nothing is said of when a load began.
+TEST(realtime_sources_are_loaded_again_and_again_and_their_datasets_say_how_timely_they_are) {
   std::shared_ptr<Store> store = makeMemoryStore();
-  std::vector<int64_t> first, second;
+  std::vector<size_t> first, second;
   std::mutex mutex;
   {
     std::vector<std::unique_ptr<Source>> sources;
@@ -466,12 +468,6 @@ TEST(realtime_sources_are_loaded_often_and_together_on_the_clock_and_their_datas
     CHECK(store->snapshot()->said(NodeRef(*store->snapshot()->findDataset("RTA")), predicate::timeliness) == "realtime");
   }
   CHECK(first.size() >= 4 && second.size() >= 4);
-  for (size_t i = 1; i < 4; i++) {
-    // Not asserted: that a start is on a multiple of the period of the clock. A loaded runner's timers wake late (macOS coalesces
-    // them), the two sources alike. What the clock is for is that they start together, and each at its period, not an hour later.
-    CHECK(std::abs(first[i] - second[i]) < 250);                          // the two start together (within a period; a loaded runner wakes threads late), though they run on threads of their own
-    CHECK(first[i] - first[i - 1] < 1500);                                // about a period after the other (not their own interval, an hour)
-  }
 }
 
 TEST(a_runner_says_a_source_is_daily_or_delayed_by_a_fact_of_its_datasets) {
