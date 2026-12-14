@@ -217,24 +217,29 @@ TEST(a_card_with_no_history_has_a_price_and_no_line_and_no_number_for_a_period_i
   CHECK(!card.accent.has_value());
 }
 
-TEST(a_preset_on_a_display_with_no_screen_is_lines_of_the_best_in_two_columns_a_heading_for_the_period_and_the_change_coloured) {
+TEST(a_preset_on_a_display_with_no_screen_is_a_table_a_row_to_an_instrument_with_a_header_and_the_change_coloured) {
   World w;
   PresetListScope scope;
-  scope.periods = {Period::Month, Period::Year};
+  scope.period = Period::Month;
   scope.count = 4;
+  scope.title = "Stocks: top performers";
   const std::vector<cellui::StyledLine> lines = presetLines(*w.snap(), w.edges, scope, 72);
-  // The month: a heading, then four cells in two columns (two lines, filled down the columns); the year, which the lines do not reach back to, says so.
-  CHECK(lines.size() == 4);
-  if (lines.size() == 4) {
-    CHECK(lines[0].plain().find("of 6") != std::string::npos);
-    CHECK(lines[1].plain().find("Stock 1") != std::string::npos);  // the best first
-    CHECK(lines[1].plain().find("Stock 3") != std::string::npos);  // the second column starts at the third
-    CHECK(lines[2].plain().find("Stock 5") != std::string::npos);
-    CHECK(lines[3].plain().find("no numbers for this period yet") != std::string::npos);
+  // A title naming the list and the period, the header row, and a row for each of the four best, best first.
+  CHECK(lines.size() == 6);
+  if (lines.size() == 6) {
+    CHECK(lines[0].plain().find("Stocks: top performers") == 0 && lines[0].plain().find(info(Period::Month).trace) != std::string::npos);
+    CHECK(lines[1].plain().find("Symbol") == 0 && lines[1].plain().find("Price") != std::string::npos && lines[1].plain().find("Name") != std::string::npos);
+    CHECK(lines[2].plain().find("Stock 1") != std::string::npos);  // the best first
+    CHECK(lines[3].plain().find("Stock 5") != std::string::npos);
+    // The columns are aligned: the name starts at the same place in every row.
+    CHECK(lines[2].plain().find("Stock 1") == lines[1].plain().find("Name"));
     bool coloured = false;
-    for (const cellui::StyledSpan & s : lines[1].spans) coloured = coloured || (s.color && s.text.find('%') != std::string::npos);
+    for (const cellui::StyledSpan & s : lines[2].spans) coloured = coloured || (s.color && s.text.find('%') != std::string::npos);
     CHECK(coloured);
     for (const cellui::StyledLine & line : lines) CHECK(line.width() <= 72);
   }
-  CHECK(presetLines(*w.snap(), {}, scope, 72).size() == 1);  // nothing loaded yet: "loading"
+  scope.period = Period::Year;  // the lines do not reach back a year
+  const std::vector<cellui::StyledLine> none = presetLines(*w.snap(), w.edges, scope, 72);
+  CHECK(none.size() == 2 && none[1].plain().find("no numbers for this period yet") != std::string::npos);
+  CHECK(presetLines(*w.snap(), {}, scope, 72).size() == 2);  // nothing loaded yet: "loading"
 }
