@@ -364,16 +364,12 @@ void Browser::printPreset(int i, bool top) {
   const Preset & preset = kPresets[i];
   const std::optional<MarketId> market = preset.mic ? snapshot->findMarket(preset.mic) : std::nullopt;
   PresetListScope scope;
-  scope.count = top ? 5 : 20;
+  scope.period = period_;
+  scope.count = top ? 10 : 20;
+  scope.title = std::string(preset.tag) + (top ? ": top performers" : ": best performers");
   scope.top = TopScope{market, {}, clock_};
-  if (top)
-    for (size_t p = 0; p < kPeriodCount; p++) scope.periods.push_back(static_cast<Period>(p));
-  else scope.periods.push_back(period_);
   const std::string ellipsis = app_.asciiOutput() ? "~" : "\xE2\x80\xA6";
-  std::vector<cellui::StyledLine> lines;
-  lines.emplace_back(std::string(preset.tag) + (top ? ": top performers" : ": best performers"));
-  for (cellui::StyledLine & line : presetLines(*snapshot, edgesOf(*snapshot, preset), scope, app_.outputColumns(), 2, ellipsis)) lines.push_back(std::move(line));
-  app_.printLines(lines);
+  app_.printLines(presetLines(*snapshot, edgesOf(*snapshot, preset), scope, app_.outputColumns(), ellipsis));
 }
 
 void Browser::showPreset(int i) {
