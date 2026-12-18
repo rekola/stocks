@@ -70,7 +70,7 @@ FetchContent_MakeAvailable(immer)
 # names with utf8proc or libunistring, and takes whichever is installed (libunistring is, for cellui). Pinned.
 FetchContent_Declare(httpclient
   GIT_REPOSITORY https://github.com/rekola/httpclient
-  GIT_TAG 1c0b44efb1ae71e7ae923ae45050212790d3d301)
+  GIT_TAG 0a6e6a3fd26059b69413f640bc36c27f6dd63f17)
 FetchContent_MakeAvailable(httpclient)
 
 # nlohmann/json: reads the providers' answers. Header-only; pinned.
