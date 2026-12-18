@@ -88,10 +88,11 @@ size_t countOf(const std::string &mic,
 struct Fixture {
   test::TestBackend * backend;
   std::unique_ptr<Application> app;
-  std::shared_ptr<Store> store = makeMemoryStore();
+  std::shared_ptr<Store> store;
   std::unique_ptr<Browser> browser;
   // Over the made-up data, or over a store the test has filled.
-  explicit Fixture(bool synthetic = true, int cols = 110, KeymapProfile profile = KeymapProfile::TERMINAL) {
+  explicit Fixture(bool synthetic = true, int cols = 110, KeymapProfile profile = KeymapProfile::TERMINAL, StoreOptions options = {})
+      : store(makeMemoryStore(std::move(options))) {
     if (synthetic) fillSyntheticData(*store, instrumentList());
     DisplayInfo display;
     display.keymap_profile = profile;
@@ -2584,6 +2585,47 @@ TEST(delete_portfolio_confirms_removes_everything_said_of_it_and_undo_brings_it_
   CHECK(s->transactions({h.retirement, h.user}).size() == 2 && heldOf(f, h.retirement, h.nokia) == 10 && heldOf(f, h.retirement, h.apple) == 2);
   f.app->execute("redo");
   CHECK(f.store->snapshot()->portfolios().size() == 1);
+}
+
+TEST(undo_restores_an_offline_portfolio_and_can_be_retried_after_a_write_failure) {
+  struct PortfolioFile : FactStore {
+    bool fail = false;
+    std::vector<StoredFact> loadAll() override { return {}; }
+    void apply(const FactBatch &) override {
+      if (fail) throw std::runtime_error("test write failure");
+    }
+  };
+  auto file = std::make_shared<PortfolioFile>();
+  StoreOptions options;
+  options.portfolios = file;
+  Fixture f(false, 110, KeymapProfile::TERMINAL, std::move(options));
+  const PortfolioId id{portfolioKey(1234)->value};
+  const LedgerKey ledger{id, DatasetId{datasetKey(kUserDataset)->value}};
+  portfolio::Transaction saved;
+  saved.id = 1;
+  saved.day = dayNumber(2026, 5, 1);
+  saved.instrument = InstrumentId{instrumentKey("FI0009000681")->value};
+  saved.quote = InstrumentId{currencyKey("EUR")->value};
+  saved.quantity = 1;
+  saved.price = 4;
+  f.store->batch([&](Batch & batch) {
+    batch.setAttribute(NodeRef(id), {predicate::name, "Offline"});
+    batch.restoreTransactions(ledger, {saved});
+  });
+  f.press(Key::Tab);
+  f.inModal([&] { f.app->execute("delete-portfolio"); }, {[&] { f.press(Key::Up); f.press(Key::Enter); }});
+  CHECK(f.store->snapshot()->portfolios().empty() && f.browser->undoDepth() == 1);
+
+  file->fail = true;
+  f.app->execute("undo");
+  CHECK(f.text().find("Cannot undo: test write failure") != std::string::npos);
+  CHECK(f.store->snapshot()->portfolios().empty() && f.browser->undoDepth() == 1 && f.browser->redoDepth() == 0);
+
+  file->fail = false;
+  f.app->execute("undo");
+  CHECK(f.store->snapshot()->name(NodeRef(id)) == "Offline");
+  const auto restored = f.store->snapshot()->transactions(ledger);
+  CHECK(restored.size() == 1 && restored.front() == saved && f.browser->undoDepth() == 0 && f.browser->redoDepth() == 1);
 }
 
 TEST(undo_takes_back_whatever_the_last_change_was_in_order) {

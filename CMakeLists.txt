@@ -148,6 +148,9 @@ enable_testing()
 # The program starts, reads its command line through cellui and says what is wrong with it.
 add_test(NAME stocks_rejects_an_unknown_ui COMMAND stocks --ui nonesuch)
 set_tests_properties(stocks_rejects_an_unknown_ui PROPERTIES PASS_REGULAR_EXPRESSION "unknown --ui")
+add_test(NAME stocks_rejects_shared_database_path COMMAND stocks --ui headless
+  --facts "${CMAKE_CURRENT_BINARY_DIR}/shared.sqlite" --portfolios "${CMAKE_CURRENT_BINARY_DIR}/./shared.sqlite")
+set_tests_properties(stocks_rejects_shared_database_path PROPERTIES PASS_REGULAR_EXPRESSION "must use different files" TIMEOUT 5)
 
 # The benchmarks are built with everything else (above), and run here at a tiny size, so that a change to the store's interface
 # breaks a test and not a benchmark nobody runs. Their numbers mean nothing at this size; a crash or a missing line fails.

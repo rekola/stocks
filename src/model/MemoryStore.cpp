@@ -1169,13 +1169,6 @@ void requireLedger(const LedgerKey & k) {
     throw std::invalid_argument("a ledger needs a portfolio and a dataset");
 }
 
-// A transaction that can be kept: all of its parts, of something that is bought somewhere (`portfolio::tradable`).
-void requireBuyable(const Snapshot & s, const LedgerKey & ledger, const portfolio::Transaction & t) {
-  if (t.id == 0 || !t.instrument.valid() || !t.quote.valid()) throw std::invalid_argument("a transaction needs an id, an instrument and a currency");
-  if (!portfolio::tradable(s, GroupKey{t.instrument, t.quote}))
-    throw std::invalid_argument("what is priced and traded on no market (an index, a spot price, a currency pair, a rate) cannot be held");
-}
-
 // Where a transaction goes in a ledger kept by day and then id.
 bool before(const portfolio::Transaction & a, const portfolio::Transaction & b) { return std::tie(a.day, a.id) < std::tie(b.day, b.id); }
 
@@ -1268,9 +1261,13 @@ void Snapshot::removePortfolio(PortfolioId id) {
   version_++;
 }
 
-void Snapshot::appendTransactions(const LedgerKey & k, const std::vector<portfolio::Transaction> & in) {
+void Snapshot::appendTransactions(const LedgerKey & k, const std::vector<portfolio::Transaction> & in, bool require_listing) {
   requireLedger(k);
-  for (const portfolio::Transaction & t : in) requireBuyable(*this, k, t);
+  for (const portfolio::Transaction & t : in) {
+    if (t.id == 0 || !t.instrument.valid() || !t.quote.valid()) throw std::invalid_argument("a transaction needs an id, an instrument and a currency");
+    if (require_listing && !portfolio::tradable(*this, GroupKey{t.instrument, t.quote}))
+      throw std::invalid_argument("what is priced and traded on no market (an index, a spot price, a currency pair, a rate) cannot be held");
+  }
   if (in.empty()) return;
   std::vector<portfolio::Transaction> all;
   if (const auto * old = ledgers_.find(k)) all.assign(old->begin(), old->end());
@@ -1454,6 +1451,7 @@ class SnapshotBatch : public Batch {
   void removeAttribute(NodeRef n, const std::string & p) override { s_.removeAttribute(n, p); }
   void removePortfolio(PortfolioId id) override { s_.removePortfolio(id); }
   void appendTransactions(const LedgerKey & k, const std::vector<portfolio::Transaction> & t) override { s_.appendTransactions(k, t); }
+  void restoreTransactions(const LedgerKey & k, const std::vector<portfolio::Transaction> & t) override { s_.appendTransactions(k, t, false); }
   void removeTransactions(const LedgerKey & k, const std::vector<uint64_t> & ids) override { s_.removeTransactions(k, ids); }
   void addToList(const std::string & list, const std::vector<GroupKey> & e) override { s_.addToList(list, e); }
   void removeFromList(const std::string & list, const std::vector<GroupKey> & e) override { s_.removeFromList(list, e); }

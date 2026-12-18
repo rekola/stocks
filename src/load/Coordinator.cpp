@@ -77,9 +77,10 @@ bool Coordinator::refused() const {
   return std::any_of(stopped_until_.begin(), stopped_until_.end(), [&](const auto & entry) { return now < entry.second; });
 }
 
-bool Coordinator::ready(const Ask & ask, int64_t now) const {
-  const auto it = not_before_.find(ask);
-  return it == not_before_.end() || it->second <= now;
+int64_t Coordinator::readyAt(const Ask & ask) const {
+  const auto edge = not_before_.find(ask);
+  const auto adapter = offline_until_.find(ask.adapter);
+  return std::max(edge == not_before_.end() ? INT64_MIN : edge->second, adapter == offline_until_.end() ? INT64_MIN : adapter->second);
 }
 
 Memory Coordinator::memory(int64_t now) const {
@@ -333,12 +334,12 @@ Next Coordinator::next() {
   for (;;) {
     const int64_t live = planLive(now);
     if (queue_.empty()) return live == kForever ? Next{} : Next{std::nullopt, live};
-    if (now < offline_until_) return {std::nullopt, offline_until_};  // no answer lately: wait it out
     // The first ask that is not waiting for its time (an edge answered "not ready" waits; the others do not) and that its tier may ask for now.
     int64_t earliest = kForever;
     const auto first = std::find_if(queue_.begin(), queue_.end(), [&](const Ask & a) {
-      if (!ready(a, now)) {
-        earliest = std::min(earliest, not_before_.at(a));
+      const int64_t ready = readyAt(a);
+      if (ready > now) {
+        earliest = std::min(earliest, ready);
         return false;
       }
       int64_t release = kForever;
@@ -361,7 +362,7 @@ Next Coordinator::next() {
     batch.asks.push_back(head);
     const size_t limit = std::max<size_t>(1, batch.offer->edgesPerRequest);
     for (auto it = queue_.begin(); it != queue_.end() && batch.asks.size() < limit;) {
-      if (it->adapter == head.adapter && it->offer == head.offer && ready(*it, now) && !missing_.count(*it)) {
+      if (it->adapter == head.adapter && it->offer == head.offer && readyAt(*it) <= now && !missing_.count(*it)) {
         batch.asks.push_back(*it);
         it = queue_.erase(it);
       } else {
@@ -450,9 +451,9 @@ Report Coordinator::finished(const Batch & batch, Fetched fetched) {
     if (batch.offer->perMinute > 0) interval = std::max<int64_t>(interval, 60000 / batch.offer->perMinute);
     next_at_ = now + interval;
   }
-  // No answer at all (every edge Offline) is the adapter not answering: everything waits. An edge Offline among others that were answered is only asked
-  // for again, after the same time, and nothing else waits for it.
+  // A silent batch pauses its adapter. If some edges answered, only the offline edges wait.
   const bool silent = std::all_of(fetched.outcomes.begin(), fetched.outcomes.end(), [](Outcome o) { return o == Outcome::Offline; });
+  if (silent) offline_until_[batch.adapter] = now + options_.offline_pause.count();
   std::vector<Ask> retries, later;
   bool refused = false;
   for (size_t i = 0; i < batch.asks.size(); i++) {
@@ -463,7 +464,6 @@ Report Coordinator::finished(const Batch & batch, Fetched fetched) {
         break;
       case Outcome::Offline:
         if (silent) {
-          offline_until_ = now + options_.offline_pause.count();
           retries.push_back(ask);  // again afterwards
         } else {
           not_before_[ask] = now + options_.offline_pause.count();

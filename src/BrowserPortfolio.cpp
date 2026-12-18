@@ -84,16 +84,15 @@ void Browser::undo() {
     status_.setMessage("Nothing to undo");
     return;
   }
-  Change change = std::move(undo_.back());
-  undo_.pop_back();
   try {
-    change.undo(*store_);
+    undo_.back().undo(*store_);
   } catch (const std::exception & e) {
     status_.setMessage(std::string("Cannot undo: ") + e.what());
     return;
   }
-  const std::string what = change.what;
-  redo_.push_back(std::move(change));
+  const std::string what = undo_.back().what;
+  redo_.push_back(std::move(undo_.back()));
+  undo_.pop_back();
   wrote();
   status_.setMessage("Undid: " + what);
 }
@@ -103,16 +102,15 @@ void Browser::redo() {
     status_.setMessage("Nothing to redo");
     return;
   }
-  Change change = std::move(redo_.back());
-  redo_.pop_back();
   try {
-    change.redo(*store_);
+    redo_.back().redo(*store_);
   } catch (const std::exception & e) {
     status_.setMessage(std::string("Cannot redo: ") + e.what());
     return;
   }
-  const std::string what = change.what;
-  undo_.push_back(std::move(change));
+  const std::string what = redo_.back().what;
+  undo_.push_back(std::move(redo_.back()));
+  redo_.pop_back();
   wrote();
   status_.setMessage("Redid: " + what);
 }
@@ -142,7 +140,12 @@ std::optional<PortfolioId> Browser::makePortfolio(const std::string & title) {
   const InstrumentId cur = *snapshot->findInstrument(upper(trimmed(form.text(1))));
   const PortfolioId id{mintPortfolioKey().value};
   const std::vector<Attribute> facts = {{predicate::name, made}, {predicate::currency, NodeKey{cur.value}}};
-  store_->setAttributes(NodeRef(id), facts);
+  try {
+    store_->setAttributes(NodeRef(id), facts);
+  } catch (const std::exception & e) {
+    status_.setMessage(std::string("Cannot make portfolio: ") + e.what());
+    return std::nullopt;
+  }
   record({"make portfolio " + made, [id](Store & s) { s.removePortfolio(id); }, [id, facts](Store & s) { s.setAttributes(NodeRef(id), facts); }});
   portfolio_ = id;  // it is the one shown, when the Portfolio context is
   views_[static_cast<size_t>(Context::Portfolio)].portfolio = id;
@@ -179,7 +182,12 @@ void Browser::renamePortfolio() {
     status_.setMessage("The name is the same: " + old);
     return;
   }
-  store_->setAttribute(NodeRef(id), {predicate::name, now});
+  try {
+    store_->setAttribute(NodeRef(id), {predicate::name, now});
+  } catch (const std::exception & e) {
+    status_.setMessage(std::string("Cannot rename portfolio: ") + e.what());
+    return;
+  }
   record({"rename " + old + " to " + now,
           [id, old, had_name](Store & s) {
             if (had_name) s.setAttribute(NodeRef(id), {predicate::name, old});
@@ -217,12 +225,17 @@ void Browser::deletePortfolio() {
     status_.setMessage("Kept " + name);
     return;
   }
-  store_->removePortfolio(id);
+  try {
+    store_->removePortfolio(id);
+  } catch (const std::exception & e) {
+    status_.setMessage(std::string("Cannot delete portfolio: ") + e.what());
+    return;
+  }
   record({"delete portfolio " + name,
           [id, facts, ledgers](Store & s) {
             s.batch([&](Batch & b) {
               if (!facts.empty()) b.setAttributes(NodeRef(id), facts);
-              for (const auto & [key, list] : ledgers) b.appendTransactions(key, list);
+              for (const auto & [key, list] : ledgers) b.restoreTransactions(key, list);
             });
           },
           [id](Store & s) { s.removePortfolio(id); }});
@@ -343,7 +356,7 @@ void Browser::trade(portfolio::Side side) {
       double held = 0;
       for (const portfolio::Position & p : portfolio::holdings(*snapshot, made->first).positions)
         if (p.instrument == instrument && p.quote == quote) held = p.quantity;
-      return std::string("Sells more than is held: you hold ") + (held > 0 ? realText(held) : std::string("none")) + " in " + snapshot->name(NodeRef(made->first));
+      return std::string("Sells more than is held: you hold ") + (held > 0 ? quantityText(held) : std::string("none")) + " in " + snapshot->name(NodeRef(made->first));
     });
   }
   app_.requestFrame();
@@ -359,14 +372,14 @@ void Browser::trade(portfolio::Side side) {
   const portfolio::Transaction transaction = made->second;
   try {
     store_->appendTransactions(ledger, {transaction});
-  } catch (const std::invalid_argument & e) {
+  } catch (const std::exception & e) {
     status_.setMessage(std::string("Not ") + (buying ? "bought" : "sold") + ": " + e.what());
     return;
   }
   const std::string who = store_->snapshot()->name(NodeRef(made->first));
-  const std::string text = std::string(buying ? "Bought " : "Sold ") + realText(transaction.quantity) + " " + label + " at " + realText(transaction.price) + " " + quote_code + " in " + who;
+  const std::string text = std::string(buying ? "Bought " : "Sold ") + quantityText(transaction.quantity) + " " + label + " at " + realText(transaction.price) + " " + quote_code + " in " + who;
   record({lower(text.substr(0, 1)) + text.substr(1), [ledger, id](Store & s) { s.removeTransactions(ledger, {id}); },
-          [ledger, transaction](Store & s) { s.appendTransactions(ledger, {transaction}); }});
+          [ledger, transaction](Store & s) { s.batch([&](Batch & b) { b.restoreTransactions(ledger, {transaction}); }); }});
   last_traded_ = made->first;
   wrote();
   status_.setMessage(text);

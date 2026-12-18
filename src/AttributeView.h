@@ -28,6 +28,7 @@ ShownValue showValue(const Snapshot & snapshot, const std::string & predicate, c
 
 // A real number with a point whatever the locale, no trailing zeros ("0.35", "4200000000000").
 std::string realText(double v);
+std::string quantityText(double quantity);
 // "2024-05-03" of a day number.
 std::string dateText(int64_t dayNumber);
 // Whether a predicate says a day number.

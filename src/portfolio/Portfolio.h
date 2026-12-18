@@ -54,6 +54,9 @@ struct Derived {
 // no quantity, a negative price or fee, or a part that is none; the rest are applied.
 Derived derivePositions(std::vector<Transaction> transactions);
 
+// For a positive sale quantity, the remaining holding, or no value if the sale exceeds the holding.
+std::optional<double> quantityAfterSale(double held, double sold);
+
 // Whether what a row shows can be bought: at least one of its members is on a market that is a real venue or XOFF (a fund priced by its
 // company), never only on XXXX (`kNoMarket`), the market of what is priced and not traded: indices, spot prices, currency pairs, and the
 // rate sources (Euribor, the €STR). Gold is on the London Bullion Market as well as in the spot prices, so it can be bought, and a currency

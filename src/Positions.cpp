@@ -101,7 +101,7 @@ std::string Positions::text(int r, int c) const {
         if (auto listing = snapshot_->listing(*edge); listing && !listing->name.empty()) return listing->name;
       return snapshot_->name(NodeRef(p.instrument));
     }
-    case QUANTITY: return realText(p.quantity);
+    case QUANTITY: return quantityText(p.quantity);
     case COST: return amount(p.average_cost);
     case PRICE: return v.price ? amount(v.price->close) : "";
     case VALUE:

@@ -313,6 +313,29 @@ TEST(coordinator_waits_the_offline_pause_when_nothing_answers_and_then_goes_on) 
   }
 }
 
+TEST(coordinator_keeps_a_healthy_adapter_running_when_another_is_offline) {
+  Rig r;
+  auto offline = std::make_shared<Dummy>();
+  offline->clock = &r.clock;
+  offline->answerOf = [](const EdgeKey &, int) { return Outcome::Offline; };
+  auto healthy = std::make_shared<Dummy>();
+  healthy->clock = &r.clock;
+  healthy->code = "third";
+  healthy->offered = {healthy->offer(0, 1)};
+  const EdgeKey down = r.edge();
+  EdgeKey up = r.edge();
+  up.dataset = r.w.store->addDataset("third");
+  r.w.store->setListing({up, "SYM", "", "", "ESH", "Instrument"});
+  auto c = r.make();
+  c->addAdapter(offline);
+  c->addAdapter(healthy);
+  c->want({down, up}, Period::Quarter);
+  r.runUntilIdle(*c, r.options.offline_pause.count() * 2);
+  CHECK(offline->calls.size() >= 2 && healthy->calls.size() == 1);
+  if (!offline->calls.empty() && !healthy->calls.empty())
+    CHECK(healthy->calls.front().at - offline->calls.front().at < r.options.offline_pause.count());
+}
+
 TEST(coordinator_makes_an_edge_that_was_not_answered_among_others_wait_alone) {
   Rig r;
   const EdgeKey slow = r.edge(), k2 = r.edge(), k3 = r.edge();

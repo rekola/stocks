@@ -55,15 +55,15 @@ TransactionTable buildTransactionTable(const Snapshot & snapshot, PortfolioId id
   for (const portfolio::Transaction & t : mine) {
     const bool buy = t.side == portfolio::Side::Buy;
     const auto refusal = std::find_if(derived.refused.begin(), derived.refused.end(), [&](const portfolio::Refusal & r) { return r.id == t.id; });
-    if (refusal == derived.refused.end()) held = std::max(0.0, held + (buy ? t.quantity : -t.quantity));
+    if (refusal == derived.refused.end()) held = buy ? held + t.quantity : portfolio::quantityAfterSale(held, t.quantity).value_or(held);
     TransactionTable::Row row;
     row.cells[TransactionTable::DATE] = dateText(t.day);
     row.cells[TransactionTable::SIDE] = buy ? "Buy" : "Sell";
-    row.cells[TransactionTable::QUANTITY] = realText(t.quantity);
+    row.cells[TransactionTable::QUANTITY] = quantityText(t.quantity);
     row.cells[TransactionTable::PRICE] = realText(t.price);
     row.cells[TransactionTable::FEE] = t.fee == 0 ? "" : realText(t.fee);
     row.cells[TransactionTable::TOTAL] = fixed(t.quantity * t.price + (buy ? t.fee : -t.fee), 2);
-    row.cells[TransactionTable::HELD] = realText(held);
+    row.cells[TransactionTable::HELD] = quantityText(held);
     if (refusal != derived.refused.end()) {
       row.refused = refusal->why;
       row.cells[TransactionTable::HELD] = "-";

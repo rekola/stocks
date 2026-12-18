@@ -100,6 +100,21 @@ TEST(a_sell_of_more_than_is_held_is_refused_and_the_rest_stand) {
   CHECK(derivePositions({sell(w, 1, kDay, 1, 1)}).positions.empty());
 }
 
+TEST(fractional_sales_preserve_the_remainder_and_require_a_positive_holding) {
+  World w;
+  const auto partial = derivePositions({buy(w, 1, kDay, 0.0000000105, 4), sell(w, 2, kDay + 1, 0.00000001, 5)});
+  CHECK(partial.refused.empty() && partial.positions.size() == 1);
+  if (!partial.positions.empty()) {
+    CHECK_NEAR(partial.positions.front().quantity, 0.0000000005, 1e-23);
+    CHECK_NEAR(partial.positions.front().average_cost, 4, 1e-12);
+  }
+  const auto empty = derivePositions({sell(w, 1, kDay, 0.0000000005, 5)});
+  CHECK(empty.refused.size() == 1 && empty.positions.empty());
+
+  const auto closed = derivePositions({buy(w, 1, kDay, 0.1, 4), buy(w, 2, kDay, 0.2, 4), sell(w, 3, kDay + 1, 0.3, 5)});
+  CHECK(closed.refused.empty() && closed.positions.empty());
+}
+
 TEST(a_position_closed_and_opened_again_starts_again) {
   World w;
   const Derived d = derivePositions({buy(w, 1, kDay, 10, 4), sell(w, 2, kDay + 1, 10, 9), buy(w, 3, kDay + 2, 5, 8)});
