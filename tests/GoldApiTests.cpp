@@ -200,9 +200,8 @@ TEST(a_refusal_ends_the_load_and_another_failure_only_that_request) {
     GoldApiSource source(std::chrono::minutes(2), std::chrono::milliseconds(0));
     source.load(*store, http, said);
     const auto s = store->snapshot();
-    const InstrumentId silver = *s->findInstrument("XAG");
     CHECK(s->edges(*s->findMarket(kNoMarket)).size() == 6 && s->findInstrument("ETH"));  // only that one price is missing
-    CHECK(said.messages.size() == 1 && said.messages[0].find("XAG/USD: HTTP 500") != std::string::npos && silver.valid());
+    CHECK(said.messages.size() == 1 && said.messages[0].find("XAG/USD: HTTP 500") != std::string::npos && !s->findInstrument("XAG"));  // an instrument comes with its price
   }
 }
 

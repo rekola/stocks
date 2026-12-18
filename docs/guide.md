@@ -311,13 +311,13 @@ form is yours to change. A dealer's real bid and ask list is planned ([plans/quo
 
 ## Command-line options
 
-    build/stocks [--ui auto|terminal|window] [--theme original|dark|light] [--source NAME[,NAME...]]
+    build/stocks [--ui auto|terminal|window|vulkan] [--theme original|dark|light] [--source NAME[,NAME...]]
                  [--market MIC]... [--lists DIR] [--market-server URL]
                  [--facts FILE | --no-facts] [--portfolios FILE | --no-portfolios] [--summaries DIR | --no-summaries]
 
 | option | |
 |---|---|
-| `--ui` | the terminal or a window (the window needs cellui built with GTK) |
+| `--ui` | the terminal or a window (the window needs cellui built with GTK; `vulkan` is a window on a Vulkan device, in builds with SDL3) |
 | `--theme` | the colour theme |
 | `--source` | the data sources (see [Data sources](#data-sources)) |
 | `--market MIC\|NAME` | load only this market from the instrument list, by its code or its name; repeatable |
@@ -364,4 +364,4 @@ See [plans/data-model.md](../plans/data-model.md) ("The summary") for the design
   `MARKET_TEST_DB_PASSWORD`, `MARKET_TEST_DB_HOST`, `_PORT`, `_SOCKET`) name a user that may make and drop schemas
   `market_test_*` and `stocks_test_*`. They say SKIPPED where it is not set.
 
-CI builds on Linux (x86-64 and ARM64, with the GTK window), macOS and Windows, and runs `ctest`.
+CI builds on Linux (x86-64 and ARM64, with the GTK window; x86-64 on Ubuntu 26.04, with the Vulkan window), macOS and Windows, and runs `ctest`.
