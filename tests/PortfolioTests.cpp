@@ -115,6 +115,38 @@ TEST(fractional_sales_preserve_the_remainder_and_require_a_positive_holding) {
   CHECK(closed.refused.empty() && closed.positions.empty());
 }
 
+TEST(a_full_sale_after_many_fractional_buys_closes_the_position) {
+  Transaction purchase;
+  purchase.day = kDay;
+  purchase.instrument = InstrumentId{1};
+  purchase.quote = InstrumentId{2};
+  purchase.quantity = 0.1;
+  purchase.price = 4;
+  std::vector<Transaction> transactions;
+  for (uint64_t id = 1; id <= 100; ++id) {
+    purchase.id = id;
+    transactions.push_back(purchase);
+  }
+  Transaction sale = purchase;
+  sale.id = 101;
+  sale.day = kDay + 1;
+  sale.side = Side::Sell;
+  sale.quantity = 10;
+  transactions.push_back(sale);
+
+  const auto closed = derivePositions(transactions);
+  CHECK(closed.refused.empty() && closed.positions.empty());
+
+  transactions.back().quantity = 10 + 5e-9;
+  const auto historicallyAccepted = derivePositions(transactions);
+  CHECK(historicallyAccepted.refused.empty() && historicallyAccepted.positions.empty());
+
+  transactions.back().quantity = 10 - 5e-9;
+  const auto partial = derivePositions(transactions);
+  CHECK(partial.refused.empty() && partial.positions.size() == 1);
+  if (!partial.positions.empty()) CHECK_NEAR(partial.positions.front().quantity, 5e-9, 1e-13);
+}
+
 TEST(a_position_closed_and_opened_again_starts_again) {
   World w;
   const Derived d = derivePositions({buy(w, 1, kDay, 10, 4), sell(w, 2, kDay + 1, 10, 9), buy(w, 3, kDay + 2, 5, 8)});

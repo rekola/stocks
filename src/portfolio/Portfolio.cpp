@@ -34,10 +34,11 @@ struct Group {
 std::optional<double> quantityAfterSale(double held, double sold) {
   if (held <= 0) return std::nullopt;
   const double remaining = held - sold;
-  // Allow for rounding from fractional buys, at the scale of the quantity being sold.
-  const double tolerance = 4 * std::numeric_limits<double>::epsilon() * held;
-  if (remaining < -tolerance) return std::nullopt;
-  return remaining <= tolerance ? 0.0 : remaining;
+  // Keep the relative shortfall allowance used for existing ledger sales.
+  if (remaining < -1e-9 * held) return std::nullopt;
+  // A positive remainder has its own, tighter threshold so a partial sale preserves small holdings.
+  const double roundoff = 4 * std::numeric_limits<double>::epsilon() * held;
+  return remaining <= roundoff ? 0.0 : remaining;
 }
 
 Derived derivePositions(std::vector<Transaction> transactions) {
