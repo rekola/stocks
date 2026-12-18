@@ -217,7 +217,7 @@ const Mix & Quotes::mix(int r) const {
 std::vector<EdgeKey> Quotes::members(int r) const {
   std::vector<EdgeKey> out;
   for (const Member & m : mix(r).members)
-    if (m.state == MemberState::Used || m.state == MemberState::Behind || m.state == MemberState::Stale) out.push_back(m.edge);
+    if (m.state != MemberState::Off) out.push_back(m.edge);  // unpriced listings need their first request too
   return out;
 }
 

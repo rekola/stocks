@@ -919,7 +919,7 @@ void Browser::showTransactions() {
   const std::string title = "Transactions: " + rowLabel(row) + " in " + snapshot->name(NodeRef(positions->portfolio()));
   const size_t count = table.rows.size();
   const std::string summary = std::to_string(count) + (count == 1 ? " transaction" : " transactions") + ", prices in " + table.currency + ". Held " +
-                              realText(p.quantity) + " at an average cost of " + fixed(p.average_cost, 2) + " " + table.currency + ", fees included";
+                              quantityText(p.quantity) + " at an average cost of " + fixed(p.average_cost, 2) + " " + table.currency + ", fees included";
   TransactionsModal modal(app_.widgets(), app_.root(), app_.backend().eventLoop(), title, std::move(table), summary);
   // The input that got us here does not return until the modal closes, so no frame follows it: ask for the one that shows it.
   app_.requestFrame();
@@ -1253,7 +1253,7 @@ void Browser::changeList(size_t index, bool add) {
   const std::function<void(Store &)> take = [code, edge](Store & s) { s.removeFromList(code, {edge}); };
   try {
     (add ? put : take)(*store_);
-  } catch (const std::invalid_argument & e) {
+  } catch (const std::exception & e) {
     status_.setMessage(std::string("Not changed: ") + e.what());
     return;
   }

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <format>
 
 using namespace cellui;
 
@@ -108,6 +109,10 @@ std::string realText(double v) {
     if (s.back() == '.') s.pop_back();
   }
   return s;
+}
+
+std::string quantityText(double quantity) {
+  return quantity > 0 && quantity < 0.0001 ? std::format("{:.4g}", quantity) : realText(quantity);
 }
 
 std::string dateText(int64_t number) {

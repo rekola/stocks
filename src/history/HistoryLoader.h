@@ -32,7 +32,7 @@
 //   never two providers or two requests. Each edge has an outcome of its own, and what is remembered, retried, expired or refused is per edge.
 //
 //   Failures: Missing (a 404, any other 4xx) is remembered for the session for that edge. A refusal (403, 429) stops that provider for the
-//   session, and not the others. No answer or a 5xx pauses requests for a minute, and the edge is asked for again afterwards.
+//   session, and not the others. No answer or a 5xx pauses the adapter for a minute, and the edge is asked for again afterwards.
 class HistoryLoader {
  public:
   struct Options {

@@ -2,6 +2,7 @@
 #include "TestFramework.h"
 #include "TestIsin.h"
 
+#include "Browser.h"
 #include "FakeHttp.h"
 #include "Quotes.h"
 #include "history/HistoryLoader.h"
@@ -11,6 +12,8 @@
 #include "source/MarketServerSource.h"
 #include "source/SuomenPankkiSource.h"
 
+#include <cellui/Application.h>
+#include <cellui/TestBackend.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -183,6 +186,32 @@ TEST(the_instruments_of_the_server_are_rows_with_the_servers_edges_and_no_bars) 
   Quotes q(s, {kEurusd});
   CHECK(q.text(0, Quotes::PRICE).empty() && q.text(0, Quotes::CHANGE).empty() && q.trace(0, Quotes::HISTORY).empty() && !q.number(0, Quotes::PRICE));
   CHECK(q.text(0, Quotes::NAME) == "EUR/USD");
+}
+
+TEST(the_browser_loads_the_first_quote_for_a_visible_market_server_listing) {
+  Server server;
+  std::shared_ptr<Store> store = plainStore();
+  MarketServerSource::Options options;
+  options.url = kUrl;
+  MarketServerSource source(options);
+  Listener listener;
+  source.load(*store, server, listener);
+  CHECK(store->snapshot()->listed(kGold) && !store->snapshot()->quote(kGold));
+
+  auto http = std::make_unique<Borrowed>();
+  http->inner = &server;
+  HistoryLoader::Options history_options;
+  history_options.pause = std::chrono::milliseconds(0);
+  history_options.clock = [] { return (dayNumber(2026, 12, 1) - kUnixEpochDayNumber) * 86400000; };
+  auto history = std::make_shared<HistoryLoader>(store, std::move(http), history_options, [] {});
+  history->addProvider(source.historyProvider());
+  auto app = cellui::Application::adopt(std::make_unique<cellui::test::TestBackend>(24, 110));
+  Browser browser(*app, store, nullptr, history);
+  app->execute("show-commodities");
+  app->present();
+  const bool idle = history->waitIdleFor(std::chrono::seconds(2));
+  CHECK(idle);
+  if (idle) CHECK(!server.summaryUrls.empty() && store->snapshot()->quote(kGold).has_value());
 }
 
 TEST(the_same_symbol_in_two_datasets_is_two_edges_each_under_its_own_dataset) {

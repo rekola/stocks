@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <exception>
 #include <mutex>
+#include <stdexcept>
 
 namespace {
 
@@ -155,7 +156,11 @@ class SqliteFactStore : public FactStore {
   }
 
   void apply(const FactBatch & batch) override {
-    if (!db_ || batch.empty()) return;
+    if (batch.empty()) return;
+    if (!db_) {
+      if (kind_ == Kind::Portfolios) throw std::runtime_error("portfolio database is unavailable: " + file_.string());
+      return;
+    }
     std::lock_guard lock(mutex_);
     try {
       SQLite::Transaction transaction(*db_);
@@ -191,7 +196,9 @@ class SqliteFactStore : public FactStore {
         }
       transaction.commit();
     } catch (const std::exception & e) {
-      say(std::string("cannot write ") + file_.string() + ": " + e.what());
+      const std::string message = "cannot write " + file_.string() + ": " + e.what();
+      if (kind_ == Kind::Portfolios) throw std::runtime_error(message);
+      say(message);
     }
   }
 
@@ -283,6 +290,12 @@ class SqliteFactStore : public FactStore {
     return q.executeStep() && q.getColumn(0).getInt() > 0;
   }
 
+  void requireFactsCache() {
+    // All versions of the facts cache have at most the facts table. Portfolio databases also contain events.
+    SQLite::Statement q(*db_, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name != 'facts'");
+    if (q.executeStep()) throw std::runtime_error("this database is not a facts cache (it contains " + q.getColumn(0).getString() + ")");
+  }
+
   void say(const std::string & text) const {
     if (log_)
       log_(text);
@@ -295,6 +308,7 @@ class SqliteFactStore : public FactStore {
     db_->setBusyTimeout(2000);
     // The first thing read from a file that is no database throws.
     const int version = db_->execAndGet("PRAGMA user_version").getInt();
+    if (kind_ == Kind::Cache) requireFactsCache();
     db_->exec("PRAGMA journal_mode = WAL");
     // The user's own file is written by hand and seldom: each write is on the disk when it returns.
     db_->exec(kind_ == Kind::Portfolios ? "PRAGMA synchronous = FULL" : "PRAGMA synchronous = NORMAL");
@@ -402,15 +416,12 @@ class SqliteFactStore : public FactStore {
   // A file of another schema, older or newer, is emptied in place: the sources say everything again.
   void startOver(int version) {
     SQLite::Transaction transaction(*db_);
-    std::vector<std::string> tables;
-    {
-      SQLite::Statement q(*db_, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
-      while (q.executeStep()) tables.push_back(q.getColumn(0).getString());
-    }
-    for (const std::string & table : tables) db_->exec("DROP TABLE \"" + table + "\"");
+    if (kind_ == Kind::Cache) requireFactsCache();
+    const bool had_tables = hasTables();
+    db_->exec("DROP TABLE IF EXISTS facts");
     db_->exec("PRAGMA user_version = " + std::to_string(schemaVersion()));
     transaction.commit();
-    if (!tables.empty()) say(file_.string() + ": schema " + std::to_string(version) + ", not this program's; starting over");
+    if (had_tables) say(file_.string() + ": schema " + std::to_string(version) + ", not this program's; starting over");
   }
 
   // `value` has no declared type, so SQLite keeps what it is given (a real that is whole stays real); a truth value is an
@@ -455,15 +466,7 @@ class SqliteFactStore : public FactStore {
       fs::path to = from;
       to += suffix;
       fs::rename(from, to, ec);
-      if (ec) {
-        // The cache is rebuilt, so a copy that cannot be moved is deleted; the user's own file never is.
-        if (kind_ == Kind::Portfolios) {
-          moved = false;
-          continue;
-        }
-        fs::remove(from, ec);
-        if (ec) moved = false;
-      }
+      if (ec) moved = false;
     }
     say(file_.string() + ": " + why + "; " +
         (moved ? "it was moved aside (" + file_.filename().string() + suffix + ") and a new one is started"

@@ -57,9 +57,8 @@ struct FactBatch {
   }
 };
 
-// Where facts are kept between runs. The calls block on the medium (FactWriter keeps the store from waiting on them) and none
-// throws: an implementation that cannot read or write says so through its own log and carries on, because the application
-// runs without a place to keep things.
+// Where facts are kept between runs. The calls block on the medium. Cache writes run through FactWriter.
+// A portfolio write can throw if it cannot be committed, so the store can leave the current snapshot in place.
 class FactStore {
  public:
   virtual ~FactStore() = default;

@@ -144,7 +144,7 @@ class Coordinator {
     int adapter = 0;
   };
   int adapterOf(const std::string & dataset) const;
-  bool ready(const Ask &, int64_t now) const;
+  int64_t readyAt(const Ask &) const;
   bool stopped(int adapter, int64_t now) const;
   Memory memory(int64_t now) const;
   void answered(const Ask &, const Planned &, const Snapshot & before, const Snapshot & after);
@@ -183,7 +183,7 @@ class Coordinator {
   std::unordered_set<Ask, AskHash> missing_;               // nothing to be had, or an answer that did not close its gap: not asked again this session
   std::unordered_map<Ask, int64_t, AskHash> not_before_;   // the asks that wait for a time (steady, ms)
   std::unordered_map<int, int64_t> stopped_until_;         // adapters that refused, and until when (INT64_MAX: for the session)
-  int64_t offline_until_ = INT64_MIN;                      // no answer lately: nothing is asked before this
+  std::unordered_map<int, int64_t> offline_until_;        // adapters waiting after a batch without an answer (steady, ms)
   int64_t next_at_ = INT64_MIN;                            // the pause after the last request
 };
 

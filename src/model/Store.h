@@ -185,7 +185,7 @@ class Snapshot {
   void appendActions(const EventKey &, const std::vector<CorporateAction> &);
   void removeAttribute(NodeRef, const std::string & predicate);
   void removePortfolio(PortfolioId);
-  void appendTransactions(const LedgerKey &, const std::vector<portfolio::Transaction> &);
+  void appendTransactions(const LedgerKey &, const std::vector<portfolio::Transaction> &, bool require_listing = true);
   void removeTransactions(const LedgerKey &, const std::vector<uint64_t> & ids);
   void addToList(const std::string & list, const std::vector<GroupKey> &);
   void removeFromList(const std::string & list, const std::vector<GroupKey> &);
@@ -399,6 +399,8 @@ class Batch : public StoreWrites {
  public:
   // The store as the batch has made it so far.
   virtual const Snapshot & view() const = 0;
+  // Replays transactions previously saved by this store, even if their listings are no longer available.
+  virtual void restoreTransactions(const LedgerKey &, const std::vector<portfolio::Transaction> &) = 0;
 };
 
 // Where the snapshots come from, and the only way to change them. Data sources write through it and everything else

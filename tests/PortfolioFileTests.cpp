@@ -415,16 +415,55 @@ TEST(a_damaged_file_is_moved_aside_and_nothing_throws) {
   CHECK(told);
 }
 
-TEST(a_file_that_cannot_be_made_keeps_nothing_and_does_not_throw) {
+TEST(an_unavailable_portfolio_database_rejects_edits) {
   Dir d;
-  fs::create_directories(d.portfolios);  // a directory where the file should be
+  fs::create_directories(d.portfolios);
   std::vector<std::string> said;
   auto store = openStore(d, &said);
-  const Things t = makeThings(*store);
-  store->setAttribute(NodeRef(kMine), {predicate::name, "In memory"});
-  store->appendTransactions({kMine, t.user}, {trade(t, 1, 1, 1, 100)});
-  CHECK(store->snapshot()->name(NodeRef(kMine)) == "In memory" && store->snapshot()->transactions({kMine, t.user}).size() == 1);
+  bool rejected = false;
+  try {
+    store->setAttribute(NodeRef(kMine), {predicate::name, "Unsaved"});
+  } catch (const std::runtime_error &) {
+    rejected = true;
+  }
+  CHECK(rejected && store->snapshot()->portfolios().empty());
   CHECK(!said.empty() && fs::is_directory(d.portfolios));
+}
+
+TEST(a_failed_portfolio_commit_leaves_the_snapshot_and_database_unchanged) {
+  Dir d;
+  auto store = openStore(d);
+  store->setAttribute(NodeRef(kMine), {predicate::name, "Saved"});
+  const auto before = store->snapshot();
+  SQLite::Database db(d.portfolios.string(), SQLite::OPEN_READWRITE);
+  db.exec("CREATE TRIGGER reject_update BEFORE UPDATE ON facts BEGIN SELECT RAISE(ABORT, 'test write failure'); END");
+  bool rejected = false;
+  try {
+    store->setAttribute(NodeRef(kMine), {predicate::name, "Unsaved"});
+  } catch (const std::runtime_error & e) {
+    rejected = std::string(e.what()).find("test write failure") != std::string::npos;
+  }
+  CHECK(rejected && store->snapshot() == before);
+  CHECK(openStore(d)->snapshot()->name(NodeRef(kMine)) == "Saved");
+  db.exec("DROP TRIGGER reject_update");
+  store->setAttribute(NodeRef(kMine), {predicate::name, "Retried"});
+  CHECK(openStore(d)->snapshot()->name(NodeRef(kMine)) == "Retried");
+}
+
+TEST(opening_a_portfolio_database_as_a_facts_cache_preserves_its_saved_trades) {
+  Dir d;
+  LedgerKey ledger;
+  {
+    auto store = openStore(d, nullptr, false);
+    const Things t = makeThings(*store);
+    ledger = {kMine, t.user};
+    store->appendTransactions(ledger, {trade(t, 1, 2, 4, dayNumber(2026, 5, 1))});
+  }
+  std::vector<std::string> said;
+  auto cache = openSqliteFactStore(d.portfolios, [&](const std::string & message) { said.push_back(message); });
+  CHECK(cache->loadAll().empty());
+  CHECK(said.size() == 1 && said.front().find("not a facts cache") != std::string::npos);
+  CHECK(openStore(d, nullptr, false)->snapshot()->transactions(ledger).size() == 1);
 }
 
 TEST(with_no_file_portfolios_live_for_the_session_and_the_cache_never_sees_them) {

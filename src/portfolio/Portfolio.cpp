@@ -5,14 +5,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <tuple>
 
 namespace portfolio {
 
 namespace {
-
-constexpr double kEpsilon = 1e-9;  // what is left of a position that was sold: nothing
 
 bool finite(double v) { return std::isfinite(v); }
 
@@ -31,6 +30,16 @@ struct Group {
 };
 
 }  // namespace
+
+std::optional<double> quantityAfterSale(double held, double sold) {
+  if (held <= 0) return std::nullopt;
+  const double remaining = held - sold;
+  // Keep the relative shortfall allowance used for existing ledger sales.
+  if (remaining < -1e-9 * held) return std::nullopt;
+  // A positive remainder has its own, tighter threshold so a partial sale preserves small holdings.
+  const double roundoff = 4 * std::numeric_limits<double>::epsilon() * held;
+  return remaining <= roundoff ? 0.0 : remaining;
+}
 
 Derived derivePositions(std::vector<Transaction> transactions) {
   std::stable_sort(transactions.begin(), transactions.end(), [](const Transaction & a, const Transaction & b) {
@@ -52,17 +61,17 @@ Derived derivePositions(std::vector<Transaction> transactions) {
       g.order = order++;
     }
     Position & p = g.position;
-    if (t.side == Side::Sell && t.quantity > p.quantity + kEpsilon * std::max(1.0, p.quantity)) {
-      out.refused.push_back({t.id, "it sells more than is held"});
-      continue;
-    }
     if (t.side == Side::Buy) {
       g.cost += t.quantity * t.price + t.fee;
       p.quantity += t.quantity;
     } else {
-      p.quantity -= t.quantity;
-      if (p.quantity <= kEpsilon * std::max(1.0, t.quantity)) p.quantity = 0;
-      g.cost = p.quantity > 0 ? g.cost * (p.quantity / (p.quantity + t.quantity)) : 0;
+      const auto remaining = quantityAfterSale(p.quantity, t.quantity);
+      if (!remaining) {
+        out.refused.push_back({t.id, "it sells more than is held"});
+        continue;
+      }
+      g.cost = *remaining > 0 ? g.cost * (*remaining / p.quantity) : 0;
+      p.quantity = *remaining;
     }
     p.average_cost = p.quantity > 0 ? g.cost / p.quantity : 0;
     if (!p.history.empty() && p.history.back().day == t.day) p.history.back().quantity = p.quantity;

@@ -122,16 +122,25 @@ int main(int argc, char ** argv) {
   // The screen is up at once: the facts, the edges and their prices are read on a thread of the store's own, the portfolios' first.
   store_options.restore = StoreOptions::Restore::InBackground;
   store_options.notice = [fact_messages](const std::string & text) { fact_messages->say("facts: " + text); };
-  if (keep_facts) {
-    const std::filesystem::path file = facts_file.empty() ? defaultFactsFile() : std::filesystem::path(facts_file);
-    if (!file.empty()) store_options.facts = openSqliteFactStore(file, [fact_messages](const std::string & text) { fact_messages->say("facts: " + text); });
+  const std::filesystem::path facts_path = !keep_facts ? std::filesystem::path{} : facts_file.empty() ? defaultFactsFile() : std::filesystem::path(facts_file);
+  const std::filesystem::path portfolios_path =
+      !keep_portfolios ? std::filesystem::path{} : portfolios_file.empty() ? defaultPortfoliosFile() : std::filesystem::path(portfolios_file);
+  if (!facts_path.empty() && !portfolios_path.empty()) {
+    std::error_code facts_error, portfolios_error, equivalent_error;
+    const auto canonical = [](const std::filesystem::path & path, std::error_code & error_code) {
+      const auto absolute = std::filesystem::absolute(path, error_code);
+      return error_code ? absolute : std::filesystem::weakly_canonical(absolute, error_code);
+    };
+    const auto facts_canonical = canonical(facts_path, facts_error);
+    const auto portfolios_canonical = canonical(portfolios_path, portfolios_error);
+    if ((!facts_error && !portfolios_error && facts_canonical == portfolios_canonical) ||
+        std::filesystem::equivalent(facts_path, portfolios_path, equivalent_error))
+      return fail(2, "stocks: --facts and --portfolios must use different files");
   }
-  // The user's own file, a second one: portfolios are never in the cache above, and no source can write one.
-  if (keep_portfolios) {
-    const std::filesystem::path file = portfolios_file.empty() ? defaultPortfoliosFile() : std::filesystem::path(portfolios_file);
-    if (!file.empty())
-      store_options.portfolios = openSqlitePortfolioStore(file, [fact_messages](const std::string & text) { fact_messages->say("portfolios: " + text); });
-  }
+  if (!facts_path.empty())
+    store_options.facts = openSqliteFactStore(facts_path, [fact_messages](const std::string & text) { fact_messages->say("facts: " + text); });
+  if (!portfolios_path.empty())
+    store_options.portfolios = openSqlitePortfolioStore(portfolios_path, [fact_messages](const std::string & text) { fact_messages->say("portfolios: " + text); });
   // The summaries of the edges (the quote and the queues behind the sparklines), a file for each dataset in a directory of their own.
   std::shared_ptr<load::RecordStore> asked;  // what the history loader has asked for, kept beside the summaries it is read against
   if (keep_summaries) {
