@@ -19,6 +19,32 @@ if(NOT WIN32 AND NOT APPLE AND NOT DEFINED CELLUI_ENABLE_GTK)
   endif()
 endif()
 
+# The Vulkan window (--ui vulkan) is optional, Linux only: the system's SDL3 (libsdl3-dev, Ubuntu 25.04 and later),
+# never built from source, and a Vulkan device at run time. On where SDL3 is found, as GTK is.
+set(STOCKS_ENABLE_VULKAN_DEFAULT OFF)
+if(NOT WIN32 AND NOT APPLE)
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(STOCKS_SDL3 QUIET sdl3)
+  endif()
+  if(STOCKS_SDL3_FOUND)
+    set(STOCKS_ENABLE_VULKAN_DEFAULT ON)
+  endif()
+endif()
+option(STOCKS_ENABLE_VULKAN "Build the Vulkan window UI (--ui vulkan, Linux)" ${STOCKS_ENABLE_VULKAN_DEFAULT})
+if(STOCKS_ENABLE_VULKAN AND NOT STOCKS_SDL3_FOUND)
+  message(FATAL_ERROR "STOCKS_ENABLE_VULKAN requested but SDL3 was not found (install libsdl3-dev)")
+endif()
+if(NOT STOCKS_ENABLE_VULKAN)
+  message(STATUS "Vulkan window: not built (SDL3 not enabled or not found; --ui vulkan has no window)")
+endif()
+# A forced cache entry: cellui's own set(... CACHE) would drop a plain variable and let AUTO take over.
+if(STOCKS_ENABLE_VULKAN)
+  set(CELLUI_ENABLE_SDL ON CACHE STRING "" FORCE)
+else()
+  set(CELLUI_ENABLE_SDL OFF CACHE STRING "" FORCE)
+endif()
+
 # The dependencies' own CMake warnings (a policy version too old for CMake, a Find module's name) are theirs to fix, not ours.
 set(CMAKE_SUPPRESS_DEVELOPER_WARNINGS ON CACHE BOOL "" FORCE)
 set(CMAKE_WARN_DEPRECATED OFF CACHE BOOL "" FORCE)

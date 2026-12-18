@@ -5,6 +5,12 @@ A stock data browser for the terminal and a GTK window, built on
 together, so `CMakeLists.txt` fetches cellui's `main`; build against a local
 checkout with `-DFETCHCONTENT_SOURCE_DIR_CELLUI`). C++ throughout.
 
+Optional, auto-detected, and cmake says when each isn't used: GTK 4.10 or later
+(the window, `--ui window`) and `libsdl3-dev` (`STOCKS_ENABLE_VULKAN`, Linux
+only, Ubuntu 25.04+; never built from source), the Vulkan window `--ui vulkan`,
+which needs a Vulkan device at run time. Linux x86-64 CI runs on Ubuntu 26.04
+with the Vulkan window on.
+
 ## Greenfield
 
 This project has no users yet, so nothing is kept compatible: no backward

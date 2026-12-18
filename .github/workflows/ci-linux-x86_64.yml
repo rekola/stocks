@@ -7,7 +7,7 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
@@ -16,7 +16,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake pkg-config libunistring-dev \
             libcairo2-dev libfontconfig1-dev libgtk-4-dev libcurl4-openssl-dev xvfb xdotool \
-            libmariadb-dev mariadb-server
+            libmariadb-dev mariadb-server \
+            libsdl3-dev libvulkan-dev glslang-tools \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxkbcommon-dev libwayland-dev
 
       # The market-data tests that need a server (the store and the API over it) run against a MariaDB of the runner's own.
       - name: Start MariaDB for the market-data tests
@@ -25,10 +27,18 @@ jobs:
           sudo mariadb -e "CREATE USER 'market_test'@'localhost' IDENTIFIED BY 'market_test'; GRANT ALL ON \`market\\_test\\_%\`.* TO 'market_test'@'localhost'; GRANT ALL ON \`stocks\\_test\\_%\`.* TO 'market_test'@'localhost';"
 
       - name: Configure
-        run: cmake -B build -DSTOCKS_BUILD_SERVER=ON
+        # The Vulkan window is ON, so a missing libsdl3-dev fails the configure.
+        run: cmake -B build -DSTOCKS_BUILD_SERVER=ON -DSTOCKS_ENABLE_VULKAN=ON
 
       - name: Build
         run: cmake --build build -j"$(nproc)"
+
+      - name: Lists --ui vulkan
+        # --help is an unknown option: the usage goes to stderr and the exit status is 2, so only the text is checked.
+        run: |
+          usage="$(./build/stocks --help 2>&1 </dev/null || true)"
+          echo "$usage"
+          echo "$usage" | grep -q vulkan
 
       - name: Test
         env:

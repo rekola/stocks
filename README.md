@@ -25,6 +25,8 @@ A stock data browser for the terminal and a GTK window, built on
 
 You need CMake, a C++ compiler, libunistring (`libunistring-dev`) and, except on Windows, libcurl
 (`libcurl4-openssl-dev`). The window needs GTK 4.10 or later; without it the program runs in the terminal only.
+`libsdl3-dev` (Ubuntu 25.04 or later; SDL3 is never built from source) adds the Vulkan window (`--ui vulkan`), which needs a
+Vulkan device at run time; `STOCKS_ENABLE_VULKAN` is on where SDL3 is found.
 The other dependencies are fetched by CMake. To build against a local checkout of cellui, add
 `-DFETCHCONTENT_SOURCE_DIR_CELLUI=/path/to/cellui`.
 
@@ -34,7 +36,7 @@ To build it too, add `-DSTOCKS_BUILD_SERVER=ON` (not on Windows).
 ## Run
 
     build/stocks                      # default UI and data sources
-    build/stocks --ui terminal        # or --ui window
+    build/stocks --ui terminal        # or --ui window, --ui vulkan
     build/stocks --market XHEL        # keep only one market of the instrument list (repeatable)
 
 Common keys:
