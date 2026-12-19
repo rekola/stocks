@@ -5,7 +5,7 @@ From nothing to a running `market-server` on one machine and the `stocks` app re
 
 ## 1. Build and install the server
 
-    sudo apt install build-essential cmake ninja-build pkg-config git libcurl4-openssl-dev libunistring-dev libcairo2-dev libfontconfig1-dev \
+    sudo apt install build-essential cmake ninja-build pkg-config git libcurl4-openssl-dev libutf8proc-dev libcairo2-dev libfontconfig1-dev \
                      mariadb-server libmariadb-dev
     git clone https://github.com/rekola/stocks && cd stocks
     cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTOCKS_BUILD_SERVER=ON
@@ -116,7 +116,7 @@ Use `all` instead of `eurusd` for every pair (over an hour). It can be interrupt
 
 The client needs no database, no `STOCKS_BUILD_SERVER` and no provider access: it reaches only the server. On the client machine:
 
-    sudo apt install build-essential cmake ninja-build pkg-config git libcurl4-openssl-dev libunistring-dev libcairo2-dev libfontconfig1-dev
+    sudo apt install build-essential cmake ninja-build pkg-config git libcurl4-openssl-dev libutf8proc-dev libcairo2-dev libfontconfig1-dev
     git clone https://github.com/rekola/stocks && cd stocks
     cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
 

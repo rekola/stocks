@@ -23,7 +23,7 @@ A stock data browser for the terminal and a GTK window, built on
     cmake -B build
     cmake --build build -j
 
-You need CMake, a C++ compiler, libunistring (`libunistring-dev`) and, except on Windows, libcurl
+You need CMake, a C++ compiler, utf8proc (`libutf8proc-dev`; fetched where it is not installed) and, except on Windows, libcurl
 (`libcurl4-openssl-dev`). The window needs GTK 4.10 or later; without it the program runs in the terminal only.
 `libsdl3-dev` (Ubuntu 25.04 or later; SDL3 is never built from source) adds the Vulkan window (`--ui vulkan`), which needs a
 Vulkan device at run time; `STOCKS_ENABLE_VULKAN` is on where SDL3 is found.
