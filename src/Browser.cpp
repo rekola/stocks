@@ -1327,35 +1327,35 @@ void Browser::defineCommands() {
 
 void Browser::bindKeys() {
   Keymap & keymap = app_.keymap();
-  keymap.bind("q", "quit");
+  keymap.bind("q", Command{"quit"});
   // Tab and Shift+Tab switch the context in both profiles: what nothing takes walks the focus, so these are taken here.
-  keymap.bind("Tab", "next-context");
-  keymap.bind(KeymapProfile::TERMINAL, "S-Tab", "previous-context");
-  keymap.bind(KeymapProfile::DESKTOP, "Shift+Tab", "previous-context");
-  keymap.bind("i", "show-info");
-  keymap.bind("c", "show-chart");
-  keymap.bind(KeymapProfile::TERMINAL, "C-x =", "show-info");  // where the point is, as in Emacs
-  keymap.bind(KeymapProfile::TERMINAL, "C-x C-c", "quit");
+  keymap.bind("Tab", Command{"next-context"});
+  keymap.bind(KeymapProfile::TERMINAL, "S-Tab", Command{"previous-context"});
+  keymap.bind(KeymapProfile::DESKTOP, "Shift+Tab", Command{"previous-context"});
+  keymap.bind("i", Command{"show-info"});
+  keymap.bind("c", Command{"show-chart"});
+  keymap.bind(KeymapProfile::TERMINAL, "C-x =", Command{"show-info"});  // where the point is, as in Emacs
+  keymap.bind(KeymapProfile::TERMINAL, "C-x C-c", Command{"quit"});
   // The period: ] and [ step through them; a direct choice is C-c and a letter (d w m q y 3 t: day, week, month, quarter, year, three years, ten) in the
   // terminal (C-c and a letter is what Emacs leaves to the user), Alt and a digit on the desktop.
-  keymap.bind("]", "next-period");
-  keymap.bind("[", "previous-period");
+  keymap.bind("]", Command{"next-period"});
+  keymap.bind("[", Command{"previous-period"});
   constexpr const char * kLetters = "dwmqy3t";  // 3: three years, t: ten
   for (size_t i = 0; i < kPeriodCount; i++) {
     const std::string command = std::string("show-period-") + info(static_cast<Period>(i)).id;
-    keymap.bind(KeymapProfile::TERMINAL, std::string("C-c ") + kLetters[i], command);
-    keymap.bind(KeymapProfile::DESKTOP, "Alt+" + std::to_string(i + 1), command);
+    keymap.bind(KeymapProfile::TERMINAL, std::string("C-c ") + kLetters[i], Command{command});
+    keymap.bind(KeymapProfile::DESKTOP, "Alt+" + std::to_string(i + 1), Command{command});
   }
-  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Q", "quit");
-  keymap.bind(KeymapProfile::DESKTOP, "F11", "toggle-fullscreen");
+  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Q", Command{"quit"});
+  keymap.bind(KeymapProfile::DESKTOP, "F11", Command{"toggle-fullscreen"});
   // Undo and redo of the user's changes, as each keymap has them. In the terminal: C-x u and C-/ (a terminal sends C-/ as C-_, which
   // Emacs also binds, so that is bound too), and C-M-_ for redo; on the desktop Ctrl+Z and Ctrl+Y. buy and sell have no key: the
   // buttons at the end of a row and the palette reach them.
-  keymap.bind(KeymapProfile::TERMINAL, "C-x u", "undo");
-  keymap.bind(KeymapProfile::TERMINAL, "C-/", "undo");
-  keymap.bind(KeymapProfile::TERMINAL, "C-_", "undo");
-  keymap.bind(KeymapProfile::TERMINAL, "C-M-_", "redo");
-  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Z", "undo");
-  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Y", "redo");
+  keymap.bind(KeymapProfile::TERMINAL, "C-x u", Command{"undo"});
+  keymap.bind(KeymapProfile::TERMINAL, "C-/", Command{"undo"});
+  keymap.bind(KeymapProfile::TERMINAL, "C-_", Command{"undo"});
+  keymap.bind(KeymapProfile::TERMINAL, "C-M-_", Command{"redo"});
+  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Z", Command{"undo"});
+  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Y", Command{"redo"});
   assert(keymap.allBoundIn(app_.commands()));
 }
