@@ -206,7 +206,7 @@ and the password to yours. Commands with `sudo` are run by an administrator; the
 
 **1. Install what it needs and build the two programs.**
 
-    sudo apt install build-essential cmake ninja-build pkg-config git libcurl4-openssl-dev libunistring-dev libcairo2-dev libfontconfig1-dev \
+    sudo apt install build-essential cmake ninja-build pkg-config git libcurl4-openssl-dev libutf8proc-dev libcairo2-dev libfontconfig1-dev \
                      mariadb-server libmariadb-dev
     git clone https://github.com/rekola/stocks && cd stocks
     cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTOCKS_BUILD_SERVER=ON

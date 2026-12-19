@@ -67,7 +67,7 @@ FetchContent_Declare(immer
 FetchContent_MakeAvailable(immer)
 
 # httpclient: one HTTP interface over WinHTTP and libcurl (Linux, macOS: libcurl; Windows: WinHTTP). It folds host
-# names with utf8proc or libunistring, and takes whichever is installed (libunistring is, for cellui). Pinned.
+# names with utf8proc, the installed one or a fetched copy, as cellui does. Pinned.
 FetchContent_Declare(httpclient
   GIT_REPOSITORY https://github.com/rekola/httpclient
   GIT_TAG 0a6e6a3fd26059b69413f640bc36c27f6dd63f17)
