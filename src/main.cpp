@@ -72,11 +72,11 @@ int main(int argc, char ** argv) {
       return fail(
           2,
           std::string("usage: ") + argv[0] +
-              " [--ui auto|terminal|window|vulkan] [--theme original|dark|light] "
+              " [--ui auto|terminal|window|vulkan|dumb|line|headless] [--theme original|dark|light] "
               "[--source " +
               sources::kSourceNames +
               "] [--facts FILE | --no-facts] [--portfolios FILE | --no-portfolios] [--summaries DIR | --no-summaries] [--lists DIR] [--market MIC|NAME]... [--market-server URL]\n"
-              "  --ui vulkan is a window on a Vulkan device, in builds with it");
+              "  --ui vulkan is a window on a Vulkan device, in builds with it; dumb reads commands line by line (pipes, teleprinters), line edits them on a terminal, headless has no input");
     }
   }
   // One source, for now: the instrument lists are the yahoo source's own; it reads them when it loads.

@@ -141,7 +141,7 @@ add_library(stocks_sources STATIC src/Sources.cpp src/history/HistoryLoader.cpp 
 target_include_directories(stocks_sources PUBLIC src)
 target_link_libraries(stocks_sources PUBLIC cellui stocks_model stocks_nodes stocks_http stocks_market_client httpclient::httpclient nlohmann_json::nlohmann_json pugixml::pugixml)
 
-add_library(stocks_lib STATIC src/SourceStatus.cpp src/Browser.cpp src/BrowserPortfolio.cpp src/Positions.cpp src/News.cpp src/AttributeView.cpp src/TransactionsView.cpp src/Quotes.cpp src/Cards.cpp src/PresetList.cpp src/ChartData.cpp src/Top.cpp src/TopPage.cpp src/PricePopup.cpp src/icons/IconLoader.cpp)
+add_library(stocks_lib STATIC src/SourceStatus.cpp src/Browser.cpp src/BrowserPortfolio.cpp src/CommandArguments.cpp src/InstrumentLookup.cpp src/Operations.cpp src/Reports.cpp src/TextCommands.cpp src/Positions.cpp src/News.cpp src/AttributeView.cpp src/TransactionsView.cpp src/Quotes.cpp src/Cards.cpp src/PresetList.cpp src/ChartData.cpp src/Top.cpp src/TopPage.cpp src/PricePopup.cpp src/icons/IconLoader.cpp)
 target_include_directories(stocks_lib PUBLIC src)
 target_link_libraries(stocks_lib PUBLIC stocks_sources cellui stocks_model stocks_nodes stocks_http stocks_market_client httpclient::httpclient nlohmann_json::nlohmann_json pugixml::pugixml)
 target_compile_definitions(stocks_lib PUBLIC STOCKS_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
@@ -194,12 +194,17 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(stocks_rekey_isin PROPERTIES PASS_REGULAR_EXPRESSION "rekey_isin: ok")
   # No text-to-float conversion that consults the locale (strtod, atof, scanf %f ...): use std::from_chars.
   add_test(NAME stocks_no_locale_numbers COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_no_locale_numbers.py)
+  # The commands on the platforms with no screen (dumb through a pipe and a pty, line, a terminal that cannot be addressed, headless).
+  if(UNIX)
+    add_test(NAME stocks_commands_without_screen COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_commands_without_screen.py $<TARGET_FILE:stocks>)
+    set_tests_properties(stocks_commands_without_screen PROPERTIES PASS_REGULAR_EXPRESSION "verify_commands_without_screen: ok" TIMEOUT 300)
+  endif()
 endif()
 
 # The browser on a test display: keys in, what it shows out. cellui's test display
 # (TestBackend) is built where there is a POSIX event loop, so not on Windows.
 if(NOT WIN32)
-  add_executable(stocks_tests tests/test_main.cpp tests/Synthetic.cpp tests/BrowserTests.cpp tests/ModelTests.cpp tests/SourceTests.cpp tests/YahooTests.cpp tests/InstrumentListsTests.cpp tests/NordnetTests.cpp tests/HistoryTests.cpp tests/NordnetHistoryTests.cpp tests/DatesTests.cpp tests/IconTests.cpp tests/FundTests.cpp tests/DataDirectoryTests.cpp tests/FactTests.cpp tests/NodeKeyTests.cpp tests/NordnetDetailsTests.cpp tests/NordnetNewsTests.cpp tests/SuomenPankkiTests.cpp tests/EcbTests.cpp tests/PortfolioTests.cpp tests/PortfolioFileTests.cpp tests/PhysicalTests.cpp tests/KnownIsinsTests.cpp tests/GoldApiTests.cpp tests/GoldPriceTests.cpp tests/SeriesReaderTests.cpp tests/MetalTests.cpp tests/SifterTests.cpp tests/SummaryTests.cpp tests/SummaryStoreTests.cpp tests/BarStoreTests.cpp tests/GroupTests.cpp tests/MarketServerTests.cpp tests/LoadPlannerTests.cpp tests/LoadCoordinatorTests.cpp tests/LoadScheduleTests.cpp tests/LoadStreamTests.cpp tests/SseTests.cpp tests/NordnetStreamTests.cpp tests/ChangeThrottleTests.cpp tests/DownloadMeterTests.cpp tests/TopTests.cpp tests/ChartDataTests.cpp tests/SourceStatusTests.cpp)
+  add_executable(stocks_tests tests/test_main.cpp tests/Synthetic.cpp tests/BrowserTests.cpp tests/ModelTests.cpp tests/SourceTests.cpp tests/YahooTests.cpp tests/InstrumentListsTests.cpp tests/NordnetTests.cpp tests/HistoryTests.cpp tests/NordnetHistoryTests.cpp tests/DatesTests.cpp tests/IconTests.cpp tests/FundTests.cpp tests/DataDirectoryTests.cpp tests/FactTests.cpp tests/NodeKeyTests.cpp tests/NordnetDetailsTests.cpp tests/NordnetNewsTests.cpp tests/SuomenPankkiTests.cpp tests/EcbTests.cpp tests/PortfolioTests.cpp tests/PortfolioFileTests.cpp tests/PhysicalTests.cpp tests/KnownIsinsTests.cpp tests/GoldApiTests.cpp tests/GoldPriceTests.cpp tests/SeriesReaderTests.cpp tests/MetalTests.cpp tests/SifterTests.cpp tests/SummaryTests.cpp tests/SummaryStoreTests.cpp tests/BarStoreTests.cpp tests/GroupTests.cpp tests/MarketServerTests.cpp tests/LoadPlannerTests.cpp tests/LoadCoordinatorTests.cpp tests/LoadScheduleTests.cpp tests/LoadStreamTests.cpp tests/SseTests.cpp tests/NordnetStreamTests.cpp tests/ChangeThrottleTests.cpp tests/DownloadMeterTests.cpp tests/TopTests.cpp tests/ChartDataTests.cpp tests/SourceStatusTests.cpp tests/TextCommandsTests.cpp)
   target_link_libraries(stocks_tests PRIVATE stocks_lib SQLiteCpp)  # the tests of the file make an old one with it
   add_test(NAME stocks_tests COMMAND stocks_tests)
   set_tests_properties(stocks_tests PROPERTIES TIMEOUT 60)

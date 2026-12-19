@@ -309,15 +309,45 @@ gold-api.com), so when one stops answering the other is used.
 row there for other items (silver, scrap gold). The rows are in the Physical preset and in All. The price in the buy
 form is yours to change. A dealer's real bid and ask list is planned ([plans/quotes.md](../plans/quotes.md)).
 
+## Commands without a screen
+
+`--ui dumb` reads one command per line from the keyboard of a teleprinter or from a pipe, `--ui line` does the same on a terminal
+with the line edited where it stands (history, Tab completion), and a terminal that cannot be addressed (`TERM=dumb`) starts `dumb`.
+The output is plain text, wrapped to `COLUMNS`. `help` lists the commands, `help NAME` gives a command's arguments and an example.
+End with `quit` or end of input. `--ui headless` has no input.
+
+Every command that works on the screen is the same command here. A command given arguments never opens a form: it checks them
+and says what is missing or wrong, and writes nothing until they are right. Words are separated by spaces, a name with spaces
+is quoted (`"Retirement fund"`), and an option is `name=value`.
+
+| command | |
+|---|---|
+| `show-portfolios`, `show-portfolio [NAME] [period=P]`, `show-transactions [NAME] [INSTRUMENT]` | the portfolios, one portfolio's holdings and value, its transactions |
+| `show-info INSTRUMENT`, `show-history INSTRUMENT [period=P] [rows=N]`, `show-source-status` | an instrument's details, its closes over a period (in place of the chart), the data sources |
+| a preset such as `show-nasdaq-helsinki [period=P]`, `show-top-nasdaq-helsinki [count=N]`, `show-all-news [count=N]` | the preset's table as text, its top performers, the news with source, date, title and URL |
+| `new-portfolio NAME CURRENCY`, `rename-portfolio OLD NEW` | |
+| `delete-portfolio NAME [confirm=NAME]` | without `confirm=` it says what would go and deletes nothing |
+| `buy`/`sell PORTFOLIO INSTRUMENT QUANTITY PRICE date=DATE [fee=] [note=] [quote=] [market=]` | records a transaction in the ledger (no order is placed anywhere); the date is `YYYY-MM-DD` or `today` and is never assumed |
+| `add-to-watchlist INSTRUMENT`, `remove-from-watchlist INSTRUMENT` | |
+| `undo`, `redo` | take back or make again the last change |
+
+An INSTRUMENT is an ISIN, a ticker, a market's symbol or the exact name. A word that names several instruments is refused with the
+candidates listed; `quote=CURRENCY` or `market=MIC` picks one. Nothing is chosen by order.
+
+    buy "Retirement fund" FI0009000681 100 4.23 date=2026-12-01 fee=2.5 note="first lot"
+    show-portfolio "Retirement fund" period=1y
+
+Commands that only make sense on a screen (focus, full screen, the row menu, the chart) say so and, for the chart, point to `show-history`.
+
 ## Command-line options
 
-    build/stocks [--ui auto|terminal|window|vulkan] [--theme original|dark|light] [--source NAME[,NAME...]]
+    build/stocks [--ui auto|terminal|window|vulkan|dumb|line|headless] [--theme original|dark|light] [--source NAME[,NAME...]]
                  [--market MIC]... [--lists DIR] [--market-server URL]
                  [--facts FILE | --no-facts] [--portfolios FILE | --no-portfolios] [--summaries DIR | --no-summaries]
 
 | option | |
 |---|---|
-| `--ui` | the terminal or a window (the window needs cellui built with GTK; `vulkan` is a window on a Vulkan device, in builds with SDL3) |
+| `--ui` | the terminal or a window (the window needs cellui built with GTK; `vulkan` is a window on a Vulkan device, in builds with SDL3; `dumb`, `line` and `headless` have no screen, see [Commands without a screen](#commands-without-a-screen)) |
 | `--theme` | the colour theme |
 | `--source` | the data sources (see [Data sources](#data-sources)) |
 | `--market MIC\|NAME` | load only this market from the instrument list, by its code or its name; repeatable |
