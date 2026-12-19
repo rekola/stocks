@@ -202,7 +202,7 @@ if(NOT WIN32)
   add_executable(stocks_tests tests/test_main.cpp tests/Synthetic.cpp tests/BrowserTests.cpp tests/ModelTests.cpp tests/SourceTests.cpp tests/YahooTests.cpp tests/InstrumentListsTests.cpp tests/NordnetTests.cpp tests/HistoryTests.cpp tests/NordnetHistoryTests.cpp tests/DatesTests.cpp tests/IconTests.cpp tests/FundTests.cpp tests/DataDirectoryTests.cpp tests/FactTests.cpp tests/NodeKeyTests.cpp tests/NordnetDetailsTests.cpp tests/NordnetNewsTests.cpp tests/SuomenPankkiTests.cpp tests/EcbTests.cpp tests/PortfolioTests.cpp tests/PortfolioFileTests.cpp tests/PhysicalTests.cpp tests/KnownIsinsTests.cpp tests/GoldApiTests.cpp tests/GoldPriceTests.cpp tests/SeriesReaderTests.cpp tests/MetalTests.cpp tests/SifterTests.cpp tests/SummaryTests.cpp tests/SummaryStoreTests.cpp tests/BarStoreTests.cpp tests/GroupTests.cpp tests/MarketServerTests.cpp tests/LoadPlannerTests.cpp tests/LoadCoordinatorTests.cpp tests/LoadScheduleTests.cpp tests/LoadStreamTests.cpp tests/SseTests.cpp tests/NordnetStreamTests.cpp tests/ChangeThrottleTests.cpp tests/DownloadMeterTests.cpp tests/TopTests.cpp tests/ChartDataTests.cpp tests/SourceStatusTests.cpp)
   target_link_libraries(stocks_tests PRIVATE stocks_lib SQLiteCpp)  # the tests of the file make an old one with it
   add_test(NAME stocks_tests COMMAND stocks_tests)
-  set_tests_properties(stocks_tests PROPERTIES TIMEOUT 60)
+  set_tests_properties(stocks_tests PROPERTIES TIMEOUT 300)  # 55 to 60 s on the macOS runner: 60 timed out
 endif()
 
 # The market-data server and its ingest (server/, plans/server.md): off unless asked for, so that building the application fetches and

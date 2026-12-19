@@ -20,6 +20,7 @@
 #include "source/YahooSource.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <atomic>
 #include <chrono>
 #include <set>
@@ -1005,7 +1006,10 @@ TEST(a_runner_reads_each_poll_of_a_source_on_its_own_interval_and_never_the_whol
     seen = log;
   }
   CHECK(seen.size() >= 3 && seen[0] == "fast" && seen[1] == "slow" && seen[2] == "once");
-  CHECK(count("slow") <= count("fast") / 3 + 1);
+  // One reading of both counts: read apart, the slow one can grow between the two.
+  const auto fast = count("fast"), slow = count("slow");
+  if (slow > fast / 3 + 1) std::printf("polls read: fast %ld, slow %ld\n", static_cast<long>(fast), static_cast<long>(slow));
+  CHECK(slow <= fast / 3 + 1);
 }
 
 TEST(a_refusal_of_one_poll_holds_back_the_others_of_its_source) {

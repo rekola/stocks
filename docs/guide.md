@@ -365,3 +365,5 @@ See [plans/data-model.md](../plans/data-model.md) ("The summary") for the design
   `market_test_*` and `stocks_test_*`. They say SKIPPED where it is not set.
 
 CI builds on Linux (x86-64 and ARM64, with the GTK window; x86-64 on Ubuntu 26.04, with the Vulkan window), macOS and Windows, and runs `ctest`.
+
+On macOS (native, Apple clang, Homebrew) the job builds the server too and runs `stocks_tests` (the browser on the test display, no window), `market_tests` on SQLite only (no MariaDB there, so those parts say SKIPPED), the benchmark smoke tests and the command-line checks. No window or terminal is opened. The `stocks_tests` limit is 300 s because the suite takes 55 to 60 s on that runner.
