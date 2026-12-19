@@ -86,6 +86,8 @@ class Browser {
   void printPreset(int i, bool top, const std::string & args);
   // Says something to the person: the status line on a screen, the line prompt or the log where there is none (Application::print).
   void say(const std::string & text);
+  // What only a screen's person needs told (which tag is shown): nothing where there is none.
+  void announce(const std::string & text);
   // Says what a write did, and shows it where the write took.
   void report(const WriteResult &);
   // A command that only changes what a screen shows: where there is none, it says so.

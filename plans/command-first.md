@@ -41,3 +41,8 @@ is letters and hyphens and is lower-cased. Numbers are `1234.5` or `1234,5` (a c
 - `show-chart` has the text counterpart `show-history`; a drawn chart in the line platform is not planned.
 - Selection-relative commands of the screen (a row's info, buy and sell) keep their forms; the text forms
   need explicit instruments.
+- Portfolio creation with a currency needs a source that has currency instruments; `--source physical` has none, so the
+  end-to-end script (`tools/verify_commands_without_screen.py`) covers help, reports, usage, refusals, quit and EOF on
+  every platform, while the writes are tested over a store (`TextCommandsTests`, `BrowserTests`).
+- A seeded facts file for the end-to-end script, to run a full buy/sell/undo session through the binary.
+- Text forms for the chart's cursor reading and for the heatmap-like presets.

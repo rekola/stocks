@@ -205,10 +205,10 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     if (i < 0 || restoring_) return;
     showTag(i);
     table_.select(0);
-    if (context_ == Context::News) say(std::string("Showing ") + kNewsPresets[i].tag + " news");
-    else if (context_ == Context::Top) say(std::string("Showing Top: ") + kPresets[i].tag);
-    else if (context_ == Context::Markets) say(std::string("Showing ") + kPresets[i].tag);
-    else if (const auto positions = std::dynamic_pointer_cast<Positions>(table_.model())) say(positions->summary());
+    if (context_ == Context::News) announce(std::string("Showing ") + kNewsPresets[i].tag + " news");
+    else if (context_ == Context::Top) announce(std::string("Showing Top: ") + kPresets[i].tag);
+    else if (context_ == Context::Markets) announce(std::string("Showing ") + kPresets[i].tag);
+    else if (const auto positions = std::dynamic_pointer_cast<Positions>(table_.model())) announce(positions->summary());
   });
   changed_ = table_.on<StoreChanged>([this](const StoreChanged &, EventContext &) {
     pending_ = true;
@@ -285,6 +285,10 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
 }
 
 void Browser::say(const std::string & text) { app_.print(text); }
+
+void Browser::announce(const std::string & text) {
+  if (app_.hasScreen()) say(text);
+}
 
 bool Browser::needsScreen(const char * what) {
   if (app_.hasScreen()) return false;
@@ -1204,11 +1208,11 @@ void Browser::enterContext() {
   showEmptyHint();
   if (!top) layout(app_.rows(), app_.cols());  // the table is the one in its place again
   app_.input().setFocus(top ? static_cast<cellui::Widget *>(&top_) : &table_);
-  if (top) say(std::string("Showing Top: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
-  else if (context_ == Context::Markets) say(std::string("Showing Markets: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
-  else if (context_ == Context::News) say(std::string("Showing News: ") + kNewsPresets[static_cast<size_t>(tags_.selected())].tag);
-  else if (auto positions = std::dynamic_pointer_cast<Positions>(table_.model()); positions && portfolio_.valid()) say(positions->summary());
-  else say("Showing Portfolio: none yet");
+  if (top) announce(std::string("Showing Top: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
+  else if (context_ == Context::Markets) announce(std::string("Showing Markets: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
+  else if (context_ == Context::News) announce(std::string("Showing News: ") + kNewsPresets[static_cast<size_t>(tags_.selected())].tag);
+  else if (auto positions = std::dynamic_pointer_cast<Positions>(table_.model()); positions && portfolio_.valid()) announce(positions->summary());
+  else announce("Showing Portfolio: none yet");
   app_.requestFrame();
 }
 

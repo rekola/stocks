@@ -194,6 +194,11 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(stocks_rekey_isin PROPERTIES PASS_REGULAR_EXPRESSION "rekey_isin: ok")
   # No text-to-float conversion that consults the locale (strtod, atof, scanf %f ...): use std::from_chars.
   add_test(NAME stocks_no_locale_numbers COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_no_locale_numbers.py)
+  # The commands on the platforms with no screen (dumb through a pipe and a pty, line, a terminal that cannot be addressed, headless).
+  if(UNIX)
+    add_test(NAME stocks_commands_without_screen COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_commands_without_screen.py $<TARGET_FILE:stocks>)
+    set_tests_properties(stocks_commands_without_screen PROPERTIES PASS_REGULAR_EXPRESSION "verify_commands_without_screen: ok" TIMEOUT 300)
+  endif()
 endif()
 
 # The browser on a test display: keys in, what it shows out. cellui's test display

@@ -2908,6 +2908,64 @@ TEST(a_row_is_put_on_the_watchlist_from_its_menu_and_it_is_the_group_whichever_m
   CHECK(f.browser->table().model()->rowCount() == 1);
 }
 
+TEST(a_buy_with_arguments_records_what_the_form_records_and_is_undone_the_same) {
+  Fixture f(false);
+  Holdings h = addHoldings(*f.store);
+  f.browser->setToday([] { return kNow; });
+  f.app->execute("show-nasdaq-helsinki");
+  f.browser->table().select(0);
+  f.inModal([&] { f.app->execute("buy"); }, {[&] { for (auto & s : fillOrder(f, {"10", "", "", "1"})) s(); }});
+  portfolio::Transaction by_form;
+  for (const auto & t : f.store->snapshot()->transactions({h.retirement, h.user}))
+    if (t.quantity == 10 && t.price == 5) by_form = t;
+  CHECK(by_form.id != 0);
+  // The same order by command, from a row that is not selected.
+  f.browser->table().select(0);
+  CHECK(f.app->commands().execute(cellui::Command{"buy"}, "Retirement " + std::string(kNokiaIsin) + " 10 5 date=today fee=1"));
+  portfolio::Transaction by_command;
+  size_t count = 0;
+  for (const auto & t : f.store->snapshot()->transactions({h.retirement, h.user})) {
+    if (t.quantity == 10 && t.price == 5) count++;
+    if (t.quantity == 10 && t.price == 5 && t.id != by_form.id) by_command = t;
+  }
+  CHECK(count == 2 && by_command.id != 0);
+  CHECK(by_command.fee == by_form.fee && by_command.day == by_form.day && by_command.side == by_form.side && by_command.quote == by_form.quote &&
+        by_command.market == by_form.market && by_command.instrument == by_form.instrument);
+  CHECK(heldOf(f, h.retirement, h.nokia) == 30 && f.browser->undoDepth() == 2);
+  f.app->execute("undo");
+  CHECK(heldOf(f, h.retirement, h.nokia) == 20);
+}
+
+TEST(a_buy_with_bad_arguments_records_nothing_and_says_why) {
+  Fixture f(false);
+  Holdings h = addHoldings(*f.store);
+  f.browser->setToday([] { return kNow; });
+  const std::string isin = kNokiaIsin;
+  for (const std::string & args : std::vector<std::string>{"", "Retirement " + isin + " 10 5", "Retirement " + isin + " abc 5 date=today", "Retirement " + isin + " 0 5 date=today",
+                                 "Nobody " + isin + " 1 5 date=today", "Retirement NOSUCH 1 5 date=today", "Retirement " + isin + " 1 5 date=2026-02-30",
+                                 "Retirement " + isin + " 1 5 date=today fee=-1"}) {
+    f.app->commands().execute(cellui::Command{"buy"}, args);
+    CHECK(heldOf(f, h.retirement, h.nokia) == 10);
+    CHECK(f.browser->undoDepth() == 0);
+  }
+  f.app->commands().execute(cellui::Command{"sell"}, "Retirement " + isin + " 11 5 date=today");
+  CHECK(heldOf(f, h.retirement, h.nokia) == 10 && f.browser->undoDepth() == 0);
+}
+
+TEST(the_watchlist_commands_take_an_instrument_and_share_the_undo) {
+  Fixture f(false);
+  const auto [one, two] = addNokiaTwice(*f.store);
+  f.app->execute("show-nasdaq-helsinki");
+  CHECK(f.app->commands().execute(cellui::Command{"add-to-watchlist"}, kNokiaIsin));
+  CHECK(f.store->snapshot()->onList("watchlist", groupOf(one)) && f.browser->undoDepth() == 1);
+  f.app->commands().execute(cellui::Command{"remove-from-watchlist"}, kNokiaIsin);
+  CHECK(!f.store->snapshot()->onList("watchlist", groupOf(one)) && f.browser->undoDepth() == 2);
+  f.app->execute("undo");
+  CHECK(f.store->snapshot()->onList("watchlist", groupOf(one)));
+  f.app->commands().execute(cellui::Command{"add-to-watchlist"}, "NOSUCH");
+  CHECK(f.browser->undoDepth() == 1);
+}
+
 TEST(a_row_already_on_the_watchlist_or_not_on_it_is_told_so_and_nothing_is_recorded) {
   Fixture f(false);
   addNokiaTwice(*f.store);
