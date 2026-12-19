@@ -3,9 +3,11 @@
 #include "DownloadMeter.h"
 #include "history/HistoryLoader.h"
 #include "model/Period.h"
+#include "Operations.h"
 #include "Positions.h"
 #include "PricePopup.h"
 #include "Top.h"
+#include "TextCommands.h"
 #include "TopPage.h"
 #include "icons/IconLoader.h"
 #include "model/Store.h"
@@ -68,8 +70,8 @@ class Browser {
   // The clock that says what is live in a row (Group.h); the machine's by default; a test sets its own. Set before a table is shown.
   void setClock(TimeFn clock) { clock_ = std::move(clock); }
   // How many of the user's changes can be taken back, and made again.
-  size_t undoDepth() const { return undo_.size(); }
-  size_t redoDepth() const { return redo_.size(); }
+  size_t undoDepth() const { return changes_.undoDepth(); }
+  size_t redoDepth() const { return changes_.redoDepth(); }
   // The table of datasets that opens over a price the pointer rests on (Markets only).
   const cellui::Tooltip & pricePopup() const { return price_popup_; }
   // How soon the table follows the store again: a source that writes a page a second, or a store of tens of thousands of
@@ -79,9 +81,17 @@ class Browser {
  private:
   // The rows of preset `i` from the store's current snapshot.
   void showPreset(int i);
-  // Where there is no screen to select a preset on, the request is answered by printing the preset's instruments: `top` lists every period's best,
-  // else the current period's. The commands are the same either way; this is the presenter they use there.
-  void printPreset(int i, bool top);
+  // Where there is no screen to select a preset on, or the command has arguments (`period=P`, `count=N`), the request is answered by printing the
+  // preset's instruments: `top` lists every period's best, else the period's. The commands are the same either way; this is the presenter they use there.
+  void printPreset(int i, bool top, const std::string & args);
+  // Says something to the person: the status line on a screen, the line prompt or the log where there is none (Application::print).
+  void say(const std::string & text);
+  // What only a screen's person needs told (which tag is shown): nothing where there is none.
+  void announce(const std::string & text);
+  // Says what a write did, and shows it where the write took.
+  void report(const WriteResult &);
+  // A command that only changes what a screen shows: where there is none, it says so.
+  bool needsScreen(const char * what);
   // The positions of the `i`th portfolio of the tags.
   void showPortfolio(int i);
   // The news of the `i`th news preset.
@@ -177,18 +187,11 @@ class Browser {
   // What a row is called in the menu's title and in messages.
   std::string rowLabel(int row) const;
   void defineCommands();
+  TextCommands::Environment textEnvironment();
   void bindKeys();
 
-  // The user's changes to her portfolios (src/BrowserPortfolio.cpp). Each is a pair of store writes (the inverse and the write
-  // again), kept for the session in a stack, so undo takes the last change back whatever it was: a row bought, a portfolio renamed
-  // or deleted.
-  struct Change {
-    std::string what;
-    std::function<void(Store &)> undo, redo;
-  };
-  void record(Change);
-  void undo();
-  void redo();
+  // The forms of the user's changes to her portfolios (src/BrowserPortfolio.cpp): they collect the fields and hand them to PortfolioOperations,
+  // which is also what the commands with arguments end in.
   void trade(portfolio::Side);
   // Asks a name and a currency and makes the portfolio, which becomes the one shown; none if it was cancelled.
   std::optional<PortfolioId> makePortfolio(const std::string & title);
@@ -201,6 +204,9 @@ class Browser {
 
   cellui::Application & app_;
   std::shared_ptr<Store> store_;
+  ChangeHistory changes_;
+  PortfolioOperations operations_;
+  TextCommands text_;
   std::shared_ptr<IconLoader> icons_;
   std::shared_ptr<HistoryLoader> history_;
   std::function<std::vector<std::string>(const std::vector<EdgeKey> &)> extra_channels_;
@@ -248,7 +254,6 @@ class Browser {
     std::string news;  // the item selected in News
   };
   View views_[kContextCount];
-  std::vector<Change> undo_, redo_;
   std::function<int64_t()> today_;
   TimeFn clock_;
   PortfolioId last_traded_;  // the portfolio the last trade went to: where the next is offered
@@ -261,7 +266,25 @@ class Browser {
   double min_refresh_ = 0.25;
   double refresh_cost_ = 0;  // seconds the last refresh took: the next waits longer than that many times over, so loading never keeps the UI busy
   std::chrono::steady_clock::time_point last_refresh_{};
-  std::optional<int> action_row_;  // the row a button was clicked on, while its command runs: not the selected one
+  // The row a menu or a click on a trace was opened on, by what it shows (the key of its edge or position), while the command it runs: not the selected one,
+  // and found again by its key since the rows may have moved, or gone, meanwhile.
+  std::optional<EdgeKey> action_key_;
+  std::optional<PortfolioId> action_portfolio_;
+  // The model row the command is for: the one the action is on, else the selected; -1 where it is gone.
+  int actionRow() const;
+  // Makes `row` the one the commands run meanwhile are for.
+  class ActionScope {
+   public:
+    ActionScope(Browser &, int row);
+    ~ActionScope();
+    ActionScope(const ActionScope &) = delete;
+    ActionScope & operator=(const ActionScope &) = delete;
+
+   private:
+    Browser & browser_;
+    std::optional<EdgeKey> key_;
+    std::optional<PortfolioId> portfolio_;
+  };
   bool flush_requested_ = false;  // the frame that shows what waits has been asked for
   bool pending_ = false;        // the store changed and the table does not show it yet
   bool icons_pending_ = false;  // an icon arrived and the table does not show it yet

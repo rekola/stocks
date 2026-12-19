@@ -269,7 +269,7 @@ DEALINGS IN THE SOFTWARE.
 
 ## utf8proc
 
-MIT licence, with Unicode data under the Unicode licence. <https://github.com/JuliaStrings/utf8proc>, version 2.9.0. Built into cellui (and so stocks) only where it uses utf8proc instead of libunistring: Windows and Linux ARM64, fetched when it is not installed.
+MIT licence, with Unicode data under the Unicode licence. <https://github.com/JuliaStrings/utf8proc>, version 2.9.0. Built into cellui and httpclient (and so stocks): the installed library, or fetched when there is none.
 
 ```
 ## utf8proc license ##
@@ -373,7 +373,6 @@ Linked, not vendored or redistributed as source: listed for completeness, at a s
 
 | Library | Licence |
 |---|---|
-| libunistring (cellui, httpclient; Linux and macOS) | LGPL-3+ / GPL-2+ |
 | Cairo (libcairo, through canvas; Linux) | LGPL-2.1 / MPL-1.1 |
 | GTK 4.10+ (the window backend, optional; Linux) | LGPL-2.1+ |
 | Fontconfig (cellui's window backend; Linux) | MIT-style |

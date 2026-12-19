@@ -20,6 +20,7 @@
 #include "source/YahooSource.h"
 
 #include <algorithm>
+#include <optional>
 #include <atomic>
 #include <chrono>
 #include <set>
@@ -964,7 +965,8 @@ namespace {
 // A source of three polls, each on an interval of its own: the first two quick, the last once. `refuse`: the one that says it was refused.
 class PollingSource : public Source {
  public:
-  PollingSource(std::mutex & m, std::vector<std::string> & log, std::string refuse = "") : m_(m), log_(log), refuse_(std::move(refuse)) {}
+  PollingSource(std::mutex & m, std::vector<std::string> & log, std::string refuse = "", std::vector<std::chrono::steady_clock::time_point> * times = nullptr)
+      : m_(m), log_(log), refuse_(std::move(refuse)), times_(times) {}
   std::string name() const override { return "polling"; }
   std::string description() const override { return "test"; }
   void load(Store &, Http &, SourceListener &) override {
@@ -975,6 +977,7 @@ class PollingSource : public Source {
   PollResult poll(const std::string & name, Store &, Http &, SourceListener &) override {
     std::lock_guard l(m_);
     log_.push_back(name);
+    if (times_) times_->push_back(std::chrono::steady_clock::now());
     return name == refuse_ ? PollResult::Refused : PollResult::Done;
   }
 
@@ -982,6 +985,7 @@ class PollingSource : public Source {
   std::mutex & m_;
   std::vector<std::string> & log_;
   std::string refuse_;
+  std::vector<std::chrono::steady_clock::time_point> * times_;
 };
 }  // namespace
 
@@ -989,23 +993,39 @@ TEST(a_runner_reads_each_poll_of_a_source_on_its_own_interval_and_never_the_whol
   std::shared_ptr<Store> store = makeMemoryStore();
   std::mutex m;
   std::vector<std::string> log;
+  std::vector<std::chrono::steady_clock::time_point> times;
   std::vector<std::unique_ptr<Source>> sources;
-  sources.push_back(std::make_unique<PollingSource>(m, log));
+  sources.push_back(std::make_unique<PollingSource>(m, log, "", &times));
   SourceRunner runner(store, std::move(sources), [] {}, [](std::string) {});
   const auto count = [&](const std::string & what) {
     std::lock_guard l(m);
     return std::count(log.begin(), log.end(), what);
   };
-  for (int i = 0; i < 300 && count("fast") < 5; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  // The first read of each is at the start, in order; "once" is read once, "load" never, and the quick one many times before the slow one is read again.
-  CHECK(count("fast") >= 5 && count("slow") >= 1 && count("once") == 1 && count("load") == 0);
+  // Until the slow one has been read twice: only what a stall cannot undo is asserted below, so the wait is long.
+  for (int i = 0; i < 1000 && (count("slow") < 2 || count("fast") < 5); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
   std::vector<std::string> seen;
+  std::vector<std::chrono::steady_clock::time_point> at;
   {
     std::lock_guard l(m);
     seen = log;
+    at = times;
   }
+  // The first read of each is at the start, in order; "once" is read once and "load" never.
+  CHECK(count("fast") >= 5 && count("slow") >= 2 && count("once") == 1 && count("load") == 0);
   CHECK(seen.size() >= 3 && seen[0] == "fast" && seen[1] == "slow" && seen[2] == "once");
-  CHECK(count("slow") <= count("fast") / 3 + 1);
+  // Each is read again its interval after its last read ended: a stall makes a gap longer, never shorter, so a gap under the interval is a poll read on another's.
+  const auto shortest_gap = [&](const std::string & what) {
+    std::optional<std::chrono::steady_clock::time_point> last;
+    std::chrono::milliseconds shortest = std::chrono::hours(1);
+    for (size_t i = 0; i < seen.size() && i < at.size(); i++) {
+      if (seen[i] != what) continue;
+      if (last) shortest = std::min(shortest, std::chrono::duration_cast<std::chrono::milliseconds>(at[i] - *last));
+      last = at[i];
+    }
+    return shortest;
+  };
+  // The schedule counts whole milliseconds, so a gap may be one short of its interval.
+  CHECK(shortest_gap("fast") >= std::chrono::milliseconds(19) && shortest_gap("slow") >= std::chrono::milliseconds(199));
 }
 
 TEST(a_refusal_of_one_poll_holds_back_the_others_of_its_source) {

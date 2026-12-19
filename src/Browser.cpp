@@ -4,7 +4,9 @@
 #include "load/Watched.h"
 
 #include "AttributeView.h"
+#include "CommandArguments.h"
 #include "PresetList.h"
+#include "Reports.h"
 #include "Cards.h"
 #include "ChartData.h"
 #include "SourceStatus.h"
@@ -16,6 +18,7 @@
 #include "source/Source.h"
 
 #include <cellui/ChartModal.h>
+#include <cellui/FormModal.h>
 #include <cellui/PopupMenu.h>
 #include <cellui/Layout.h>
 
@@ -144,7 +147,7 @@ constexpr int kDownCols = 32;
 
 Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_ptr<IconLoader> icons,
                  std::shared_ptr<HistoryLoader> history)
-    : app_(app), store_(std::move(store)), icons_(std::move(icons)), history_(std::move(history)), tags_(app.root()), periods_(app.root()), table_(app.root(), app.charts()), top_(app.root(), app.charts()), info_(app.root()), hint_(app.root()), down_(app.root()), link_(app.root()), status_(app.root()), price_popup_(app.root()) {
+    : app_(app), store_(std::move(store)), operations_(*store_, changes_), text_(store_, changes_, textEnvironment()), icons_(std::move(icons)), history_(std::move(history)), tags_(app.root()), periods_(app.root()), table_(app.root(), app.charts()), top_(app.root(), app.charts()), info_(app.root()), hint_(app.root()), down_(app.root()), link_(app.root()), status_(app.root()), price_popup_(app.root()) {
   tags_.attach(app.widgets());
   periods_.attach(app.widgets());
   table_.attach(app.widgets());
@@ -202,10 +205,10 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
     if (i < 0 || restoring_) return;
     showTag(i);
     table_.select(0);
-    if (context_ == Context::News) status_.setMessage(std::string("Showing ") + kNewsPresets[i].tag + " news");
-    else if (context_ == Context::Top) status_.setMessage(std::string("Showing Top: ") + kPresets[i].tag);
-    else if (context_ == Context::Markets) status_.setMessage(std::string("Showing ") + kPresets[i].tag);
-    else if (const auto positions = std::dynamic_pointer_cast<Positions>(table_.model())) status_.setMessage(positions->summary());
+    if (context_ == Context::News) announce(std::string("Showing ") + kNewsPresets[i].tag + " news");
+    else if (context_ == Context::Top) announce(std::string("Showing Top: ") + kPresets[i].tag);
+    else if (context_ == Context::Markets) announce(std::string("Showing ") + kPresets[i].tag);
+    else if (const auto positions = std::dynamic_pointer_cast<Positions>(table_.model())) announce(positions->summary());
   });
   changed_ = table_.on<StoreChanged>([this](const StoreChanged &, EventContext &) {
     pending_ = true;
@@ -281,6 +284,47 @@ Browser::Browser(Application & app, std::shared_ptr<Store> store, std::shared_pt
   });
 }
 
+void Browser::say(const std::string & text) { app_.print(text); }
+
+void Browser::announce(const std::string & text) {
+  if (app_.hasScreen()) say(text);
+}
+
+bool Browser::needsScreen(const char * what) {
+  if (app_.hasScreen()) return false;
+  say(std::string(what) + " only changes what a screen shows, and there is none here");
+  return true;
+}
+
+Browser::ActionScope::ActionScope(Browser & browser, int row) : browser_(browser), key_(browser.action_key_), portfolio_(browser.action_portfolio_) {
+  browser.action_key_.reset();
+  browser.action_portfolio_.reset();
+  if (row < 0) return;
+  if (auto * quotes = dynamic_cast<const Quotes *>(browser.table_.model().get())) {
+    if (row < quotes->rowCount()) browser.action_key_ = quotes->edge(row);
+  } else if (auto * positions = dynamic_cast<const Positions *>(browser.table_.model().get())) {
+    if (row < positions->rowCount()) {
+      browser.action_key_ = positions->key(row);
+      browser.action_portfolio_ = positions->portfolio();
+    }
+  }
+}
+
+Browser::ActionScope::~ActionScope() {
+  browser_.action_key_ = key_;
+  browser_.action_portfolio_ = portfolio_;
+}
+
+int Browser::actionRow() const {
+  if (!action_key_) return table_.selectedRow();
+  // The row the action was opened on, wherever the model has put it since (a sort, a refresh); none if it has left or another portfolio is shown.
+  if (action_portfolio_) {
+    const auto * positions = dynamic_cast<const Positions *>(table_.model().get());
+    if (!positions || positions->portfolio() != *action_portfolio_) return -1;
+  }
+  return rowOfKey(*action_key_);
+}
+
 void Browser::setColumns() {
   if (context_ == Context::Top) return;  // the page of cards has no columns, and the table's are the last context's own until it is shown again
   if (context_ == Context::News) {
@@ -340,17 +384,20 @@ void Browser::setColumns() {
 
 void Browser::showPeriod(Period period) {
   if (context_ == Context::Top) {
-    status_.setMessage("The top performers are shown for every period");
+    say("The top performers are shown for every period");
     return;
   }
-  if (period == period_) return;
+  if (period == period_) {
+    if (!app_.hasScreen()) say(std::string("Showing ") + info(period_).trace);
+    return;
+  }
   period_ = period;
   periods_.select(static_cast<int>(period_));  // the tag, where there are tags (its own signal finds the period shown)
   if (auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model())) quotes->setPeriod(period_);
   if (auto positions = std::dynamic_pointer_cast<Positions>(table_.model())) positions->setPeriod(period_);
   setColumns();  // the headings; the sort and the scroll position stay
   table_.modelChanged();
-  status_.setMessage(std::string("Showing ") + info(period_).trace);
+  say(std::string("Showing ") + info(period_).trace);
   app_.requestFrame();
 }
 
@@ -359,13 +406,33 @@ bool Browser::arrangeColumns(Quotes & quotes, int preset) const {
   return quotes.setLayout(fit_ == Fit::Narrow, wide && kPresets[preset].volume, wide ? kPresets[preset].size : Quotes::Size::None, wide);
 }
 
-void Browser::printPreset(int i, bool top) {
+void Browser::printPreset(int i, bool top, const std::string & text) {
+  const std::string usage = std::string(top ? "show-top-" : "show-") + (kPresets[i].command + std::strlen("show-")) + " [period=PERIOD] [count=N]";
+  const CommandArguments args = CommandArguments::parse(text);
+  std::string why = args.error;
+  if (why.empty()) why = args.checkOptions({"period", "count"});
+  if (why.empty() && !args.words.empty()) why = "unexpected word \"" + args.words.front() + "\"";
+  Period period = period_;
+  if (why.empty() && args.has("period")) {
+    if (const auto named = TextCommands::periodNamed(*args.option("period"))) period = *named;
+    else why = "No period called " + *args.option("period");
+  }
+  size_t count = top ? 10 : 20;
+  if (why.empty() && args.has("count")) {
+    const auto n = parseFormNumber(*args.option("count"));
+    if (!n || *n < 1 || *n > 1000 || *n != std::floor(*n)) why = "count= is a whole number from 1 to 1000";
+    else count = static_cast<size_t>(*n);
+  }
+  if (!why.empty()) {
+    say(why + "\nusage: " + usage);
+    return;
+  }
   const auto snapshot = store_->snapshot();
   const Preset & preset = kPresets[i];
   const std::optional<MarketId> market = preset.mic ? snapshot->findMarket(preset.mic) : std::nullopt;
   PresetListScope scope;
-  scope.period = period_;
-  scope.count = top ? 10 : 20;
+  scope.period = period;
+  scope.count = count;
   scope.title = std::string(preset.tag) + (top ? ": top performers" : ": best performers");
   scope.top = TopScope{market, {}, clock_};
   const std::string ellipsis = app_.asciiOutput() ? "~" : "\xE2\x80\xA6";
@@ -415,7 +482,7 @@ bool Browser::flushUpdates() {
   if (std::chrono::duration<double>(now - last_refresh_).count() < wait) return true;  // the loop is woken when it is time (flushWait())
   last_refresh_ = now;
   if (message_pending_) {
-    status_.setMessage(*message_pending_);
+    say(*message_pending_);
     message_pending_.reset();
   }
   if (pending_) {
@@ -698,15 +765,15 @@ void Browser::showChart() {
   // On the page of cards it is the card the cursor is on.
   if (context_ == Context::Top) {
     const cellui::CardPos at = top_.cards().cursor();
-    if (!at.valid()) status_.setMessage("No card selected");
+    if (!at.valid()) say("No card selected");
     else openTopChart(at.section, at.index);
     return;
   }
-  const int first = action_row_.value_or(table_.selectedRow());
+  const int first = actionRow();
   auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
   auto positions = std::dynamic_pointer_cast<Positions>(table_.model());
   if ((!quotes && !positions) || first < 0) {
-    status_.setMessage("No row selected");
+    say("No row selected");
     return;
   }
   // The chart of a row, or why there is none.
@@ -724,7 +791,7 @@ void Browser::showChart() {
   std::string why;
   std::optional<cellui::ChartData> data = build(first, why);
   if (!data) {
-    status_.setMessage(why);
+    say(why);
     return;
   }
   cellui::ChartModal chart(app_.widgets(), app_.root(), app_.backend().eventLoop(), app_.charts(), std::move(*data));
@@ -767,16 +834,15 @@ void Browser::showChart() {
 void Browser::openChartAt(int row, int column) {
   const auto & columns = table_.columns();
   if (column < 0 || column >= static_cast<int>(columns.size()) || !columns[static_cast<size_t>(column)].trace) return;
-  action_row_ = row;
+  ActionScope scope(*this, row);
   showChart();
-  action_row_.reset();
 }
 
 // The chart of a card's line over the period of its section, and the next and the previous card with a line by Up and Down as in the table.
 void Browser::openTopChart(int section, int index) {
   const std::optional<EdgeKey> first = topEdge(section, index);
   if (!first) {
-    status_.setMessage("No card selected");
+    say("No card selected");
     return;
   }
   const Preset & preset = kPresets[static_cast<size_t>(std::max(0, shown_top_))];
@@ -791,7 +857,7 @@ void Browser::openTopChart(int section, int index) {
   std::string why;
   std::optional<cellui::ChartData> data = build(section, index, why);
   if (!data) {
-    status_.setMessage(why);
+    say(why);
     return;
   }
   cellui::ChartModal chart(app_.widgets(), app_.root(), app_.backend().eventLoop(), app_.charts(), std::move(*data));
@@ -828,13 +894,13 @@ void Browser::showInfo() {
   if (context_ == Context::Top) {
     const cellui::CardPos at = top_.cards().cursor();
     if (const std::optional<EdgeKey> edge = at.valid() ? topEdge(at.section, at.index) : std::nullopt) showTopInfo(*edge);
-    else status_.setMessage("No card selected");
+    else say("No card selected");
     return;
   }
-  const int row = action_row_.value_or(table_.selectedRow());
+  const int row = actionRow();
   if (auto news = std::dynamic_pointer_cast<NewsTable>(table_.model())) {
     if (row < 0 || row >= news->rowCount()) {
-      status_.setMessage("No row selected");
+      say("No row selected");
       return;
     }
     auto snapshot = store_->snapshot();
@@ -848,13 +914,13 @@ void Browser::showInfo() {
   auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
   auto positions = std::dynamic_pointer_cast<Positions>(table_.model());
   if ((!quotes && !positions) || row < 0) {
-    status_.setMessage("No row selected");
+    say("No row selected");
     return;
   }
   // A position is shown by its price edge, the listing it is valued by.
   std::optional<EdgeKey> found = quotes ? std::optional<EdgeKey>(quotes->edge(row)) : positions->priceEdge(row);
   if (!found) {
-    status_.setMessage("No price for this position, so nothing to show");
+    say("No price for this position, so nothing to show");
     return;
   }
   const EdgeKey edge = *found;
@@ -890,7 +956,7 @@ void Browser::showTopInfo(const EdgeKey & edge) {
 
 void Browser::showSourceStatus() {
   if (!source_status_) {
-    status_.setMessage("No data sources are running");
+    say("No data sources are running");
     return;
   }
   const int64_t now = clock_ ? clock_() : std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -903,14 +969,14 @@ void Browser::showSourceStatus() {
 }
 
 void Browser::showTransactions() {
-  const int row = action_row_.value_or(table_.selectedRow());
+  const int row = actionRow();
   auto positions = std::dynamic_pointer_cast<Positions>(table_.model());
   if (!positions) {
-    status_.setMessage("Only a position has transactions: choose one in the Portfolio context (Tab)");
+    say("Only a position has transactions: choose one in the Portfolio context (Tab)");
     return;
   }
   if (row < 0 || row >= positions->rowCount()) {
-    status_.setMessage("No row selected");
+    say("No row selected");
     return;
   }
   auto snapshot = store_->snapshot();
@@ -1142,11 +1208,11 @@ void Browser::enterContext() {
   showEmptyHint();
   if (!top) layout(app_.rows(), app_.cols());  // the table is the one in its place again
   app_.input().setFocus(top ? static_cast<cellui::Widget *>(&top_) : &table_);
-  if (top) status_.setMessage(std::string("Showing Top: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
-  else if (context_ == Context::Markets) status_.setMessage(std::string("Showing Markets: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
-  else if (context_ == Context::News) status_.setMessage(std::string("Showing News: ") + kNewsPresets[static_cast<size_t>(tags_.selected())].tag);
-  else if (auto positions = std::dynamic_pointer_cast<Positions>(table_.model()); positions && portfolio_.valid()) status_.setMessage(positions->summary());
-  else status_.setMessage("Showing Portfolio: none yet");
+  if (top) announce(std::string("Showing Top: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
+  else if (context_ == Context::Markets) announce(std::string("Showing Markets: ") + kPresets[static_cast<size_t>(tags_.selected())].tag);
+  else if (context_ == Context::News) announce(std::string("Showing News: ") + kNewsPresets[static_cast<size_t>(tags_.selected())].tag);
+  else if (auto positions = std::dynamic_pointer_cast<Positions>(table_.model()); positions && portfolio_.valid()) announce(positions->summary());
+  else announce("Showing Portfolio: none yet");
   app_.requestFrame();
 }
 
@@ -1186,176 +1252,201 @@ std::pair<int, int> Browser::menuAnchor(int row) const {
 }
 
 // The menu of a row: what it can be done with, as a list to choose from. What is offered depends on the row (buy and sell where it can be
-// bought, a list to be put on or taken off where it is not on it or is), and each entry is a command, which runs for this row.
+// bought, a list to be put on or taken off where it is not on it or is). Each entry is a named command, which the menu runs itself when it
+// closes, for the row it was opened on: the row is kept by what it shows, since the table may be sorted or refreshed while the menu or a
+// form over it is up.
 void Browser::openMenu(int row) {
   auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
   auto positions = std::dynamic_pointer_cast<Positions>(table_.model());
   if ((!quotes && !positions) || row < 0 || row >= table_.model()->rowCount()) {
-    status_.setMessage("No row selected");
+    say("No row selected");
     return;
   }
   const auto snapshot = store_->snapshot();
-  struct Entry {
-    std::string label, command;
-  };
-  std::vector<Entry> entries{{"Show info", "show-info"}};
-  if (positions) entries.push_back({"Show transactions", "show-transactions"});
+  std::vector<PopupMenu::Item> items{{"Show info", false, true, Command{"show-info"}}};
+  if (positions) items.push_back({"Show transactions", false, true, Command{"show-transactions"}});
   // A position is of something that is traded; an edge of Markets is, unless it is an index, a spot price, a currency pair or a rate.
   if (!quotes || portfolio::tradable(*snapshot, quotes->group(row))) {
-    entries.push_back({"Buy", "buy"});
-    entries.push_back({"Sell", "sell"});
+    items.push_back({"Buy", false, true, Command{"buy"}});
+    items.push_back({"Sell", false, true, Command{"sell"}});
   }
   // The lists are of groups, which only Markets has: a position is of no dataset.
   if (quotes) {
     for (const UserList & list : kLists) {
       const bool on = snapshot->onList(list.code, quotes->group(row));
-      entries.push_back({std::string(on ? "Take off the " : "Put on the ") + list.name, std::string(on ? "remove-from-" : "add-to-") + list.code});
+      items.push_back({std::string(on ? "Take off the " : "Put on the ") + list.name, false, true, Command{std::string(on ? "remove-from-" : "add-to-") + list.code}});
     }
   }
-  std::vector<std::string> labels;
-  for (const Entry & e : entries) labels.push_back(e.label);
   // A menu of the usual kind: it opens in place, under the button, and leaves the screen as it is.
-  PopupMenu menu(app_.widgets(), app_.root(), app_.backend().eventLoop(), labels);
+  PopupMenu menu(app_.widgets(), app_.root(), app_.backend().eventLoop(), std::move(items));
   const auto [anchor_row, anchor_col] = menuAnchor(row);
   menu.setAnchor(anchor_row, anchor_col);
+  // The chosen command runs inside showModal(), once the menu has closed: the row is the one the menu was opened on, and the selection stays where it was.
+  const ActionScope scope(*this, row);
   // The input that got us here does not return until the menu is closed, so no frame follows it: ask for the one that shows it.
   app_.requestFrame();
-  const int chosen = menu.showModal();
+  menu.showModal();
   app_.requestFrame();
-  if (chosen < 0 || chosen >= static_cast<int>(entries.size())) return;
-  // The command acts on the row the menu was opened on; the selection stays where it was.
-  action_row_ = row;
-  app_.execute(entries[static_cast<size_t>(chosen)].command);
-  action_row_.reset();
 }
 
 // Puts the row the command is for on a list, or takes it off. A change of hers, so it can be taken back.
 void Browser::changeList(size_t index, bool add) {
   const UserList & list = kLists[index];
-  const int row = action_row_.value_or(table_.selectedRow());
+  const int row = actionRow();
   auto quotes = std::dynamic_pointer_cast<Quotes>(table_.model());
   if (!quotes) {
-    status_.setMessage(std::string("Only a row of Markets can be put on the ") + list.name + ": it is a list of groups");
+    say(std::string("Only a row of Markets can be put on the ") + list.name + ": it is a list of groups");
     return;
   }
   if (row < 0 || row >= quotes->rowCount()) {
-    status_.setMessage("No row selected");
+    say("No row selected");
     return;
   }
-  const GroupKey edge = quotes->group(row);
-  const std::string label = rowLabel(row), code = list.code, name = list.name;
-  const bool on = store_->snapshot()->onList(code, edge);
-  if (add == on) {
-    status_.setMessage(label + (on ? " is on the " : " is not on the ") + name + (on ? " already" : ""));
-    return;
-  }
-  const std::function<void(Store &)> put = [code, edge](Store & s) { s.addToList(code, {edge}); };
-  const std::function<void(Store &)> take = [code, edge](Store & s) { s.removeFromList(code, {edge}); };
-  try {
-    (add ? put : take)(*store_);
-  } catch (const std::exception & e) {
-    status_.setMessage(std::string("Not changed: ") + e.what());
-    return;
-  }
-  const std::string what = add ? "put " + label + " on the " + name : "took " + label + " off the " + name;
-  record({what, add ? take : put, add ? put : take});
-  wrote();
-  status_.setMessage(std::string(add ? "Put " : "Took ") + label + (add ? " on the " : " off the ") + name + " (undo takes it back)");
+  report(operations_.changeList(list.code, list.name, quotes->group(row), rowLabel(row), add));
 }
 
 void Browser::defineCommands() {
   CommandRegistry & commands = app_.commands();
+  // A command with arguments, or one run where there is no screen, takes them as text (TextCommands.h) and writes through the same operations as
+  // the screen's forms; bare, on a screen, it does what the keys and the buttons do, which may open a form for what it lacks.
+  auto define = [&](const std::string & name, const std::string & description, std::function<void()> screen, std::function<void(const std::string &)> text) {
+    commands.defineWithArgs(Command{name}, description, [this, screen = std::move(screen), text = std::move(text)](const std::string & args) {
+      if (args.empty() && app_.hasScreen() && screen) screen();
+      else text(args);
+    });
+    if (const std::string usage = TextCommands::usage(name); !usage.empty()) commands.setDetail(name, usage);
+  };
+  const std::string preset_usage = "[period=PERIOD] [count=N]\n  PERIOD: day, week, month, quarter, year, year3, year10 or 1d 1w 1m 3m 1y 3y 10y (default: the period shown). N: how many instruments.";
   for (size_t i = 0; i < std::size(kPresets); i++) {
     // A preset is of the Markets context: from another, that is shown first.
-    commands.define(kPresets[i].command, std::string("Show the ") + kPresets[i].tag + " preset", [this, i] {
-      if (!app_.hasScreen()) return printPreset(static_cast<int>(i), false);
+    const std::string name = kPresets[i].command;
+    define(name, std::string("Show the ") + kPresets[i].tag + " preset", [this, i] {
       showContext(Context::Markets);
       tags_.select(static_cast<int>(i));
-    });
+    }, [this, i](const std::string & args) { printPreset(static_cast<int>(i), false, args); });
+    commands.setDetail(name, name + " " + preset_usage);
   }
   for (size_t i = 0; i < std::size(kPresets); i++) {
     // The Top context has the same presets as Markets: show-nasdaq-helsinki is show-top-nasdaq-helsinki there.
-    commands.define(std::string("show-top-") + (kPresets[i].command + std::strlen("show-")), std::string("Show the top performers of ") + kPresets[i].tag + " over every period, as cards", [this, i] {
-      if (!app_.hasScreen()) return printPreset(static_cast<int>(i), true);
+    const std::string name = std::string("show-top-") + (kPresets[i].command + std::strlen("show-"));
+    define(name, std::string("Show the top performers of ") + kPresets[i].tag + " over every period, as cards", [this, i] {
       showContext(Context::Top);
       tags_.select(static_cast<int>(i));
-    });
+    }, [this, i](const std::string & args) { printPreset(static_cast<int>(i), true, args); });
+    commands.setDetail(name, name + " " + preset_usage);
   }
   for (size_t i = 0; i < std::size(kNewsPresets); i++) {
-    commands.define(kNewsPresets[i].command, std::string("Show the ") + kNewsPresets[i].tag + " news, newest first", [this, i] {
+    const std::string name = kNewsPresets[i].command;
+    define(name, std::string("Show the ") + kNewsPresets[i].tag + " news, newest first", [this, i] {
       showContext(Context::News);
       tags_.select(static_cast<int>(i));
-    });
+    }, [this, i](const std::string & args) { text_.showNews(std::string(kNewsPresets[i].tag) + " news", newsKeep(kNewsPresets[i]), args); });
+    commands.setDetail(name, name + " [count=N]\n  The newest N news items (default 20): time, kind, source, what each is about, the headline and the URL.");
   }
   for (size_t i = 0; i < std::size(kLists); i++) {
-    const std::string name = kLists[i].name;
-    commands.define(std::string("add-to-") + kLists[i].code, "Put the selected row on the " + name, [this, i] { changeList(i, true); });
-    commands.define(std::string("remove-from-") + kLists[i].code, "Take the selected row off the " + name, [this, i] { changeList(i, false); });
+    const std::string code = kLists[i].code, name = kLists[i].name;
+    define("add-to-" + code, "Put an instrument (the selected row) on the " + name, [this, i] { changeList(i, true); },
+           [this, code, name](const std::string & args) { text_.changeList(code, name, true, args); });
+    define("remove-from-" + code, "Take an instrument (the selected row) off the " + name, [this, i] { changeList(i, false); },
+           [this, code, name](const std::string & args) { text_.changeList(code, name, false, args); });
   }
-  commands.define("next-preset", "Show the next tag (preset, or portfolio)", [this] { tags_.select(std::min(tags_.selected() + 1, static_cast<int>(tags_.tags().size()) - 1)); });
-  commands.define("previous-preset", "Show the previous tag (preset, or portfolio)", [this] { tags_.select(std::max(tags_.selected() - 1, 0)); });
-  commands.define("next-context", "Switch to the next context (Markets, Portfolio, News, Top)", [this] { nextContext(1); });
-  commands.define("previous-context", "Switch to the previous context (Markets, Portfolio, News, Top)", [this] { nextContext(-1); });
+  // What only changes what a screen shows says so where there is none.
+  auto presentation = [&](const std::string & name, const std::string & description, std::function<void()> fn) {
+    commands.define(Command{name}, description, [this, name, fn = std::move(fn)] {
+      if (!needsScreen(name.c_str())) fn();
+    });
+  };
+  presentation("next-preset", "Show the next tag (preset, or portfolio)", [this] { tags_.select(std::min(tags_.selected() + 1, static_cast<int>(tags_.tags().size()) - 1)); });
+  presentation("previous-preset", "Show the previous tag (preset, or portfolio)", [this] { tags_.select(std::max(tags_.selected() - 1, 0)); });
+  presentation("next-context", "Switch to the next context (Markets, Portfolio, News, Top)", [this] { nextContext(1); });
+  presentation("previous-context", "Switch to the previous context (Markets, Portfolio, News, Top)", [this] { nextContext(-1); });
   for (size_t i = 0; i < kPeriodCount; i++) {
     const PeriodInfo & p = info(static_cast<Period>(i));
-    commands.define(std::string("show-period-") + p.id, std::string("Show the change and the trace over ") + p.trace, [this, i] { showPeriod(static_cast<Period>(i)); });
+    commands.define(Command{std::string("show-period-") + p.id}, std::string("Show the change and the trace over ") + p.trace, [this, i] { showPeriod(static_cast<Period>(i)); });
   }
-  commands.define("next-period", "Show the next period in the change and the trace (1d, 1w, 1m, 3m, 1y, 3y, 10y, then round)",
-                  [this] { showPeriod(nextPeriod(period_)); });
-  commands.define("previous-period", "Show the previous period in the change and the trace", [this] { showPeriod(previousPeriod(period_)); });
-  commands.define("focus-tags", "Move the keyboard to the preset tags", [this] { app_.input().setFocus(&tags_); });
-  commands.define("focus-table", "Move the keyboard to the table", [this] { app_.input().setFocus(&table_); });
-  commands.define("show-info", "Show everything known about the selected row", [this] { showInfo(); });
-  commands.define("show-source-status", "Show the data source adapters and whether each is working", [this] { showSourceStatus(); });
-  commands.define("show-transactions", "Show the transactions of the selected position in the portfolio shown, as a table",
-                  [this] { showTransactions(); });
-  commands.define("row-menu", "Open the menu of the selected row: its info, buy and sell, and the lists it can be put on", [this] { openMenu(table_.selectedRow()); });
-  commands.define("show-chart", "Show the selected row's trace of the period as a large chart", [this] { showChart(); });
-  commands.define("buy", "Buy the selected row in a portfolio: quantity, price, date, fee and a note", [this] { trade(portfolio::Side::Buy); });
-  commands.define("sell", "Sell the selected row from a portfolio: quantity, price, date, fee and a note", [this] { trade(portfolio::Side::Sell); });
-  commands.define("new-portfolio", "Make a portfolio: a name and the currency its value is shown in", [this] { makePortfolio("New portfolio"); });
-  commands.define("rename-portfolio", "Rename the portfolio shown", [this] { renamePortfolio(); });
-  commands.define("delete-portfolio", "Delete the portfolio shown, with everything said of it (undo brings it back)", [this] { deletePortfolio(); });
-  commands.define("undo", "Take back the last change to the portfolios", [this] { undo(); });
-  commands.define("redo", "Make the change that was taken back again", [this] { redo(); });
-  commands.define("toggle-fullscreen", "Fill the whole screen with the window, or give it back (a terminal's window is its own)", [this] {
-    cellui::Backend & backend = app_.backend();
-    if (!backend.setFullscreen(!backend.fullscreen())) status_.setMessage("Full screen is only for the window");
+  commands.define(Command{"next-period"}, "Show the next period in the change and the trace (1d, 1w, 1m, 3m, 1y, 3y, 10y, then round)", [this] { showPeriod(nextPeriod(period_)); });
+  commands.define(Command{"previous-period"}, "Show the previous period in the change and the trace", [this] { showPeriod(previousPeriod(period_)); });
+  presentation("focus-tags", "Move the keyboard to the preset tags", [this] { app_.input().setFocus(&tags_); });
+  presentation("focus-table", "Move the keyboard to the table", [this] { app_.input().setFocus(&table_); });
+  define("show-info", "Show everything known about an instrument (the selected row)", [this] { showInfo(); }, [this](const std::string & args) { text_.showInfo(args); });
+  define("show-history", "Show an instrument's closing prices over a period as text, with its change, high and low", nullptr,
+         [this](const std::string & args) { text_.showHistory(args); });
+  define("show-source-status", "Show the data source adapters and whether each is working", [this] { showSourceStatus(); },
+         [this](const std::string & args) { text_.showSourceStatus(args); });
+  define("show-transactions", "Show the transactions of a position (the selected one) or of a portfolio, as a table", [this] { showTransactions(); },
+         [this](const std::string & args) { text_.showTransactions(args); });
+  define("show-portfolios", "List the portfolios: currency, positions, transactions and value", nullptr, [this](const std::string & args) { text_.showPortfolios(args); });
+  define("show-portfolio", "Show what a portfolio holds, a row to a position", nullptr, [this](const std::string & args) { text_.showPortfolio(args); });
+  commands.define(Command{"row-menu"}, "Open the menu of the selected row: its info, buy and sell, and the lists it can be put on", [this] {
+    if (!needsScreen("row-menu")) openMenu(actionRow());
   });
-  commands.define("quit", "Leave stocks", [this] { app_.quit(); });
+  commands.define(Command{"show-chart"}, "Show the selected row's trace of the period as a large chart", [this] {
+    if (!app_.hasScreen()) say("show-chart draws a chart and there is no screen here: show-history INSTRUMENT prints the prices of the period");
+    else showChart();
+  });
+  define("buy", "Buy an instrument (the selected row) in a portfolio: quantity, price, date, fee and a note", [this] { trade(portfolio::Side::Buy); },
+         [this](const std::string & args) { text_.trade(portfolio::Side::Buy, args); });
+  define("sell", "Sell an instrument (the selected row) from a portfolio: quantity, price, date, fee and a note", [this] { trade(portfolio::Side::Sell); },
+         [this](const std::string & args) { text_.trade(portfolio::Side::Sell, args); });
+  define("new-portfolio", "Make a portfolio: a name and the currency its value is shown in", [this] { makePortfolio("New portfolio"); },
+         [this](const std::string & args) { text_.newPortfolio(args); });
+  define("rename-portfolio", "Rename the portfolio shown (or the one named)", [this] { renamePortfolio(); }, [this](const std::string & args) { text_.renamePortfolio(args); });
+  define("delete-portfolio", "Delete the portfolio shown (or the one named), with everything said of it (undo brings it back)", [this] { deletePortfolio(); },
+         [this](const std::string & args) { text_.deletePortfolio(args); });
+  define("undo", "Take back the last change to the portfolios and lists", nullptr, [this](const std::string & args) { text_.undo(args); });
+  define("redo", "Make the change that was taken back again", nullptr, [this](const std::string & args) { text_.redo(args); });
+  commands.define(Command{"toggle-fullscreen"}, "Fill the whole screen with the window, or give it back (a terminal's window is its own)", [this] {
+    if (needsScreen("toggle-fullscreen")) return;
+    cellui::Backend & backend = app_.backend();
+    if (!backend.setFullscreen(!backend.fullscreen())) say("Full screen is only for the window");
+  });
+  commands.define(Command{"quit"}, "Leave stocks", [this] { app_.quit(); });
+}
+
+TextCommands::Environment Browser::textEnvironment() {
+  TextCommands::Environment environment;
+  environment.say = [this](const std::string & text) { say(text); };
+  environment.lines = [this](const std::vector<StyledLine> & lines) { app_.printLines(lines); };
+  environment.today = [this] { return today_ ? today_() : dayNumberOfInstant(systemNow()); };
+  environment.clock = [this]() -> Timestamp { return clock_ ? clock_() : systemNow(); };
+  environment.layout = [this] { return reports::Layout{std::max(20, app_.outputColumns()), app_.asciiOutput() ? "~" : "\xE2\x80\xA6"}; };
+  environment.period = [this] { return period_; };
+  environment.source_status = [this] { return source_status_ ? source_status_() : std::vector<SourceRunner::Status>{}; };
+  environment.wrote = [this] { wrote(); };
+  return environment;
 }
 
 void Browser::bindKeys() {
   Keymap & keymap = app_.keymap();
-  keymap.bind("q", "quit");
+  keymap.bind("q", Command{"quit"});
   // Tab and Shift+Tab switch the context in both profiles: what nothing takes walks the focus, so these are taken here.
-  keymap.bind("Tab", "next-context");
-  keymap.bind(KeymapProfile::TERMINAL, "S-Tab", "previous-context");
-  keymap.bind(KeymapProfile::DESKTOP, "Shift+Tab", "previous-context");
-  keymap.bind("i", "show-info");
-  keymap.bind("c", "show-chart");
-  keymap.bind(KeymapProfile::TERMINAL, "C-x =", "show-info");  // where the point is, as in Emacs
-  keymap.bind(KeymapProfile::TERMINAL, "C-x C-c", "quit");
+  keymap.bind("Tab", Command{"next-context"});
+  keymap.bind(KeymapProfile::TERMINAL, "S-Tab", Command{"previous-context"});
+  keymap.bind(KeymapProfile::DESKTOP, "Shift+Tab", Command{"previous-context"});
+  keymap.bind("i", Command{"show-info"});
+  keymap.bind("c", Command{"show-chart"});
+  keymap.bind(KeymapProfile::TERMINAL, "C-x =", Command{"show-info"});  // where the point is, as in Emacs
+  keymap.bind(KeymapProfile::TERMINAL, "C-x C-c", Command{"quit"});
   // The period: ] and [ step through them; a direct choice is C-c and a letter (d w m q y 3 t: day, week, month, quarter, year, three years, ten) in the
   // terminal (C-c and a letter is what Emacs leaves to the user), Alt and a digit on the desktop.
-  keymap.bind("]", "next-period");
-  keymap.bind("[", "previous-period");
+  keymap.bind("]", Command{"next-period"});
+  keymap.bind("[", Command{"previous-period"});
   constexpr const char * kLetters = "dwmqy3t";  // 3: three years, t: ten
   for (size_t i = 0; i < kPeriodCount; i++) {
     const std::string command = std::string("show-period-") + info(static_cast<Period>(i)).id;
-    keymap.bind(KeymapProfile::TERMINAL, std::string("C-c ") + kLetters[i], command);
-    keymap.bind(KeymapProfile::DESKTOP, "Alt+" + std::to_string(i + 1), command);
+    keymap.bind(KeymapProfile::TERMINAL, std::string("C-c ") + kLetters[i], Command{command});
+    keymap.bind(KeymapProfile::DESKTOP, "Alt+" + std::to_string(i + 1), Command{command});
   }
-  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Q", "quit");
-  keymap.bind(KeymapProfile::DESKTOP, "F11", "toggle-fullscreen");
+  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Q", Command{"quit"});
+  keymap.bind(KeymapProfile::DESKTOP, "F11", Command{"toggle-fullscreen"});
   // Undo and redo of the user's changes, as each keymap has them. In the terminal: C-x u and C-/ (a terminal sends C-/ as C-_, which
   // Emacs also binds, so that is bound too), and C-M-_ for redo; on the desktop Ctrl+Z and Ctrl+Y. buy and sell have no key: the
   // buttons at the end of a row and the palette reach them.
-  keymap.bind(KeymapProfile::TERMINAL, "C-x u", "undo");
-  keymap.bind(KeymapProfile::TERMINAL, "C-/", "undo");
-  keymap.bind(KeymapProfile::TERMINAL, "C-_", "undo");
-  keymap.bind(KeymapProfile::TERMINAL, "C-M-_", "redo");
-  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Z", "undo");
-  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Y", "redo");
+  keymap.bind(KeymapProfile::TERMINAL, "C-x u", Command{"undo"});
+  keymap.bind(KeymapProfile::TERMINAL, "C-/", Command{"undo"});
+  keymap.bind(KeymapProfile::TERMINAL, "C-_", Command{"undo"});
+  keymap.bind(KeymapProfile::TERMINAL, "C-M-_", Command{"redo"});
+  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Z", Command{"undo"});
+  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Y", Command{"redo"});
   assert(keymap.allBoundIn(app_.commands()));
 }
