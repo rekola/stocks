@@ -397,3 +397,5 @@ See [plans/data-model.md](../plans/data-model.md) ("The summary") for the design
 CI builds on Linux (x86-64 and ARM64, with the GTK window; x86-64 on Ubuntu 26.04, with the Vulkan window), macOS and Windows, and runs `ctest`.
 
 On macOS (native, Apple clang, Homebrew) the job builds the server too and runs `stocks_tests` (the browser on the test display), `stocks_commands_without_screen`, `market_tests` on SQLite only (no MariaDB there, so those parts say SKIPPED), the benchmark smoke tests and the command-line checks. No window or terminal is opened.
+
+On Windows (native MSYS2 UCRT64 with MinGW-w64 GCC, not MSVC or cross-compiled) the job builds the application, without the server, and runs `stocks_tests` (the browser on the test display), the benchmark smoke tests and the command-line checks. `stocks_commands_without_screen` is not run there (it needs a POSIX system). The Win32 window is compiled, but no window is opened: the hosted runner has no desktop.
