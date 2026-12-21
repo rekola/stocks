@@ -126,7 +126,7 @@ NodeRef refOf(NodeKey key) { return nodeOf(key); }
 
 // What an index holds a value as: text as it is, a link as a NUL and the number of the key it names (so that "who has this
 // person as `ceo`" is as cheap as "who is called this"). None for the other alternatives, which are not found by their value.
-std::optional<std::string> indexedValue(const Value & v) {
+std::optional<std::string> indexedValue(const TripleValue & v) {
   if (const auto * t = std::get_if<std::string>(&v)) return *t;
   if (const auto * k = std::get_if<NodeKey>(&v)) return std::string(1, '\0') + std::to_string(k->value);
   return std::nullopt;
@@ -200,7 +200,7 @@ std::optional<EdgeKey> Snapshot::findEdge(const std::string & symbol, MarketId m
   const EdgeKey * k = edgeBySymbol_.find(symbolKey(m, symbol));
   return k ? std::optional<EdgeKey>(*k) : std::nullopt;
 }
-std::optional<Value> Snapshot::attribute(NodeRef n, const std::string & predicate) const {
+std::optional<TripleValue> Snapshot::attribute(NodeRef n, const std::string & predicate) const {
   const std::vector<Attribute> * all = attributes_.find(n);
   if (!all) return std::nullopt;
   for (const Attribute & a : *all)
@@ -234,7 +234,7 @@ std::optional<NodeRef> Snapshot::findByAttribute(NodeType t, const std::string &
 }
 std::vector<NodeRef> Snapshot::findLinked(NodeType t, const std::string & p, NodeKey target) const {
   std::vector<NodeRef> out;
-  if (const auto * ids = byAttribute_.find(indexKey(t, p, *indexedValue(Value{target}))))
+  if (const auto * ids = byAttribute_.find(indexKey(t, p, *indexedValue(TripleValue{target}))))
     for (uint64_t id : *ids) {
       NodeRef n;
       n.type = t;
@@ -351,7 +351,7 @@ Seq<CorporateAction> Snapshot::actions(const EventKey & k, TimeRange r) const {
 
 namespace {
 // An empty text, an undefined number and nothing say nothing.
-bool says(const Value & v) {
+bool says(const TripleValue & v) {
   if (std::holds_alternative<std::monostate>(v)) return false;
   if (const auto * t = std::get_if<std::string>(&v)) return !t->empty();
   if (const auto * d = std::get_if<double>(&v)) return !std::isnan(*d);

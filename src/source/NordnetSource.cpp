@@ -112,7 +112,7 @@ std::vector<Attribute> attributesOf(const json & row) {
     if (section == row.end() || !section->is_object()) continue;
     auto it = section->find(f.key);
     if (it == section->end()) continue;
-    Value v;
+    TripleValue v;
     switch (f.kind) {
       case Kind::Text:
         if (it->is_string()) v = it->get<std::string>();

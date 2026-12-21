@@ -82,8 +82,8 @@ StoredFact at(const std::map<std::pair<uint64_t, std::string>, StoredFact> & fac
 
 const char * kIsin = "FI0009000681";
 
-// What is said, or nothing (a Value with no alternative set) where it is not.
-Value valueOf(const Snapshot & s, NodeRef n, const std::string & predicate) { return s.attribute(n, predicate).value_or(Value{}); }
+// What is said, or nothing (a TripleValue with no alternative set) where it is not.
+TripleValue valueOf(const Snapshot & s, NodeRef n, const std::string & predicate) { return s.attribute(n, predicate).value_or(TripleValue{}); }
 Attribute factOf(const Snapshot & s, NodeRef n, const std::string & predicate) {
   return s.fact(n, predicate).value_or(Attribute("", ""));
 }
@@ -93,7 +93,7 @@ Attribute factOf(const Snapshot & s, NodeRef n, const std::string & predicate) {
 TEST(every_value_alternative_round_trips_through_the_file) {
   TempFile t;
   const uint64_t node = marketKey("AB12")->value;
-  const std::vector<Value> values = {std::monostate{},
+  const std::vector<TripleValue> values = {std::monostate{},
                                      std::string("Nokia Oyj — ääkköset"),
                                      std::string(),
                                      int64_t{1},
@@ -132,9 +132,9 @@ TEST(a_value_that_is_a_node_is_kept_and_comes_back_as_one) {
   }
   auto loaded = byKey(openSqliteFactStore(t.file)->loadAll());
   CHECK(loaded.size() == 3);
-  CHECK(at(loaded, node, "currency").value == Value(NodeKey{target}));  // not the integer it is stored as
-  CHECK(at(loaded, node, "count").value == Value(int64_t{static_cast<int64_t>(target)}));
-  CHECK(at(loaded, node, "flag").value == Value(true));
+  CHECK(at(loaded, node, "currency").value == TripleValue(NodeKey{target}));  // not the integer it is stored as
+  CHECK(at(loaded, node, "count").value == TripleValue(int64_t{static_cast<int64_t>(target)}));
+  CHECK(at(loaded, node, "flag").value == TripleValue(true));
 
   // Through the store: said, kept, restored, found by the node it names.
   Clock clock;

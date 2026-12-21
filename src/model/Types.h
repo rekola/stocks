@@ -55,23 +55,23 @@ struct TimeRange {
 // What a triple says: text, a whole number (a day is a day number), a real number, a truth value or a node (a link: the key of
 // another node, which the viewer shows as the node it names). A number that is not given is not said at all: there is no
 // undefined value in a triple. A link says nothing if its key is none.
-using Value = std::variant<std::monostate, std::string, int64_t, double, bool, NodeKey>;
+using TripleValue = std::variant<std::monostate, std::string, int64_t, double, bool, NodeKey>;
 
-inline std::optional<std::string> asText(const Value & v) {
+inline std::optional<std::string> asText(const TripleValue & v) {
   return std::holds_alternative<std::string>(v) ? std::optional<std::string>(std::get<std::string>(v)) : std::nullopt;
 }
-inline std::optional<int64_t> asInteger(const Value & v) {
+inline std::optional<int64_t> asInteger(const TripleValue & v) {
   return std::holds_alternative<int64_t>(v) ? std::optional<int64_t>(std::get<int64_t>(v)) : std::nullopt;
 }
-inline std::optional<double> asReal(const Value & v) {  // a whole number is a real one too
+inline std::optional<double> asReal(const TripleValue & v) {  // a whole number is a real one too
   if (std::holds_alternative<double>(v)) return std::get<double>(v);
   if (std::holds_alternative<int64_t>(v)) return static_cast<double>(std::get<int64_t>(v));
   return std::nullopt;
 }
-inline std::optional<bool> asBoolean(const Value & v) {
+inline std::optional<bool> asBoolean(const TripleValue & v) {
   return std::holds_alternative<bool>(v) ? std::optional<bool>(std::get<bool>(v)) : std::nullopt;
 }
-inline std::optional<NodeKey> asNode(const Value & v) {
+inline std::optional<NodeKey> asNode(const TripleValue & v) {
   return std::holds_alternative<NodeKey>(v) ? std::optional<NodeKey>(std::get<NodeKey>(v)) : std::nullopt;
 }
 
@@ -88,7 +88,7 @@ inline std::optional<NodeKey> asNode(const Value & v) {
 // time: "did it change" never looks at it.
 struct Attribute {
   std::string predicate;
-  Value value;
+  TripleValue value;
   TimestampMs updated = 0;
   Attribute(std::string p, std::string v) : predicate(std::move(p)), value(std::move(v)) {}
   Attribute(std::string p, const char * v) : predicate(std::move(p)), value(std::string(v)) {}
@@ -96,7 +96,7 @@ struct Attribute {
   Attribute(std::string p, double v) : predicate(std::move(p)), value(v) {}
   Attribute(std::string p, bool v) : predicate(std::move(p)), value(v) {}
   Attribute(std::string p, NodeKey v) : predicate(std::move(p)), value(v) {}
-  Attribute(std::string p, Value v) : predicate(std::move(p)), value(std::move(v)) {}
+  Attribute(std::string p, TripleValue v) : predicate(std::move(p)), value(std::move(v)) {}
   friend bool operator==(const Attribute & a, const Attribute & b) { return a.predicate == b.predicate && a.value == b.value; }
 };
 

@@ -411,7 +411,7 @@ TEST(a_thin_edge_is_a_triple_of_a_node_with_no_dataset_and_a_value_that_changes_
   CHECK(w.snap()->attributes(nokia).size() == s->attributes(nokia).size());
 
   // Empty, undefined and nothing say nothing; so does a key that is no node's (none, or a number that is no ISIN).
-  w.store->setAttributes(nokia, {{"x", std::string()}, {"y", std::numeric_limits<double>::quiet_NaN()}, {"z", Value{}}});
+  w.store->setAttributes(nokia, {{"x", std::string()}, {"y", std::numeric_limits<double>::quiet_NaN()}, {"z", TripleValue{}}});
   w.store->setAttribute(NodeRef(InstrumentId{}), {"pe", 1.0});
   w.store->setAttribute(NodeRef(InstrumentId{(uint64_t{1} << 60) - 1}), {"pe", 1.0});
   CHECK(w.snap()->attributes(nokia).size() == s->attributes(nokia).size() && w.snap()->version() == version + 1);

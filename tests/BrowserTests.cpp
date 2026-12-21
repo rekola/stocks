@@ -1220,11 +1220,11 @@ TEST(a_node_is_shown_as_the_node_it_names_and_is_a_link) {
   InstrumentId eur = f.store->addInstrument("EUR", "Euro", InstrumentKind::Currency);
   DatasetId data = f.store->addDataset(kNordnetDataset, "Nordnet");
   const auto snapshot = f.store->snapshot();
-  const ShownValue currency = showValue(*snapshot, "currency", Value(NodeKey{eur.value}));
+  const ShownValue currency = showValue(*snapshot, "currency", TripleValue(NodeKey{eur.value}));
   CHECK(currency.text == "Euro" && currency.link && *currency.link == NodeRef(eur));
-  const ShownValue dataset = showValue(*snapshot, "ledger", Value(NodeKey{data.value}));
+  const ShownValue dataset = showValue(*snapshot, "ledger", TripleValue(NodeKey{data.value}));
   CHECK(dataset.text == "Nordnet" && dataset.link && *dataset.link == NodeRef(data));
-  const ShownValue unknown = showValue(*snapshot, "x", Value(*currencyKey("ABC")));
+  const ShownValue unknown = showValue(*snapshot, "x", TripleValue(*currencyKey("ABC")));
   CHECK(unknown.text == "ABC" && unknown.link);  // a node nothing is said of is shown by its key
 }
 

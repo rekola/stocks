@@ -146,7 +146,7 @@ std::vector<const Member *> membersWith(const Mix & mix, Has has) {
 }  // namespace
 
 std::optional<int64_t> startDayOf(const Snapshot & snapshot, InstrumentId instrument) {
-  const std::optional<Value> v = snapshot.attribute(NodeRef(instrument), predicate::startDay);
+  const std::optional<TripleValue> v = snapshot.attribute(NodeRef(instrument), predicate::startDay);
   return v ? asInteger(*v) : std::nullopt;
 }
 

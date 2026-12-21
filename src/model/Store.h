@@ -52,7 +52,7 @@ class Snapshot {
   // The first edge to have data that a market's `symbol` is for: the instrument a market calls "NOKIA", whoever said it.
   std::optional<EdgeKey> findEdge(const std::string & symbol, MarketId) const;
   // The object of one predicate of a node, if it is said: an instrument's icon, its number of shares, a market's country.
-  std::optional<Value> attribute(NodeRef, const std::string & predicate) const;
+  std::optional<TripleValue> attribute(NodeRef, const std::string & predicate) const;
   // The same with its time: when a source last said it (`updated`), whether or not the value was the same as before, in
   // milliseconds UTC as the store took it where the write happened, and only to within `StoreOptions::recheck_interval`
   // (an hour by default): a value said again sooner than that after the time here leaves it as it is.

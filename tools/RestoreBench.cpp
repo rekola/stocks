@@ -97,7 +97,7 @@ int main(int argc, char ** argv) {
       FactBatch batch;
       for (int i = from; i < std::min(instruments, from + 2000); i++) {
         const uint64_t node = instrumentKey(isinOf(i))->value;
-        auto put = [&](const std::string & predicate, Value v) { batch.changed.push_back(StoredFact{node, predicate, std::move(v), 1'700'000'000'000 + i}); };
+        auto put = [&](const std::string & predicate, TripleValue v) { batch.changed.push_back(StoredFact{node, predicate, std::move(v), 1'700'000'000'000 + i}); };
         put(predicate::name, "Instrument number " + std::to_string(i));
         put(predicate::symbol, "S" + std::to_string(i));
         put(predicate::isin, isinOf(i));

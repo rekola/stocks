@@ -122,7 +122,7 @@ std::string dateText(int64_t number) {
 
 bool isDayPredicate(const std::string & predicate) { return predicate.size() > 4 && predicate.compare(predicate.size() - 4, 4, "-day") == 0; }
 
-ShownValue showValue(const Snapshot & snapshot, const std::string & predicate, const Value & value) {
+ShownValue showValue(const Snapshot & snapshot, const std::string & predicate, const TripleValue & value) {
   return std::visit(ValueText{snapshot, predicate}, value);
 }
 
