@@ -1400,7 +1400,6 @@ void Browser::defineCommands() {
     cellui::Backend & backend = app_.backend();
     if (!backend.setFullscreen(!backend.fullscreen())) say("Full screen is only for the window");
   });
-  commands.define(Command{"quit"}, "Leave stocks", [this] { app_.quit(); });
 }
 
 TextCommands::Environment Browser::textEnvironment() {
@@ -1426,7 +1425,6 @@ void Browser::bindKeys() {
   keymap.bind("i", Command{"show-info"});
   keymap.bind("c", Command{"show-chart"});
   keymap.bind(KeymapProfile::TERMINAL, "C-x =", Command{"show-info"});  // where the point is, as in Emacs
-  keymap.bind(KeymapProfile::TERMINAL, "C-x C-c", Command{"quit"});
   // The period: ] and [ step through them; a direct choice is C-c and a letter (d w m q y 3 t: day, week, month, quarter, year, three years, ten) in the
   // terminal (C-c and a letter is what Emacs leaves to the user), Alt and a digit on the desktop.
   keymap.bind("]", Command{"next-period"});
@@ -1437,7 +1435,6 @@ void Browser::bindKeys() {
     keymap.bind(KeymapProfile::TERMINAL, std::string("C-c ") + kLetters[i], Command{command});
     keymap.bind(KeymapProfile::DESKTOP, "Alt+" + std::to_string(i + 1), Command{command});
   }
-  keymap.bind(KeymapProfile::DESKTOP, "Ctrl+Q", Command{"quit"});
   keymap.bind(KeymapProfile::DESKTOP, "F11", Command{"toggle-fullscreen"});
   // Undo and redo of the user's changes, as each keymap has them. In the terminal: C-x u and C-/ (a terminal sends C-/ as C-_, which
   // Emacs also binds, so that is bound too), and C-M-_ for redo; on the desktop Ctrl+Z and Ctrl+Y. buy and sell have no key: the
