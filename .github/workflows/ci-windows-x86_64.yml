@@ -6,9 +6,16 @@ on:
   pull_request:
 
 jobs:
+  changes:
+    permissions:
+      pull-requests: read
+    uses: ./.github/workflows/changes.yml
+
   # MSYS2 UCRT64 (MinGW-w64 GCC), as synth builds it; canvas draws with
   # GDI+ here, and the Win32 window backend is compiled.
   build-and-test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-2022
 
     defaults:
