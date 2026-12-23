@@ -1,7 +1,7 @@
 # Command-first stocks
 
 Every application operation is a named command. The screen, the menus, the keys, the palette and the line
-prompt (`--ui dumb`, `--ui line`, a terminal that cannot be addressed) run the same command, which calls one
+prompt (`--ui line`, a terminal that cannot be addressed) run the same command, which calls one
 shared operation. A screen only collects what a bare command lacks.
 
 ## Layers
