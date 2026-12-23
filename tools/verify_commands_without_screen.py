@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the stocks binary on the platforms with no screen (dumb through pipes and a pty, line on a pty,
+"""Runs the stocks binary on the platforms with no screen (the line prompt plain through pipes and on a TERM=dumb pty, edited on a pty,
 a terminal that cannot be addressed) and checks the commands' text output and that bad arguments write nothing.
 Usage: verify_commands_without_screen.py STOCKS"""
 
@@ -89,41 +89,41 @@ def portfolio_rows():
 with tempfile.TemporaryDirectory() as TMP:
     PORTFOLIOS = os.path.join(TMP, "portfolios.sqlite")
 
-    # dumb through a pipe: help, usage, results, no escapes, EOF ends it.
+    # The plain line prompt through a pipe: help, usage, results, no escapes, EOF ends it.
     script = "\n".join([
         "help", "help buy", "show-portfolios", "show-source-status", "show-period-year", "show-chart",
         "buy", "buy Nobody ACME 1 1", "buy Nobody ACME 1 1 date=today",
         "new-portfolio", "new-portfolio \"Open quote EUR", "new-portfolio Retire XXX",
         "delete-portfolio Nobody", "undo", "redo", "show-history", "show-info",
         "add-to-watchlist", "show-all-news", ""])
-    code, out, err = pipe("dumb", script)
-    check(code == 0, "dumb pipe: EOF exits 0 (got %r)" % code)
-    check("\x1b" not in out and "\r" not in out, "dumb pipe: no ESC or CR in the output: %r" % out[:200])
-    check(all(ord(c) < 128 for c in out), "dumb pipe: ASCII only")
+    code, out, err = pipe("line", script)
+    check(code == 0, "line pipe: EOF exits 0 (got %r)" % code)
+    check("\x1b" not in out and "\r" not in out, "line pipe: no ESC or CR in the output: %r" % out[:200])
+    check(all(ord(c) < 128 for c in out), "line pipe: ASCII only")
     for word in ("buy", "sell", "new-portfolio", "show-history", "undo"):
-        check(any(l.startswith(word + " ") for l in out.split("\n")), "dumb pipe: help lists %s" % word)
-    check("usage:" in out, "dumb pipe: help BUY and errors give usage")
-    check("Missing date" in out or "missing date" in out, "dumb pipe: buy with no date says so")
-    check("Nothing to undo" in out, "dumb pipe: undo with nothing says so")
-    check("Data sources" in out and "physical" in out, "dumb pipe: show-source-status prints a table")
-    check("Showing 1 year" in out, "dumb pipe: a period command says what it shows")
-    check("chart" in out and "show-history" in out, "dumb pipe: show-chart points to show-history")
-    check(portfolio_rows() == 0, "dumb pipe: invalid and missing arguments recorded nothing")
+        check(any(l.startswith(word + " ") for l in out.split("\n")), "line pipe: help lists %s" % word)
+    check("usage:" in out, "line pipe: help BUY and errors give usage")
+    check("Missing date" in out or "missing date" in out, "line pipe: buy with no date says so")
+    check("Nothing to undo" in out, "line pipe: undo with nothing says so")
+    check("Data sources" in out and "physical" in out, "line pipe: show-source-status prints a table")
+    check("Showing 1 year" in out, "line pipe: a period command says what it shows")
+    check("chart" in out and "show-history" in out, "line pipe: show-chart points to show-history")
+    check(portfolio_rows() == 0, "line pipe: invalid and missing arguments recorded nothing")
 
-    code, out, err = pipe("dumb", "quit\nhelp\n")
-    check(code == 0 and "help" not in out, "dumb pipe: quit stops reading: %r" % out)
+    code, out, err = pipe("line", "quit\nhelp\n")
+    check(code == 0 and "help" not in out, "line pipe: quit stops reading: %r" % out)
 
-    # terminal that cannot be addressed: the dumb platform, no cursor addressing.
+    # terminal that cannot be addressed: the plain line prompt, no cursor addressing.
     code, out = on_pty(args_for("terminal"), base_env(TERM="dumb"), ["help buy\n", "show-portfolios\n", "quit\n"])
     check(code == 0, "TERM=dumb --ui terminal: quit exits 0 (got %r)" % code)
     check("\x1b[" not in out, "TERM=dumb --ui terminal: no escape sequences: %r" % out[:300])
     check("date=DATE" in out and "quit" in out, "TERM=dumb --ui terminal: help buy gives usage")
 
-    # dumb on a terminal: interactive, with a prompt.
-    code, out = on_pty(args_for("dumb"), base_env(TERM="xterm"), ["show-portfolios\n", "buy\n", "\x04"])
-    check(code == 0, "--ui dumb on a pty: Ctrl-D exits 0 (got %r)" % code)
-    check("\x1b[" not in out, "--ui dumb on a pty: no escape sequences")
-    check("none yet" in out.lower() or "no portfolio" in out.lower(), "--ui dumb on a pty: show-portfolios answers: %r" % out[-300:])
+    # The plain prompt on a terminal: interactive, with a prompt.
+    code, out = on_pty(args_for("line"), base_env(TERM="dumb"), ["show-portfolios\n", "buy\n", "\x04"])
+    check(code == 0, "--ui line on TERM=dumb: Ctrl-D exits 0 (got %r)" % code)
+    check("\x1b[" not in out, "--ui line on TERM=dumb: no escape sequences")
+    check("none yet" in out.lower() or "no portfolio" in out.lower(), "--ui line on TERM=dumb: show-portfolios answers: %r" % out[-300:])
 
     # line: edited where it stands; the commands answer.
     code, out = on_pty(args_for("line"), base_env(TERM="xterm", LC_ALL="C.UTF-8"), ["show-portfolios\r", "buy\r", "undo\r", "quit\r"])

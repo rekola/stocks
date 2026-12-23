@@ -72,7 +72,7 @@ int main(int argc, char ** argv) {
       return fail(
           2,
           std::string("usage: ") + argv[0] +
-              " [--ui auto|terminal|window|vulkan|dumb|line|headless] [--theme original|dark|light] "
+              " [--ui auto|terminal|window|vulkan|line|headless] [--theme original|dark|light] "
               "[--source " +
               sources::kSourceNames +
               "] [--facts FILE | --no-facts] [--portfolios FILE | --no-portfolios] [--summaries DIR | --no-summaries] [--lists DIR] [--market MIC|NAME]... [--market-server URL]\n"

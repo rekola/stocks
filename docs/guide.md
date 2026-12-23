@@ -311,8 +311,8 @@ form is yours to change. A dealer's real bid and ask list is planned ([plans/quo
 
 ## Commands without a screen
 
-`--ui dumb` reads one command per line from the keyboard of a teleprinter or from a pipe, `--ui line` does the same on a terminal
-with the line edited where it stands (history, Tab completion), and a terminal that cannot be addressed (`TERM=dumb`) starts `dumb`.
+`--ui line` reads one command per line. On a terminal the line is edited where it stands (history, Tab completion); from the keyboard
+of a teleprinter or from a pipe it is plain. A terminal that cannot be addressed (`TERM=dumb`) starts it without being asked.
 The output is plain text, wrapped to `COLUMNS`. `help` lists the commands, `help NAME` gives a command's arguments and an example.
 End with `quit` or end of input. `--ui headless` has no input.
 
@@ -341,7 +341,7 @@ Commands that only make sense on a screen (focus, full screen, the row menu, the
 
 ## Command-line options
 
-    build/stocks [--ui auto|terminal|window|vulkan|dumb|line|headless] [--theme original|dark|light] [--source NAME[,NAME...]]
+    build/stocks [--ui auto|terminal|window|vulkan|line|headless] [--theme original|dark|light] [--source NAME[,NAME...]]
                  [--market MIC]... [--lists DIR] [--market-server URL]
                  [--facts FILE | --no-facts] [--portfolios FILE | --no-portfolios] [--summaries DIR | --no-summaries]
 
