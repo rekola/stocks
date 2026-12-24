@@ -1,29 +1,54 @@
-# Market regime view
+# Prompt: build the market regime view
 
-Status: plan, nothing built. It implements a first version of what
-[embeddings.md](embeddings.md) describes: a fixed formula, no training.
+You are implementing a feature in `rekola/stocks`, a C++20 stock browser with an optional
+market-data server. This document is the whole brief: what to build, what is already decided and
+why, and the steps in order. Nothing of it is built yet.
 
-Every slot gets a **regime vector** saying which instruments moved together in it. A UMAP map
-of the vectors is shown beside a table of the slots.
+## The task
 
-"Measured" below means measured on 24 December 2026: requests to the providers, and a
-throwaway Python prototype on real bars of the proposed basket. The prototype is not in the
-repository. "Read" means read in the code and not run.
+Every time slot gets a **regime vector** that says which instruments moved together in it.
+Slots with similar vectors had similar co-movement. Show a UMAP map of the vectors beside a table of
+the slots, for each period of the application's period selector. Clicking a point selects its slot and
+shows its row. Vectors are comparable only within a period.
 
-## Decisions wanted first
+Out of scope, but keep the stored vectors and the code usable for them: clustering the slots, and
+finding similar past slots.
 
-1. **The slot table does not exist here.** On `main` (e21f9cf) the only `cellui::Table` lists
-   instruments, positions or news (`src/Browser.h`), and a search of every pushed branch found no
-   slot table. This plan adds one (step 8). If it exists elsewhere, step 8 becomes "attach
-   the map to it" and the other steps stand.
-2. **The slot length of each period.** `src/model/Period.cpp` gives a period a look-back
-   window and the bars that feed it, but no slot length. The proposal is the table under
-   "Slots". It uses the period's own bar as the slot, except that 3y and 10y use months, not
-   weeks. It is one constant table, so changing it is cheap until vectors have been stored.
-3. **The view needs `market-server`.** The application keeps no bar history of its own.
-   Without a server the view says so and shows nothing.
+## Before you start
 
-Steps 1 to 5 do not depend on answer 1. Step 1 depends on answer 2.
+- Read `CLAUDE.md`, `plans/embeddings.md`, `plans/server.md`, `src/model/BarStore.h`, `src/model/Period.h`,
+  `src/model/Dates.h`, `server/market/Runtime.h`, `server/market/Api.h`, `src/Browser.h`, `src/TopPage.h`, and in cellui
+  `Graph.h`, `GraphModel.h` and `GraphLayout.h`.
+- Build with the server: `cmake -B build -DSTOCKS_BUILD_SERVER=ON && cmake --build build -j`, then
+  `ctest --test-dir build --output-on-failure`. Have it pass before you change anything.
+- The code was read at `e21f9cf` (stocks) and `5c132aa` (cellui). Where it has moved on, trust the
+  code and say what differs.
+
+## How to work
+
+- Do the steps in order, one or more commits each. End each with a build, `ctest` and the check given,
+  and report what the check showed. Do not start a step on a failing one.
+- **Pause after step 2** and tell the owner it is ready to merge and run. Bars start to accumulate only
+  when the owner's server runs it, and 1-minute bars expire after 8 days. Go on with step 3 meanwhile.
+- Tests use saved answers and a fixed clock, never the network or the machine's date.
+- Ask the owner only if a decision below proves impossible. If a measurement contradicts one, report
+  the numbers and propose a change; do not change it silently.
+- Say plainly what you did not run, such as a display or a database you do not have.
+
+## Decided
+
+1. **There is no slot table yet**, in this repository or elsewhere. You build it (step 8).
+2. **Slots** are as in the table under "Slots". A slot must have enough sub-bars: C = ZᵀZ cannot have
+   a higher rank than the slot has rows, so a slot of 5 rows says little about 20 factors.
+3. **The view needs `market-server`.** Only the server has a `BarStore`. Without a server the
+   view says so and shows nothing.
+4. **The basket is fixed** and does not include the owner's holdings, which would change the vectors at
+   every trade.
+5. **US trading hours stand for the market.** Another basket would be a new version.
+
+"Measured" below means measured on 24 December 2026: requests to the providers, and a throwaway
+Python prototype on real bars of the basket. The prototype is not in the repository. "Read" means
+read in the code and not run.
 
 ## Part 1: bar data
 
@@ -42,7 +67,7 @@ Steps 1 to 5 do not depend on answer 1. Step 1 depends on answer 2.
   their windows and cannot serve this feature.
 - **The API has no bars endpoint** (`server/market/Api.h`), and none is needed: the vectors
   are computed where the bars are.
-- What is in the owner's own database was not inspected. It was not reachable.
+- What is in the owner's own database is not known.
 
 What the sources can give, against what is collected:
 
@@ -99,7 +124,8 @@ as opening gaps. XLRE and XLC are left out because they began in 2015 and 2018.
 **Exception for 1d and 1w.** The currency ETFs hardly trade within the hour (FXB had 10% of
 its 5m bars and 3% of its 1m bars). These two periods use currency pairs instead: EURUSD,
 USDCHF, GBPUSD, USDJPY, AUDUSD, USDCAD, with those quoted per dollar inverted. DBB had 44% of its 1m
-bars, so the 1d period has no metals block. Depth of 1m and 5m bars was measured only for EURUSD.
+bars, so the 1d period has no metals block. Depth of 1m and 5m bars was
+measured only for EURUSD: check the other pairs in step 2.
 
 **Storage.** The basket is written to `BarStore` under a dataset of its own, `BASKET`. It
 does not go through the live `Store`, so it adds no rows to the application's tables. Daily bars
@@ -120,7 +146,7 @@ only because every ETF in the basket shares the shift; the dataset's description
 
 | Period | Slot | Sub-bar | Rows | Slots available now |
 |---|---|---|---|---|
-| 1d | 5 minutes | 1m | 5 | about 390 (8 sessions, less warm-up) |
+| 1d | 30 minutes | 1m | 30 | about 65 (8 sessions, less warm-up) |
 | 1w | hour | 5m | 12 | about 300 (60 sessions, less warm-up) |
 | 1m | day | 5m | 78 | 50 after warm-up |
 | 3m | day | 1h | 7 | 709 |
@@ -134,7 +160,8 @@ slot counts are arithmetic, the others come from the prototype.
 
 **The number of rows matters more than anything else.** The prototype split each slot's rows
 into odd and even, made a vector from each half, and ranked how well a half finds its own
-other half among all slots. 0 is perfect and 0.5 is chance; shuffled rows gave 0.49 to 0.53.
+other half among all slots: the score is the mean share of the other slots whose second half is
+more similar (by cosine) to this slot's first half than its own is. 0 is perfect and 0.5 is chance; shuffled rows gave 0.49 to 0.53.
 
 | Grid | Rows | Score |
 |---|---|---|
@@ -145,9 +172,10 @@ other half among all slots. 0 is perfect and 0.5 is chance; shuffled rows gave 0
 | week / 1d | 5 | 0.36 |
 | half hour / 5m (no currencies) | 6 | 0.37 |
 
-- With 5 to 7 rows a vector is mostly noise. **Expect weak maps for 1d and 3m**, and
-  a middling one for 1w. 3m can move to 5m sub-bars once enough have been collected.
-- Weekly slots for 3y and 10y would have only 5 rows. That is why months are proposed.
+- With 5 to 7 rows a vector is mostly noise. That is why 1d has 30-minute slots and not its own
+  5-minute bars. **Expect a weak map for 3m**, and a middling one for 1w.
+  The 1d grid was not measured. 3m can move to 5m sub-bars once enough have been collected.
+- Weekly slots for 3y and 10y would have only 5 rows. That is why they are months.
 - Each half has only half the rows, so whole vectors are better than these scores suggest.
 
 ## Part 2: the regime vector
@@ -156,7 +184,8 @@ other half among all slots. 0 is perfect and 0.5 is chance; shuffled rows gave 0
    session holds the overnight move, with dividends added back. In the 1d and 1w grids that
    row belongs to no slot and is dropped.
 2. **Volatility**: an exponentially weighted variance for each instrument from earlier slots only
-   (half-life 20 slots for days, 13 for weeks, 6 for months, 10 sessions for hours, 3 for 5 minutes, since only 8 days of 1m bars exist at first). Within a
+   (half-life 20 slots for days, 13 for weeks, 6 for months; 10 sessions for hours and 3 for half
+   hours, since only 8 days of 1m bars exist at first). Within a
    session it is kept by time of day, with the overnight row separate, since the opening is
    always wilder. No vector until one half-life has passed. Normalised returns are clipped at ±6.
 3. **Common move: keep it as a factor of its own** instead of only removing it.
@@ -202,7 +231,17 @@ application gets no new dependency. The library is `libscran/umappp` (C++, BSD-2
 - It takes a ready list of neighbours, so we give it exact cosine distances, `1 - a·b`.
   Settings: 15 neighbours, minimum distance 0.1, fixed seeds, one thread.
 - It needs six more header libraries (aarand, subpar, sanisizer, knncolle, irlba, Eigen). Its own CMake
-  follows `master` for five, so `server/CMakeLists.txt` pins each to a commit.
+  follows `master` for five, so `server/CMakeLists.txt` pins each. These commits built together:
+
+  | Library | Commit |
+  |---|---|
+  | libscran/umappp | `f4e32fa83d46e161c8d605f9a80841e203a22247` |
+  | LTLA/aarand | `255d3040e5bbf64af215e9f55fd5b32edb0b989f` |
+  | LTLA/subpar | `9dea49e4b2ee11f02944c0e770d05b2660a2ff76` |
+  | LTLA/sanisizer | `0ac7d1b74a7762dc2625e3846eeefdbacf3384cb` |
+  | knncolle/knncolle | `732f0ccf6a31e8b659e0c2acbe24c42fa9b5d630` |
+  | libscran/irlba | `9e3677f8eeb0997936481940c68e4c9b1e6c1b05` |
+  | libeigen/eigen (GitLab), 5.0.0 | `549bf8c75b6aae071cde2f28aa48f16ee3ae60b0` |
 
 **When a slot closes:**
 
@@ -230,8 +269,8 @@ vectors were also among its 15 nearest points.
   display and stacked on a narrow one. The period tags (`periods_`) choose the grid.
 - Table columns: slot, status, coverage, and the basket's equity, bond, commodity and currency
   moves, so that a row says something about the slot. Newest first.
-- **The graph viewer is reused as it is.** `RegimeModel` is a `GraphModel` whose topology has no
-  edges, whose `nodeKey()` is the slot and whose labels are dates. `FixedLayout` is a
+- **The graph viewer is reused as it is.** `PointSetModel` is a `GraphModel` whose topology has no
+  edges, whose `nodeKey()` is the slot and whose labels are dates. `StoredPositionLayout` is a
   `GraphLayout` that writes the stored coordinates and is done at the first step.
 - Point to row: `Graph::selection_changed` selects the row and scrolls to it. Row to point:
   `Table::selection_changed` calls `Graph::setCursor()`. A guard stops the echo.
@@ -295,15 +334,16 @@ Each step ends with a build, `ctest`, and the check given.
 - Check: `curl` each period and plot x and y in any tool.
 
 ### 7. The graph as a scatter plot (cellui, only if needed)
-- Add `src/RegimeGraph.{h,cpp}` (`RegimeModel`, `FixedLayout`). Time `Charts::drawGraph()` with 700, 2,000 and
+- Add `src/RegimeGraph.{h,cpp}` (`PointSetModel`, `StoredPositionLayout`). Time `Charts::drawGraph()` with 700, 2,000 and
   5,000 nodes in `tools/FrameBench.cpp`.
 - If a pan takes over 16 ms a frame, or points merge, give cellui's `GraphLook` a point size and a plain
-  one-disc mark, as its own change with its own tests.
+  one-disc mark, as its own change with its own tests, in the
+  `rekola/cellui` repository. If you cannot write there, report the timings and go on with what `Graph` does.
 - Tests: coordinates are kept as given; the cursor stays on its slot when points are added.
 - Check: the map in the window, a kitty terminal and a plain terminal (braille).
 
 ### 8. The page
-- Add `src/RegimePage.{h,cpp}`, `src/RegimeTable.{h,cpp}` (a `TableModel`, `rowKey()` the slot),
+- Add `src/RegimePage.{h,cpp}`, `src/SlotTableModel.{h,cpp}` (a `TableModel`, `rowKey()` the slot),
   `src/source/MarketServerRegimes.{h,cpp}` (asks off the UI thread, posts through `UiPoster`).
 - Change `Browser.{h,cpp}` (`Context`, `kContextCount`, `showContext`, `layout`, `saveView`,
   `restoreView`, a `show-regimes` command), `CMakeLists.txt`, `docs/guide.md`, `docs/glossary.md`.
@@ -313,7 +353,7 @@ Each step ends with a build, `ctest`, and the check given.
 
 Then update `embeddings.md` to point here.
 
-## Risks
+## Known risks
 
 - **Weak vectors on short grids**, as measured. The audit's score makes it visible.
 - **UMAP shows islands even in noise.** The map is for looking; decisions belong to the vectors.
@@ -325,7 +365,10 @@ Then update `embeddings.md` to point here.
 - **Prototype limits:** dividends were not added back to intraday bars, coverage was not enforced, and the grids
   within a day left out currencies and metals.
 
-## Smaller questions, with the default used
+## Done when
 
-- Should the basket include your own holdings? Default: no. They would change the vectors whenever you trade.
-- Is US hours acceptable as the view of the market? Default: yes. A second, European basket would be a new version.
+- Every period shows its map and table from a running `market-server`, and selecting in one selects in the other.
+- Both formula tests of step 4 pass, and the audit's split-half scores are near the ones above.
+- A new slot appears on the map without the others moving, until the next refit.
+- `ctest` passes with and without `STOCKS_BUILD_SERVER`, and the documents named in the steps are up to date.
+- Your last report lists what you could not check.
