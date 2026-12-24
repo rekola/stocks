@@ -15,13 +15,22 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-26.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-linux-x86_64-${{ github.sha }}
+          restore-keys: ccache-linux-x86_64-
 
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake pkg-config libutf8proc-dev \
+          sudo apt-get install -y ccache cmake pkg-config libutf8proc-dev \
             libcairo2-dev libfontconfig1-dev libgtk-4-dev libcurl4-openssl-dev xvfb xdotool \
             libmariadb-dev mariadb-server \
             libsdl3-dev libvulkan-dev glslang-tools \
@@ -46,6 +55,9 @@ jobs:
           usage="$(./build/stocks --help 2>&1 </dev/null || true)"
           echo "$usage"
           echo "$usage" | grep -q vulkan
+
+      - name: ccache statistics
+        run: ccache -s
 
       - name: Test
         env:

@@ -30,6 +30,9 @@ Vulkan device at run time; `STOCKS_ENABLE_VULKAN` is on where SDL3 is found.
 The other dependencies are fetched by CMake. To build against a local checkout of cellui, add
 `-DFETCHCONTENT_SOURCE_DIR_CELLUI=/path/to/cellui`.
 
+The build is `Release` unless `-DCMAKE_BUILD_TYPE` says otherwise. Where `ccache` is installed, CMake compiles through it
+(`-DCMAKE_CXX_COMPILER_LAUNCHER=` turns that off).
+
 The market-data server (`server/`, [docs](docs/market-server.md)) is not part of this build and none of its libraries are fetched.
 To build it too, add `-DSTOCKS_BUILD_SERVER=ON` (not on Windows).
 

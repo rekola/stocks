@@ -2669,6 +2669,12 @@ TEST(every_portfolio_command_has_a_description_and_is_in_the_palette) {
   CHECK(g.text().find("No row selected") != std::string::npos);
 }
 
+// The browser asserts this as it binds its keys, but a Release build has no asserts.
+TEST(every_bound_key_names_a_command) {
+  Fixture f;
+  CHECK(f.app->keymap().allBoundIn(f.app->commands()));
+}
+
 // ---- Keys, bound for each keymap profile
 
 namespace {
