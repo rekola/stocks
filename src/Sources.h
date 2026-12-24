@@ -1,5 +1,6 @@
 #pragma once
 
+#include "source/BarFeed.h"
 #include "source/InstrumentLists.h"
 #include "source/Source.h"
 
@@ -50,6 +51,9 @@ std::unique_ptr<Source> makeSource(const std::string & name, const Environment &
 // (in Mode::Server), two sources that write one dataset (`datasetCodeClash`) and a source that supplies all data beside another
 // (`suppliesAllDataClash`) are refused. False, with `error` as a sentence for the person who typed the names, and `out` empty.
 bool makeSources(const std::vector<std::string> & names, const Environment & environment, std::vector<std::unique_ptr<Source>> & out, std::string & error);
+
+// What the market-data server gets the bars of its basket from (server/market/regime/BasketCollector.h): one adapter, whichever sources run.
+std::shared_ptr<BarFeed> makeBarFeed();
 
 // The stream adapter of the sources that run, made for the store they write to, or null where none of them pushes (today only Nordnet's does:
 // `Source::streamAdapter`).

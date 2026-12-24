@@ -1,6 +1,7 @@
 // market-ingest: loads an external dataset into the market-data database, through the application's own Store.
 //
 //   market-ingest histdata [codes...|all] [--level 5m|1h|1d|1w|all] [--refresh] [--config FILE]
+//   market-ingest --basket-audit [--config FILE]    the basket of the regime vectors and the bars the server has collected of it; asks and writes nothing
 //
 // One run does everything for the dataset: finds its instruments, makes the instrument records that are missing, gets the files
 // (from the raw cache when they are there), reads them, builds the levels and replaces what the database holds of each. Run it
@@ -10,10 +11,13 @@
 #include "market/Ingest.h"
 #include "market/Backends.h"
 #include "market/offline/HistData.h"
+#include "market/regime/Basket.h"
+#include "model/Dates.h"
 #include "source/Http.h"
 
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -24,6 +28,7 @@ namespace {
 
 constexpr const char * kUsage =
     "usage: market-ingest DATASET [CODE...|all] [--level 5m|1h|1d|1w|all] [--refresh] [--config FILE]\n"
+    "       market-ingest --basket-audit [--config FILE]\n"
     "  datasets: histdata\n"
     "  --level    the one resolution of bars to build (default all: 5m for a day, 1h for 7 days, 1d for a year, 1w for 10 years)\n"
     "  --refresh  ask again for the months of the current year and for the list of pairs (past years' files are never fetched again)\n"
@@ -35,12 +40,39 @@ std::unique_ptr<market::Dataset> makeDataset(const std::string & name, const mar
   return nullptr;
 }
 
+// The basket by grid, class and block, then the bars there are of each instrument at each resolution: how many, and the first and the last day.
+int auditBasket(const market::Config & config) {
+  std::string error;
+  const std::filesystem::path file = market::findBasketFile();
+  const market::Basket basket = market::loadBasket(file, error);
+  if (!error.empty()) {
+    std::fprintf(stderr, "market-ingest: %s\n", error.c_str());
+    return 1;
+  }
+  std::printf("%s\n%s\n", file.string().c_str(), market::describe(basket).c_str());
+  const std::shared_ptr<BarStore> bars = market::storeOptionsOf(config.database, [](const std::string & line) { std::fprintf(stderr, "%s\n", line.c_str()); }).bars;
+  for (const market::BasketInstrument & i : basket)
+    for (const Resolution r : i.resolutions()) {
+      size_t count = 0;
+      int64_t first = 0, last = 0;
+      bars->read(i.edge(), r, 0, std::numeric_limits<int64_t>::max(), [&](const Candle & c) {
+        if (count++ == 0) first = c.time;
+        last = c.time;
+      });
+      const auto day = [r](int64_t key) { return dateOfDayNumber(isDateResolution(r) ? key : dayNumberOfInstant(instantOfSlot(r, key))); };
+      std::printf("%-7s %-3s %7zu", i.ticker.c_str(), name(r), count);
+      if (count > 0) std::printf("  %04d-%02u-%02u  %04d-%02u-%02u", day(first).year, day(first).month, day(first).day, day(last).year, day(last).month, day(last).day);
+      std::printf("\n");
+    }
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char ** argv) {
   std::string datasetName, configPath;
   market::IngestOptions options;
-  bool levelGiven = false, explicitConfig = false;
+  bool levelGiven = false, explicitConfig = false, basketAudit = false;
   std::vector<std::string> codes;
   for (int i = 1; i < argc; i++) {
     const std::string arg = argv[i];
@@ -60,6 +92,8 @@ int main(int argc, char ** argv) {
     if (arg == "--help" || arg == "-h") {
       std::fputs(kUsage, stdout);
       return 0;
+    } else if (arg == "--basket-audit") {
+      basketAudit = true;
     } else if (arg == "--refresh") {
       options.refresh = true;
     } else if (value("--level", v)) {
@@ -87,7 +121,7 @@ int main(int argc, char ** argv) {
       codes.push_back(arg);
     }
   }
-  if (datasetName.empty()) {
+  if (datasetName.empty() != basketAudit) {  // one or the other
     std::fputs(kUsage, stderr);
     return 2;
   }
@@ -111,6 +145,15 @@ int main(int argc, char ** argv) {
     if (!market::loadConfig(configPath, config, error)) {
       std::fprintf(stderr, "market-ingest: %s\n", error.c_str());
       return 2;
+    }
+  }
+
+  if (basketAudit) {
+    try {
+      return auditBasket(config);
+    } catch (const std::exception & e) {
+      std::fprintf(stderr, "market-ingest: %s\n", e.what());
+      return 1;
     }
   }
 
