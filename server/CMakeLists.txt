@@ -51,7 +51,8 @@ set_target_properties(miniz PROPERTIES C_STANDARD 99)
 target_compile_definitions(miniz PUBLIC MINIZ_NO_STDIO)
 
 # Everything provider-free: the bars, the raw file cache, the ingest and the API.
-add_library(market_lib STATIC market/Bars.cpp market/Zip.cpp market/RawCache.cpp market/Backends.cpp market/Config.cpp market/Ingest.cpp market/Api.cpp market/HistoryDriver.cpp market/Runtime.cpp)
+add_library(market_lib STATIC market/Bars.cpp market/Zip.cpp market/RawCache.cpp market/Backends.cpp market/Config.cpp market/Ingest.cpp market/Api.cpp market/HistoryDriver.cpp market/Runtime.cpp
+  market/regime/Basket.cpp)
 # The sources include "market/..." from here and "model/...", "source/..." from src/.
 target_include_directories(market_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src)
 target_compile_features(market_lib PUBLIC cxx_std_20)
@@ -82,7 +83,8 @@ set(MARKET_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 set(SHARED_TESTS ${PROJECT_SOURCE_DIR}/tests)
 add_executable(market_tests ${SHARED_TESTS}/test_main.cpp ${MARKET_TESTS}/MarketBarsTests.cpp ${MARKET_TESTS}/MarketZipTests.cpp
   ${MARKET_TESTS}/HistDataTests.cpp ${MARKET_TESTS}/MarketIngestTests.cpp ${MARKET_TESTS}/MarketApiTests.cpp ${MARKET_TESTS}/MarketConfigTests.cpp ${MARKET_TESTS}/MarketClientTests.cpp
-  ${MARKET_TESTS}/SourceListTests.cpp ${MARKET_TESTS}/HistoryDriverTests.cpp ${MARKET_TESTS}/RuntimeTests.cpp)
+  ${MARKET_TESTS}/SourceListTests.cpp ${MARKET_TESTS}/HistoryDriverTests.cpp ${MARKET_TESTS}/RuntimeTests.cpp
+  ${MARKET_TESTS}/BasketTests.cpp)
 target_include_directories(market_tests PRIVATE ${SHARED_TESTS})
 if(TARGET stocks_mariadb)
   target_sources(market_tests PRIVATE ${MARKET_TESTS}/MariaDbStoreTests.cpp)

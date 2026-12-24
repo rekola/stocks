@@ -1,0 +1,44 @@
+# The basket of the regime vectors (plans/embeddings.md): the instruments whose bars the market-data server collects under the dataset BASKET.
+# ticker,isin,class,block,grids. A currency pair has no ISIN and is six letters, the dollar on one side; `grids` is where the instrument is used
+# (src/model/RegimeGrid.h: the slot and its sub-bar). The currency ETFs hardly trade within the hour, so the pairs stand in for them on the
+# 30m and 1h slots; the metals ETF has too few 1-minute bars for the 30m slots, which have no metals block.
+# A change of this file is a new version of the vectors. An ISIN changes at a reverse split (UNG had one in January 2024): check it then.
+ticker,isin,class,block,grids
+XLK,US81369Y8030,equity,growth,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+XLY,US81369Y4070,equity,growth,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+XLI,US81369Y7040,equity,cyclical,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+XLF,US81369Y6059,equity,cyclical,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+XLB,US81369Y1001,equity,cyclical,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+XLE,US81369Y5069,equity,cyclical,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+XLP,US81369Y3080,equity,defensive,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+XLU,US81369Y8865,equity,defensive,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+XLV,US81369Y2090,equity,defensive,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+EWJ,US46434G8226,equity,foreign,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+EWG,US4642868065,equity,foreign,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+EWU,US46435G3341,equity,foreign,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+EEM,US4642872349,equity,foreign,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+SHY,US4642874576,bond,short,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+IEF,US4642874402,bond,long,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+TLT,US4642874329,bond,long,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+LQD,US4642872422,bond,credit,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+HYG,US4642885135,bond,credit,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+TIP,US4642871762,bond,inflation-emerging,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+EMB,US4642882819,bond,inflation-emerging,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+GLD,US78463V1070,commodity,precious,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+SLV,US46428Q1094,commodity,precious,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+USO,US91232N2071,commodity,energy,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+UNG,US9123184098,commodity,energy,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+DBB,US46140H7008,commodity,metals,1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+DBA,US46140H1068,commodity,agriculture,30m/1m 1h/5m 1d/5m 1d/1h 1w/1h 1M/1d
+FXE,US46138K1034,currency,euro-franc,1d/5m 1d/1h 1w/1h 1M/1d
+FXF,US46138R1086,currency,euro-franc,1d/5m 1d/1h 1w/1h 1M/1d
+FXB,US46138M1099,currency,pound,1d/5m 1d/1h 1w/1h 1M/1d
+FXY,US46138W1071,currency,yen,1d/5m 1d/1h 1w/1h 1M/1d
+FXA,US46090N1037,currency,commodity-linked,1d/5m 1d/1h 1w/1h 1M/1d
+FXC,US46138T1043,currency,commodity-linked,1d/5m 1d/1h 1w/1h 1M/1d
+EURUSD,,currency,euro-franc,30m/1m 1h/5m
+USDCHF,,currency,euro-franc,30m/1m 1h/5m
+GBPUSD,,currency,pound,30m/1m 1h/5m
+USDJPY,,currency,yen,30m/1m 1h/5m
+AUDUSD,,currency,commodity-linked,30m/1m 1h/5m
+USDCAD,,currency,commodity-linked,30m/1m 1h/5m
