@@ -3,19 +3,12 @@ name: macOS ARM64
 on:
   push:
     branches: [ main ]
-  pull_request:
+  workflow_call:
 
 jobs:
-  changes:
-    permissions:
-      pull-requests: read
-    uses: ./.github/workflows/changes.yml
-
   # Apple clang with Homebrew's utf8proc; canvas draws with Quartz 2D
   # here. GTK is Linux only.
   build-and-test:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: macos-26
 
     # Clang does not search /opt/homebrew on its own.
