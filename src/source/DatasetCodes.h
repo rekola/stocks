@@ -22,3 +22,8 @@ inline constexpr const char * kGoldApiDataset = "GOLD-API";
 inline constexpr const char * kGoldPriceDataset = "GOLDPRICE";
 // The NAVs of the Sifter Fund's share classes, SifterSource.
 inline constexpr const char * kSifterDataset = "SIFTER";
+// Not a source's: the bars of the fixed basket that the regime vectors are made from (server/market/regime/Basket.h), which the market-data server
+// collects on purpose and keeps in its BarStore alone: no node, listing or row of the Store is of it. The daily bars are adjusted for splits and dividends, the
+// intraday ones are as the provider gives them. The key of an hourly bar of an ETF is the hour the bar STARTS in (the bar from 14:30 to 15:30 is hour 14):
+// right only because every ETF of the basket has that same half hour's shift, so these keys are not to be set beside the hours of another dataset.
+inline constexpr const char * kBasketDataset = "BASKET";

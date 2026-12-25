@@ -55,8 +55,9 @@ The server's set is the default set (everything the application runs with no `--
 Finland's and the ECB's rates, the gold and metal prices, and the funds and the metals by schema, one for each file of `data/funds` and
 `data/metals`) without the sources that are not for a server: `market-server`, which is the application's client of this very program, and
 `synthetic`, the made-up data of the tests. Each source is built for the program (`Mode::App` or `Mode::Server`) where it has something to
-say: Nordnet's history is the recent windows of the application's periods in the app and **as much as there is** on the server (the whole
-period, every resolution Nordnet answers with), which is the server's job; the others are the same in both.
+say: Nordnet's history is the recent windows of the application's periods in the app and **as far back as there is** on the server, which is
+the server's job; the others are the same in both. On the server that is daily and weekly bars only: it asks Nordnet for no intraday history, and
+the only intraday bars the server collects are those of the basket (below).
 
 **Choosing them.** `"sources": ["nordnet", "yahoo", "funds:op"]` in `market.json` (absent: the server set; `[]`: none, the server only
 serves what its database holds) and `--sources a,b,c` on the command line, which replaces the file's (`--sources ""` is none).
@@ -76,7 +77,7 @@ application finds (`findDataDirectory`, `src/source/DataDirectory.h`), the first
 4. the source tree the program was built from.
 
 An installed server therefore needs the data copied once: `sudo install -d /usr/local/share/stocks && sudo cp -r data/. /usr/local/share/stocks/`
-(the directories `lists`, `funds`, `metals`, `physical`). The server says at start which of `lists`, `funds` and `metals` it found, and where.
+(the directories `lists`, `funds`, `metals`, `physical`, `regimes`). The server says at start which of `lists`, `funds`, `metals` and `regimes` it found, and where.
 
 **What it says.** Each line on stderr is one line, with the time (UTC) in front, as `market-server:` lines are: what the store refused, what the
 sources and the history loader say (a failing source, a refusal, a list left out), each sweep of the history, `sources started` and `stopped`.
@@ -86,12 +87,15 @@ Under systemd that is `journalctl -u market-server`.
 
     {"status": "ok", "instruments": 14316, "restoring": false,
      "sources": [{"name": "nordnet", "datasets": ["NORDNET", "MORNINGSTAR"], "last_load": 1796425572, "error": null},
-                 {"name": "ecb", "datasets": ["ECB"], "last_load": null, "error": "no answer"}]}
+                 {"name": "ecb", "datasets": ["ECB"], "last_load": null, "error": "no answer"}],
+     "basket": {"series": 140, "due": 0, "last_round": 1798061400, "error": null}}
 
 `restoring` is true from the start until the database is read into memory (the facts, the summaries and the queues): `/instruments` and
 `/summary` answer 503 with `{"error": ...}` meanwhile, and the sources have not started. `last_load` is the time (UTC seconds) the source's last
 load that did not throw came back (null until there is one); `error` is what its last load threw (null when the last load did not: a source that
 says "no answer" as a message instead of throwing shows no error here, but in the log). `instruments` is the number of edges with a quote.
+`basket` is the collecting of the basket: how many series there are (an instrument at a resolution), how many are waiting to be asked for, when the last round that got an
+answer ended (null until there is one) and what the last round could not do; `basket` is null while the server restores and where nothing is collected.
 
 **Restoring, now or in the background.** The server restores its store in the background (`StoreOptions::Restore::InBackground`), and not
 before it listens (`Now`). A million facts and thirty thousand edges take a while to read, and a service manager that finds nothing at the port
@@ -110,7 +114,19 @@ does not ask again. After a sweep it waits five minutes (five seconds if the sou
 that went stale is asked for again when its provider's lifetime says so. With Nordnet on the server (`Depth::Full`) a request is the whole history and
 is made once for each edge, and the new day's bar is the daily discovery's.
 
-**Stopping.** On SIGINT and SIGTERM the server stops the API, the history driver, the sources and the loader (a request in progress ends), makes
+**The basket.** Whichever sources run, `--sources ""` included, the server collects the bars of a fixed basket after every session of the US exchanges: 32
+US-listed ETFs at 1 minute, 5 minutes, an hour and a day, and 6 currency pairs at 1 and 5 minutes (`data/regimes/basket.csv`). They are for the market regime view
+(`plans/embeddings.md`), which is not built yet; they are collected now because Yahoo, where they come from, forgets 1-minute bars after 30 days and 5-minute bars
+after 60 trading days. **A server that is off for longer than that has a gap that cannot be filled.** The bars go to the bar store alone, under the dataset
+`BASKET`: no row of the application is made of them, and the API does not serve them.
+
+The first round asks for everything Yahoo has, about 250 requests at one a second, some five minutes; after that it is about 140 requests a session, half an hour
+after the close (16:30 in New York). A server that starts in the middle goes on from the last bars it has. Daily bars are adjusted for splits and dividends, so they are
+got whole again at every start, every week and after a split or a dividend. No answer is tried again after ten minutes, a refusal after an hour. Each round is a line of the
+log that begins with `basket:`. `market-ingest --basket-audit --config market.json` lists what there is of each instrument, and can be run beside the server.
+`"collect_basket": false` in the `"server"` section turns the collecting off. An installed server needs `data/regimes` copied with the rest of the data; it says at start if it is not there.
+
+**Stopping.** On SIGINT and SIGTERM the server stops the API, the collector of the basket, the history driver, the sources and the loader (a request in progress ends), makes
 the stores write what they have (`store->flush()`) and exits with 0. What the sources last said is in the database then. A server that is killed
 instead (SIGKILL, power) comes back with everything that was flushed before: the stores write on their own threads a moment after what a source says, a
 batch in one transaction of SQLite or MariaDB, so a kill loses what was not written yet and leaves no half-written batch. (A test kills a server with SIGKILL after a

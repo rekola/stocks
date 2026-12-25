@@ -30,6 +30,7 @@ Runtime::Runtime(StoreOptions store, std::vector<std::unique_ptr<Source>> source
   pending_ = std::move(sources);
   store.restore = StoreOptions::Restore::InBackground;
   if (!store.notice) store.notice = [this](const std::string & text) { if (options_.log) options_.log("store: " + oneLine(text)); };
+  bars_ = store.bars;
   store_ = std::shared_ptr<Store>(makeMemoryStore(std::move(store)));
   // The API answers from the live store, once there is one to answer from.
   api_ = std::make_unique<ApiServer>([this]() -> std::shared_ptr<Store> { return ready_ ? store_ : nullptr; }, [this] { return health(); });
@@ -59,6 +60,12 @@ void Runtime::start() {
     if (!driver.log) driver.log = say;
     driver_ = std::make_unique<HistoryDriver>(store_, *loader_, std::move(driver));
   }
+  if (bars_ && options_.basket_feed && !options_.basket.empty()) {
+    BasketCollector::Options collector = options_.collector;
+    if (!collector.log) collector.log = say;
+    collector_ = std::make_unique<BasketCollector>(options_.basket, bars_, options_.basket_feed, makeHttp(), std::move(collector));
+    collector_->start();
+  }
   ready_ = true;
   say("sources started: " + std::to_string(initial_.size()));
 }
@@ -76,17 +83,20 @@ void Runtime::stop() {
     api_->stop();  // a request in progress ends
     if (starter_.joinable()) starter_.join();
     // The thread that wants history first, then what it asks of (a request in progress ends), then the sources.
+    std::unique_ptr<BasketCollector> collector;
     std::unique_ptr<HistoryDriver> driver;
     std::unique_ptr<SourceRunner> runner;
     std::unique_ptr<HistoryLoader> loader;
     std::unique_ptr<sources::StreamHandle> stream;
     {
       std::lock_guard lock(mutex_);
+      collector = std::move(collector_);
       driver = std::move(driver_);
       runner = std::move(runner_);
       loader = std::move(loader_);
       stream = std::move(stream_);
     }
+    collector.reset();
     driver.reset();
     runner.reset();
     stream.reset();  // the adapter's connections end before the loader they call into
@@ -102,9 +112,14 @@ void Runtime::stop() {
 std::string Runtime::health() const {
   using nlohmann::json;
   std::vector<SourceRunner::Status> statuses;
+  json basket = nullptr;
   {
     std::lock_guard lock(mutex_);
     statuses = runner_ ? runner_->status() : initial_;
+    if (collector_) {
+      const BasketCollector::Status s = collector_->status();
+      basket = {{"series", s.series}, {"due", s.due}, {"last_round", s.last_round ? json(*s.last_round) : json(nullptr)}, {"error", s.error.empty() ? json(nullptr) : json(s.error)}};
+    }
   }
   json sources = json::array();
   for (const SourceRunner::Status & s : statuses)
@@ -112,7 +127,7 @@ std::string Runtime::health() const {
                        {"datasets", s.datasets},
                        {"last_load", s.last_load ? json(*s.last_load) : json(nullptr)},
                        {"error", s.error.empty() ? json(nullptr) : json(s.error)}});
-  return json{{"status", "ok"}, {"instruments", store_->snapshot()->quoteRowCount()}, {"restoring", !ready_.load()}, {"sources", std::move(sources)}}.dump();
+  return json{{"status", "ok"}, {"instruments", store_->snapshot()->quoteRowCount()}, {"restoring", !ready_.load()}, {"sources", std::move(sources)}, {"basket", std::move(basket)}}.dump();
 }
 
 }  // namespace market
