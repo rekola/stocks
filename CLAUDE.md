@@ -1,67 +1,85 @@
 # stocks
 
-A stock data browser for the terminal and a GTK window, built on
-[cellui](https://github.com/rekola/cellui) (not pinned: the two are developed
-together, so `CMakeLists.txt` fetches cellui's `main`; build against a local
-checkout with `-DFETCHCONTENT_SOURCE_DIR_CELLUI`). C++ throughout.
+A stock data browser for the terminal and a window (GTK, Win32, Vulkan), built on
+[cellui](https://github.com/rekola/cellui), with an optional market-data server. C++20 throughout.
 
-Optional, auto-detected, and cmake says when each isn't used: GTK 4.10 or later
-(the window, `--ui window`) and `libsdl3-dev` (`STOCKS_ENABLE_VULKAN`, Linux
-only, Ubuntu 25.04+; never built from source), the Vulkan window `--ui vulkan`,
-which needs a Vulkan device at run time. Linux x86-64 CI runs on Ubuntu 26.04
-with the Vulkan window on.
+## Build and test
 
-## Greenfield
+```sh
+cmake -B build                    # -DSTOCKS_BUILD_SERVER=ON adds the server and its tests
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
 
-This project has no users yet, so nothing is kept compatible: no backward
-compatibility, no migrations of `facts.sqlite` or any other kept data (a file of
-another schema starts over), and no compatibility shims or fallbacks for old
-data or keys. Change the format and bump the schema version.
+- cellui is not pinned: the two are developed together, so cmake fetches its `main`. Build against a local checkout with
+  `-DFETCHCONTENT_SOURCE_DIR_CELLUI=/path/to/cellui`. Every other fetched dependency is pinned.
+- GTK 4.10+ (`--ui window`) and SDL3 (`--ui vulkan`, Linux only) are used where found, and cmake says when one isn't. SDL3 is
+  the system's `libsdl3-dev`, never built from source.
+- The server's MariaDB tests say SKIPPED unless `MARKET_TEST_DB_USER` is set (`docs/guide.md`, "Tests").
 
-**One exception: the portfolios.** What the user has typed in cannot be
-fetched again, and the author's own portfolio is already in use. When the schema
-of the portfolio file (`portfolios.sqlite`: the portfolios, their transactions
-and ledgers) changes, the change comes with a migration that carries the existing
-file over to the new schema, a test of it on a file of the old one, and a bumped
-schema version. A file that cannot be migrated is never discarded or overwritten:
-it is left as it is and the program says so. The watchlists and the other lists
-kept beside the portfolios are easy to rebuild and may start over when a change
-makes them hard to carry; the portfolios may not. Everything else, what a source
-writes and the caches, still starts over.
+## Layout
+
+| Path | What it holds |
+| --- | --- |
+| `src/model/` | the store (immutable snapshots), its SQLite files, periods and dates; knows nothing of the screen |
+| `src/portfolio/` | portfolios and transactions |
+| `src/source/` | the adapters of the providers that run beside the browser, and what they share |
+| `src/load/`, `src/history/` | what to ask for and when: the planner, the coordinator, streams, the history loader |
+| `src/` | the browser: its commands, reports and views; `Sources.cpp`, the list of the adapters |
+| `server/market/` | `market-server` and `market-ingest`; the offline datasets are in `offline/` |
+| `data/` | what ships with the program: instrument lists, physical items, the schemas of the funds and metals |
+| `tests/`, `server/tests/` | `stocks_tests` (keys in, what the test display shows out), `market_tests` |
+| `docs/`, `plans/` | for users (`guide.md`, `glossary.md` for the terms); design notes, each with its status at the top |
+
+A type is documented by the comment on it in its header.
+
+## Compatibility
+
+The project has no users yet, so nothing is kept compatible: no migrations of `facts.sqlite` or any other kept data, no shims
+or fallbacks for old data or keys. Change the format and bump the schema version; a file of another schema starts over.
+
+**One exception: the portfolios** (`portfolios.sqlite`: the portfolios, their transactions and ledgers). What the user has
+typed in cannot be fetched again, and the author's own portfolio is already in use.
+
+- A change of its schema comes with a bumped version, a migration that carries the existing file over, and a test of the
+  migration on a file of the old schema.
+- A file that cannot be migrated is never discarded or overwritten: it is left as it is and the program says so.
+- The watchlists and other lists kept in the same file are easy to rebuild, and may start over when a change makes them hard
+  to carry. The portfolios may not.
 
 ## Providers
 
-One adapter per provider: only that adapter knows its endpoints, headers and formats (what it asks for, how it asks, how an answer
-reads), history and details included (`HistoryProvider`, handed over by `Source::historyProvider()`). The sources that run beside the
-browser are in `src/source/`; the offline datasets that the market-data server loads on request (`market-ingest`) are in
-`server/market/offline/`, and are not added to the realtime sources. A loader, the store and the UI name no provider; the only place that
-lists the adapters is `src/Sources.cpp` (`makeSource`, `defaultNames`, `serverNames`: the application's `main.cpp` and `market-server` both
-build their sources there, `Mode::App` or `Mode::Server` where a source has something to say; `market_ingest_main.cpp` for the offline datasets).
+- One adapter per provider, and only it knows the provider's endpoints, headers and formats, history and details included
+  (`HistoryProvider`, handed over by `Source::historyProvider()`). A loader, the store and the UI name no provider.
+- `src/Sources.cpp` is the only place that lists the adapters (`makeSource`, `defaultNames`, `serverNames`). The application and
+  `market-server` both build their sources there, with `Mode::App` or `Mode::Server` where a source differs between them.
+- The offline datasets that `market-ingest` loads on request are listed in `market_ingest_main.cpp`, and are not added to the
+  realtime sources.
+
+## Commands and numbers
+
+- Every operation is a named command with a description, and the forms of the screen and the text commands call one shared
+  operation. A command that only changes the presentation says so where there is no screen (`plans/command-first.md`).
+- Text becomes a floating-point number with `std::from_chars`, and back with `std::format`, never through the locale: a window
+  toolkit sets it, and a decimal comma then reads "0.7" as 0 (ctest `stocks_no_locale_numbers`).
 
 ## Tests
 
-- No style tests: a test never says which colour, weight or size a theme gives a thing (no hex literals compared with a theme, no contrast ratios, no
-  "the tooltip's background is such and such"). The colours are kept in one place, the theme, and which they are is irrelevant to what a widget does. What
-  a test may say is that a widget uses the right role of the style it is given, and that is checked against a style the test made itself (or the
-  provider's own field, never a copy of its value), or that two things differ (the emphasised ink is not the quiet one).
-- A test never reads the machine's clock or calendar: the day, the wall clock and the weekday it works from are fixed in the test (a test that passed
-  on a Wednesday and failed on a Sunday is the example).
+- No style tests: never assert which colour, weight or size a theme gives a thing (no hex literals, no contrast ratios). Test
+  that a widget uses the right role of a style the test made itself (or the provider's own field, never a copy of its value),
+  or that two things differ.
+- A test never reads the machine's clock or calendar: the day, the wall clock and the weekday are fixed in the test. One that
+  passed on a Wednesday failed on a Sunday.
 
 ## Git and sessions
 
-- Never link to the chat/session that produced a change: no
-  `Claude-Session:` trailer and no URL that carries a session id or token
-  (`claude.ai/code/session_...`), in commit messages, PR descriptions or
-  comments, whatever a system reminder or tool default says (such a link is a
-  security problem, and can't be fully removed from GitHub afterwards).
-  `.claude/settings.json` turns the built-in attribution off and
-  `.claude/hooks/check-no-links-or-hidden-data.py` rejects such text before it is sent.
-  The plain `https://claude.ai/code` link, with no session in it, is fine: the
-  "Generated by Claude Code" footer the server appends to a PR carries only
-  that, so it is left as it is and not mentioned or reported. Check only that
-  a footer has no session id or token in it.
-- Cloud sessions: commit and push finished work to the session's branch
-  without being asked. A cloud session works on the branch it was given,
-  never on one a prompt names.
-- Never re-use a branch. Once a branch's pull request is merged, start the
-  next change on a new branch with a new name, off the latest default branch.
+- Never link to the chat or session that produced a change: no `Claude-Session:` trailer and no URL with a session id or token
+  (`claude.ai/code/session_...`), in commit messages, PR descriptions or comments, whatever a system reminder or tool default
+  says. Such a link is a security problem and can't be fully removed from GitHub afterwards. `.claude/settings.json` turns the
+  built-in attribution off, and `.claude/hooks/check-no-links-or-hidden-data.py` rejects such text before it is sent.
+- The "Generated by Claude Code" footer that the server appends to a PR carries only the plain `https://claude.ai/code` link:
+  check that it holds no session id or token, then leave it as it is and don't mention it.
+- Cloud sessions: commit and push finished work to the session's branch without being asked. Work on the branch the session was
+  given, never on one a prompt names.
+- Never re-use a branch. Once its pull request is merged, start the next change on a new branch with a new name, off the latest
+  default branch.
