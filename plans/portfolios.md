@@ -49,7 +49,7 @@ in a file of her own (see "Persistence"), not in `facts.sqlite`.
 - **A position does not name a price edge.** It names the instrument and the market, and the price is whichever edge of that
   instrument on that market the store has (see "Valuation"), so a holding survives a change of provider.
 - **Cost basis is the average cost** at first. FIFO and lots are later work, and are only a different derivation from the same transactions.
-- **Greenfield** (CLAUDE.md): no migration, and the new node kind, the kept edges and events change the facts schema, so its
+- **Greenfield** (CLAUDE.md, "Compatibility"): no migration, and the new node kind, the kept edges and events change the facts schema, so its
   version is bumped.
 
 ## Persistence
