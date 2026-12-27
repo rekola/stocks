@@ -20,6 +20,7 @@ class FakeFeed : public BarFeed {
   std::vector<BarRequest> requests;
   std::function<Outcome(const BarRequest &)> outcome = [](const BarRequest &) { return Outcome::Ok; };
   std::vector<int64_t> adjustments;
+  std::optional<int64_t> skip_day;  // a provider can return success with an incomplete history
   bool extended = false;  // bars before the open too
 
   Outcome fetch(Http &, const BarRequest & request, const Wait &, BarAnswer & answer, std::string & error) override {
@@ -32,7 +33,7 @@ class FakeFeed : public BarFeed {
     const Timestamp from = request.from.value_or(request.now - 20 * 86400);
     for (int64_t day = dayNumberOfInstant(from); day <= dayNumberOfInstant(request.now); day++) {
       const SessionBounds session = usSession(day);
-      if (isWeekend(day) || session.close > request.now) continue;
+      if (isWeekend(day) || session.close > request.now || skip_day == day) continue;
       if (isDateResolution(request.resolution)) answer.bars.push_back(bar(day, day));
       else
         for (Timestamp t = session.open - (extended ? 3600 : 0); t < session.close; t += seconds(request.resolution))
@@ -121,7 +122,7 @@ TEST(basket_collector_goes_on_after_a_restart_without_a_gap) {
     w.collector()->collect();
     for (const Resolution r : {Resolution::Min1, Resolution::Min5, Resolution::Hour1}) {
       const auto asked = w.asked(r);
-      CHECK(asked.size() == 1 && asked[0].from == usSession(kWednesday).open);
+      CHECK(asked.size() == 1 && !asked[0].from);  // repair all available gaps on restart
     }
     const std::vector<int64_t> days = w.keys(Resolution::Day);
     for (int64_t day = kWednesday; day <= kWednesday + 9; day++) CHECK(isWeekend(day) || std::find(days.begin(), days.end(), day) != days.end());
@@ -210,4 +211,38 @@ TEST(basket_collector_keeps_the_session_only) {
   CHECK(!minutes.empty() && minutes.size() % 390 == 0);
   const auto hours = w.keys(Resolution::Hour1);
   CHECK(!hours.empty() && instantOfSlot(Resolution::Hour1, hours.back()) == usSession(kWednesday).open - 1800 + 6 * 3600);
+}
+
+TEST(basket_collector_offline_series_do_not_starve_later_series) {
+  ScratchDb db("sqlite");
+  World w(db.config);
+  auto c = w.collector();
+  w.feed->outcome = [](const BarRequest & r) { return r.resolution == Resolution::Day ? Outcome::Ok : Outcome::Offline; };
+  c->collect();
+  CHECK(w.keys(Resolution::Day).empty());
+  CHECK(c->status().due == 4);
+  c->collect();
+  CHECK(!w.keys(Resolution::Day).empty());
+  CHECK(c->status().due == 3);
+}
+
+TEST(basket_collector_periodic_full_fetch_repairs_missing_intraday_history) {
+  ScratchDb db("sqlite");
+  World w(db.config);
+  auto c = w.collector();
+  w.feed->skip_day = kWednesday - 1;
+  c->collect();
+  const auto missing = slotOfInstant(Resolution::Min5, usSession(kWednesday - 1).open);
+  auto has = [&] {
+    const auto keys = w.keys(Resolution::Min5);
+    return std::find(keys.begin(), keys.end(), missing) != keys.end();
+  };
+  CHECK(!has());
+  w.feed->skip_day.reset();
+  w.now = evening(kWednesday + 1);
+  c->collect();
+  CHECK(!has());  // normal tail update
+  w.now = evening(kWednesday + 7);
+  c->collect();
+  CHECK(has());  // periodic repair, even though newer bars already existed
 }

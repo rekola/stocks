@@ -2,6 +2,7 @@
 #include "model/RegimeGrid.h"
 
 #include <set>
+#include <algorithm>
 
 namespace {
 
@@ -37,7 +38,7 @@ TEST(regime_grid_puts_a_bar_in_its_slot) {
   const Timestamp t = at(2026, 12, 31, 20, 55);  // a Thursday, the last minutes of the year's last session
   const auto slot = [&](RegimeGrid grid) { return slotOfBar(grid, slotOfInstant(info(grid).bar, t)); };
   CHECK(boundsOf(RegimeGrid::HalfHourOfMinutes, slot(RegimeGrid::HalfHourOfMinutes)).open == at(2026, 12, 31, 20, 30));
-  CHECK(boundsOf(RegimeGrid::HourOfMin5, slot(RegimeGrid::HourOfMin5)).open == at(2026, 12, 31, 20, 0));
+  CHECK(boundsOf(RegimeGrid::HourOfMin5, slot(RegimeGrid::HourOfMin5)).open == at(2026, 12, 31, 20, 30));
   CHECK(slot(RegimeGrid::DayOfMin5) == dayNumber(2026, 12, 31));
   CHECK(slot(RegimeGrid::DayOfHours) == dayNumber(2026, 12, 31));
   CHECK(slot(RegimeGrid::WeekOfHours) == dayNumber(2026, 12, 28));  // the week goes on into the next year
@@ -57,4 +58,18 @@ TEST(regime_grid_bounds_run_from_the_first_open_to_the_last_close) {
   // A leap February and a plain one.
   CHECK(boundsOf(RegimeGrid::MonthOfDays, dayNumber(2024, 2, 1)).close == at(2024, 2, 29, 21, 0));
   CHECK(boundsOf(RegimeGrid::MonthOfDays, dayNumber(2023, 2, 1)).close == at(2023, 2, 28, 21, 0));
+}
+
+TEST(regime_hour_slots_begin_at_the_open_and_end_at_the_close) {
+  for (const int64_t day : {dayNumber(2026, 3, 6), dayNumber(2026, 3, 9)}) {
+    const auto session = usSession(day);
+    for (int i = 0; i < 78; ++i) {
+      const auto t = session.open + i * 300;
+      const auto slot = slotOfBar(RegimeGrid::HourOfMin5, slotOfInstant(Resolution::Min5, t));
+      const auto bounds = boundsOf(RegimeGrid::HourOfMin5, slot);
+      CHECK(bounds.open == session.open + (i / 12) * 3600);
+      CHECK(bounds.close == std::min(bounds.open + 3600, session.close));
+      CHECK(t >= bounds.open && t < bounds.close);
+    }
+  }
 }

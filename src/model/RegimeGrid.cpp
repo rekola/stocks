@@ -1,5 +1,7 @@
 #include "model/RegimeGrid.h"
 
+#include <algorithm>
+
 namespace {
 
 const RegimeGridInfo kInfo[kRegimeGrids.size()] = {
@@ -46,7 +48,7 @@ int64_t slotOfBar(RegimeGrid grid, int64_t barKey) {
   const Timestamp start = instantOfSlot(bar, barKey);
   switch (grid) {
     case RegimeGrid::HalfHourOfMinutes: return slotOfInstant(Resolution::Min30, start);
-    case RegimeGrid::HourOfMin5: return slotOfInstant(Resolution::Hour1, start);
+    case RegimeGrid::HourOfMin5: return slotOfInstant(Resolution::Hour1, start - 1800);
     case RegimeGrid::WeekOfHours: return weekStart(dayNumberOfInstant(start));
     case RegimeGrid::DayOfMin5:
     case RegimeGrid::DayOfHours:
@@ -58,7 +60,11 @@ int64_t slotOfBar(RegimeGrid grid, int64_t barKey) {
 SessionBounds boundsOf(RegimeGrid grid, int64_t slot) {
   switch (grid) {
     case RegimeGrid::HalfHourOfMinutes: return {instantOfSlot(Resolution::Min30, slot), instantOfSlot(Resolution::Min30, slot + 1)};
-    case RegimeGrid::HourOfMin5: return {instantOfSlot(Resolution::Hour1, slot), instantOfSlot(Resolution::Hour1, slot + 1)};
+    case RegimeGrid::HourOfMin5: {
+      const Timestamp start = instantOfSlot(Resolution::Hour1, slot) + 1800;
+      const auto session = usSession(dayNumberOfInstant(start));
+      return {start, std::min(start + 3600, session.close)};
+    }
     case RegimeGrid::DayOfMin5:
     case RegimeGrid::DayOfHours: return usSession(slot);
     case RegimeGrid::WeekOfHours: return {usSession(slot).open, usSession(slot + 4).close};

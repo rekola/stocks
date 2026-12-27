@@ -11,16 +11,16 @@
 // Each period of the application has one grid; the 3 and the 10 years share theirs, and so their vectors. Vectors of different grids
 // are never compared.
 //
-//   30m/1m  the day       half hours of the clock     1-minute bars
-//   1h/5m   the week      hours of the clock          5-minute bars
+//   30m/1m  the day       half hours from session open     1-minute bars
+//   1h/5m   the week      hours from session open          5-minute bars
 //   1d/5m   the month     trading days                5-minute bars
 //   1d/1h   the quarter   trading days                hourly bars
 //   1w/1h   the year      weeks, from Monday          hourly bars
 //   1M/1d   3 and 10 years, months                    daily bars
 //
 // The key of a slot is what its length is keyed by in Dates.h: the slot number (UTC seconds divided by the length) within a day, else the day number
-// of the first day. The clock hours of New York and of UTC coincide, so the slots within a day are whole hours in both; the session opens
-// at half past, so its first half hour is a slot of the 30m grid and half a slot of the 1h grid.
+// of the first day. The 1h/5m grid starts on the session open (half past); its key is the UTC hour containing that start.
+// Its last slot is only 30 minutes, so boundsOf() ends it at the close rather than including after-hours prices.
 enum class RegimeGrid : uint8_t { HalfHourOfMinutes, HourOfMin5, DayOfMin5, DayOfHours, WeekOfHours, MonthOfDays };
 
 inline constexpr std::array<RegimeGrid, 6> kRegimeGrids = {RegimeGrid::HalfHourOfMinutes, RegimeGrid::HourOfMin5,  RegimeGrid::DayOfMin5,

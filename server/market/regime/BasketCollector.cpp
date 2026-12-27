@@ -106,7 +106,9 @@ BarFeed::Outcome BasketCollector::fetch(Series & series, int64_t session, Round 
   const EdgeKey edge = instrument.edge();
   const bool daily = series.resolution == Resolution::Day;
   BarRequest request{instrument.ticker, instrument.isPair(), series.resolution, std::nullopt, now()};
-  bool whole = daily && (series.whole == 0 || session - series.whole >= kWholeEvery);
+  // Refresh all still-available history periodically, not just the tail:
+  // a successful but incomplete response can leave a hole behind later bars.
+  bool whole = series.whole == 0 || session - series.whole >= kWholeEvery;
   if (!whole) request.from = resumeFrom(edge, series.resolution, request.now);
 
   const auto waits = [this](std::chrono::milliseconds d) { return wait(d); };
@@ -142,9 +144,15 @@ std::chrono::seconds BasketCollector::collect() {
   std::string failure;
   int failures = 0;
   bool refused = false;
-  for (Series & series : series_) {
-    if (!isDue(series)) continue;
+  const size_t start = next_;
+  for (size_t i = 0; i < series_.size(); ++i) {
     if (stopped() || refused || failures == kFailuresInARow) break;
+    const size_t index = (start + i) % series_.size();
+    Series & series = series_[index];
+    if (!isDue(series)) continue;
+    // Resume after the last attempt even if it failed. A few permanently
+    // broken series must not starve the rest of the basket.
+    next_ = (index + 1) % series_.size();
     round.error.clear();
     BarFeed::Outcome outcome;
     try {
@@ -165,6 +173,7 @@ std::chrono::seconds BasketCollector::collect() {
   }
 
   const size_t left = due();
+  if (left == 0) next_ = 0;
   std::string line = std::to_string(round.answered) + " of " + std::to_string(series_.size()) + " series through " + isoDay(session);
   for (const auto & [r, count] : round.written) line += ", " + std::to_string(count) + " bars of " + name(r);
   if (left > 0) line += "; " + std::to_string(left) + " still to be asked for";
