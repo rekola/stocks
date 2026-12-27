@@ -18,12 +18,12 @@
 //
 //   WHAT     each instrument at each of its resolutions is a series. A series is due when the last ended session is later than the one it was last asked after.
 //   FROM     the open of the last day the store has bars of, so that day is written again whole; where the store has none of the last weeks, as far back as the feed goes.
-//            What is stored is the only record, so a server that was stopped goes on where the bars end.
+//            All available history is also asked for on startup and weekly, to repair gaps behind the latest stored bar.
 //   DAYS     The daily bars are adjusted for splits and dividends, which changes the old ones: they are got whole at the first round of a run, every seven days, and
 //            when an answer tells of a split or a dividend later than the last whole answer. The intraday bars are stored as they came: a dividend
 //            is a jump over the night in them, and so is a split between the bars stored before it and after.
 //   SESSION  Intraday bars outside 09:30 to 16:00 in New York are not kept, a currency pair's either.
-//   FAILS    No answer: the series stays due and is asked again after `retry`; three in a row end the round. A refusal ends it for `refusal_pause`. An answer that is not
+//   FAILS    No answer: the series stays due and is asked again after `retry`; three in a row end the round; the next round starts after the last attempted series. A refusal ends it for `refusal_pause`. An answer that is not
 //            what was asked for, or none to be had, is said, nothing of it is kept, and the series is asked for again after the next session.
 namespace market {
 
@@ -64,7 +64,7 @@ class BasketCollector {
     size_t instrument = 0;
     Resolution resolution = Resolution::Day;
     int64_t asked = 0;  // the session it was last asked after; 0: not in this run
-    int64_t whole = 0;  // the same for the last answer of all the daily bars
+    int64_t whole = 0;  // the same for the last answer of all available bars
   };
   struct Round;
   Timestamp now() const;
@@ -79,6 +79,7 @@ class BasketCollector {
   std::unique_ptr<Http> http_;
   Options options_;
   std::vector<Series> series_;  // the thread's that collects
+  size_t next_ = 0;             // next series after an interrupted round
   mutable std::mutex mutex_;    // the three below
   std::condition_variable wake_;
   bool stop_ = false;
