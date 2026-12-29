@@ -32,6 +32,8 @@ int main(int argc, char ** argv) {
     std::fprintf(stderr, "stocks: %s\n", error.c_str());
     return 1;
   }
+  // The GPU and its driver, where one draws.
+  if (const std::string what = app->backend().description(); !what.empty()) std::fprintf(stderr, "Display: %s\n", what.c_str());
   // The display is closed before a message is printed, or the terminal's alternate screen would swallow it.
   auto fail = [&app](int status, const std::string & message) {
     app.reset();
@@ -76,7 +78,7 @@ int main(int argc, char ** argv) {
               "[--source " +
               sources::kSourceNames +
               "] [--facts FILE | --no-facts] [--portfolios FILE | --no-portfolios] [--summaries DIR | --no-summaries] [--lists DIR] [--market MIC|NAME]... [--market-server URL]\n"
-              "  --ui vulkan is a window on a Vulkan device, in builds with it; dumb reads commands line by line (pipes, teleprinters), line edits them on a terminal, headless has no input");
+              "  --ui auto tries vulkan (a window on a GPU, in builds with it), window, terminal; dumb reads commands line by line (pipes, teleprinters), line edits them on a terminal, headless has no input");
     }
   }
   // One source, for now: the instrument lists are the yahoo source's own; it reads them when it loads.

@@ -347,7 +347,7 @@ Commands that only make sense on a screen (focus, full screen, the row menu, the
 
 | option | |
 |---|---|
-| `--ui` | the terminal or a window (the window needs cellui built with GTK; `vulkan` is a window on a Vulkan device, in builds with SDL3; `dumb`, `line` and `headless` have no screen, see [Commands without a screen](#commands-without-a-screen)) |
+| `--ui` | the terminal or a window; `auto` tries `vulkan`, `window`, then the terminal (the window needs cellui built with GTK; `vulkan` is a window on a Vulkan device, in builds with SDL3; `dumb`, `line` and `headless` have no screen, see [Commands without a screen](#commands-without-a-screen)) |
 | `--theme` | the colour theme |
 | `--source` | the data sources (see [Data sources](#data-sources)) |
 | `--market MIC\|NAME` | load only this market from the instrument list, by its code or its name; repeatable |
