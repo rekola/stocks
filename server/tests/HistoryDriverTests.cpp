@@ -2,6 +2,7 @@
 #include "TestFramework.h"
 #include "FakeHttp.h"
 #include "market/HistoryDriver.h"
+#include "model/Dates.h"
 #include "model/Period.h"
 
 #include <algorithm>
@@ -16,9 +17,10 @@ namespace {
 
 using namespace std::chrono_literals;
 
-// A provider that says what it is told of each edge (by the symbol of its listing) and records what it was asked.
-int64_t today();
+// The day of the tests: the bars they make are recent, as the planner (which reads the days between the first and the last bar) would have them.
+constexpr int64_t kToday = dayNumber(2026, 12, 1);
 
+// A provider that says what it is told of each edge (by the symbol of its listing) and records what it was asked.
 class ScriptedProvider : public HistoryProvider {
  public:
   std::string dataset() const override { return "SCRIPT"; }
@@ -45,7 +47,7 @@ class ScriptedProvider : public HistoryProvider {
     const Outcome outcome = outcomeOf(symbol);
     if (outcome == Outcome::Ok && life.count() > 0) {  // what is good for a time is something that was written: four hundred days up to today
       std::vector<Candle> bars;
-      for (int64_t d = today() - 399; d <= today(); d++) bars.push_back({d, 1, 2, 0.5, 1.5, kUndefined});
+      for (int64_t d = kToday - 399; d <= kToday; d++) bars.push_back({d, 1, 2, 0.5, 1.5, kUndefined});
       store.appendCandles(edge, Resolution::Day, bars);
     }
     return outcome;
@@ -81,9 +83,6 @@ class ScriptedProvider : public HistoryProvider {
   std::vector<size_t> batches;
 };
 
-// Today's day number: the bars the tests make are recent, as the planner (which reads the days between the first and the last bar) would have them.
-int64_t today() { return dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()); }
-
 // The edges: a symbol and a market capitalisation each (a negative one: none said), every one with a daily bar so that it is a row.
 std::shared_ptr<Store> seeded(const std::vector<std::pair<std::string, double>> & edges) {
   std::shared_ptr<Store> store(makeMemoryStore().release());
@@ -96,7 +95,7 @@ std::shared_ptr<Store> seeded(const std::vector<std::pair<std::string, double>> 
       const InstrumentId base = b.addInstrument(symbol, symbol, InstrumentKind::Currency);
       const EdgeKey edge{base, usd, market, dataset};
       b.setListing({edge, symbol, "id-" + symbol, "book-" + symbol, "T", symbol});
-      b.appendCandles(edge, Resolution::Day, {{today() - 5 + n++, 1, 2, 0.5, 1.5, kUndefined}});
+      b.appendCandles(edge, Resolution::Day, {{kToday - 5 + n++, 1, 2, 0.5, 1.5, kUndefined}});
       if (cap >= 0) b.setAttribute(NodeRef(base), {"market-cap", cap});
     }
   });
@@ -106,6 +105,11 @@ std::shared_ptr<Store> seeded(const std::vector<std::pair<std::string, double>> 
 HistoryLoader::Options quickLoader() {
   HistoryLoader::Options o;
   o.pause = 0ms;
+  // Noon of the day of the tests, and running on from there: what the loader has can go stale.
+  o.clock = [begin = std::chrono::steady_clock::now()] {
+    const auto passed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
+    return static_cast<TimestampMs>(((kToday - kUnixEpochDayNumber) * 86400 + 12 * 3600) * 1000 + passed);
+  };
   return o;
 }
 
@@ -188,7 +192,7 @@ TEST(history_driver_takes_the_edges_a_source_finds_later) {
     const DatasetId dataset = b.addDataset("SCRIPT", "Script");
     const EdgeKey edge{b.addInstrument("LATE", "LATE", InstrumentKind::Currency), b.addInstrument("USD", "US dollar", InstrumentKind::Currency), b.addMarket("XXXX", "none"), dataset};
     b.setListing({edge, "LATE", "id", "book", "T", "LATE"});
-    b.appendCandles(edge, Resolution::Day, {{today() - 3, 1, 2, 0.5, 1.5, kUndefined}});
+    b.appendCandles(edge, Resolution::Day, {{kToday - 3, 1, 2, 0.5, 1.5, kUndefined}});
   });
   CHECK(eventually([&] { return provider->count("LATE") == 1; }));
   driver.stop();
@@ -239,7 +243,7 @@ TEST(history_driver_looks_again_soon_when_there_is_no_edge_yet) {
     const DatasetId dataset = b.addDataset("SCRIPT", "Script");
     const EdgeKey edge{b.addInstrument("FOUND", "FOUND", InstrumentKind::Currency), b.addInstrument("USD", "US dollar", InstrumentKind::Currency), b.addMarket("XXXX", "none"), dataset};
     b.setListing({edge, "FOUND", "id", "book", "T", "FOUND"});
-    b.appendCandles(edge, Resolution::Day, {{today() - 3, 1, 2, 0.5, 1.5, kUndefined}});
+    b.appendCandles(edge, Resolution::Day, {{kToday - 3, 1, 2, 0.5, 1.5, kUndefined}});
   });
   CHECK(eventually([&] { return provider->count("FOUND") == 1; }, 5s));
   driver.stop();

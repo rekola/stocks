@@ -59,9 +59,8 @@ struct FakeProvider : HistoryProvider {
 
 // Bars for the edge as a provider's answer leaves them: a hundred days of daily bars up to today.
 void fill(Store & store, const EdgeKey & edge) {
-  const int64_t today = dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
   std::vector<Candle> bars;
-  for (int64_t d = today - 99; d <= today; d++) bars.push_back({d, 1, 1, 1, 1, kUndefined});
+  for (int64_t d = kTestDay - 99; d <= kTestDay; d++) bars.push_back({d, 1, 1, 1, 1, kUndefined});
   store.appendCandles(edge, Resolution::Day, bars);
 }
 
@@ -737,12 +736,11 @@ TEST(a_refusal_lasts_the_refusal_pause_and_the_provider_is_asked_again_after_it)
 TEST(a_gap_under_the_bar_a_list_wrote_today_is_asked_for_once_and_then_the_edge_is_left) {
   World w;
   EdgeKey k = w.edge(InstrumentKind::Fund, "", /*mainData=*/false);
-  const int64_t today = dayNumberOfInstant(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
   std::vector<Candle> bars;
-  for (int64_t d = today - 99; d <= today - 11; d++)
+  for (int64_t d = kTestDay - 99; d <= kTestDay - 11; d++)
     if (weekday(d) < 5) bars.push_back({d, 1, 1, 1, 1, kUndefined});
   w.store->appendCandles(k, Resolution::Day, bars);
-  w.store->appendCandles(k, Resolution::Day, {{today, 1, 1, 1, 1, kUndefined}});  // the list's bar: the queue ends today, with ten days missing inside it
+  w.store->appendCandles(k, Resolution::Day, {{kTestDay, 1, 1, 1, 1, kUndefined}});  // the list's bar: the queue ends today, with ten days missing inside it
   FakeHttp http;
   HistoryLoader loader(w.store, borrow(http), quickly(), [] {});
   auto p = provider(loader);

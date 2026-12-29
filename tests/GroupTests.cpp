@@ -72,9 +72,9 @@ TEST(the_members_of_a_group_are_of_every_market_and_a_market_can_be_asked_for_al
   CHECK(all.size() == 3);
   CHECK(membersOf(*w.snap(), w.group(), w.lbm).size() == 2 && membersOf(*w.snap(), w.group(), w.off).size() == 1);
   CHECK(groupOf(w.key(w.a, InstrumentId{}, w.lbm)) == groupOf(w.key(w.a)));
-  const Mix mix = mixOf(*w.snap(), w.group());
+  const Mix mix = mixOf(*w.snap(), w.group(), {}, std::nullopt, kNow);
   CHECK(mix.used == 3 && mix.price == 102);  // the median of the three, whatever market each is on
-  const Mix only = mixOf(*w.snap(), w.group(), {}, w.lbm);  // a preset of one market says what that market says
+  const Mix only = mixOf(*w.snap(), w.group(), {}, w.lbm, kNow);  // a preset of one market says what that market says
   CHECK(only.used == 2 && only.price == 103 && only.members[0].edge.market == w.lbm);
 }
 
@@ -88,21 +88,21 @@ TEST(a_member_that_is_not_live_is_left_out_where_another_is_and_all_stand_where_
   World w;
   w.say(w.a, 100, kNow);
   w.say(w.b, 120, kNow - 3 * 86400, w.lbm);  // a market that has been closed for three days (a holiday): no longer what the others say
-  Mix mix = mixOf(*w.snap(), w.group());
+  Mix mix = mixOf(*w.snap(), w.group(), {}, std::nullopt, kNow);
   CHECK(mix.used == 1 && mix.price == 100 && memberOf(mix, w.b).state == MemberState::Stale);
   w.say(w.c, 102, kNow - 1800);  // half an hour behind the newest: a delayed feed is still live
-  mix = mixOf(*w.snap(), w.group());
+  mix = mixOf(*w.snap(), w.group(), {}, std::nullopt, kNow);
   CHECK(mix.used == 2 && mix.price == 101);
   World slow;
   slow.say(slow.a, 100, kNow);
   slow.say(slow.c, 102, kNow - 3 * 3600);  // three hours behind: the other is live, this is not
-  mix = mixOf(*slow.snap(), slow.group());
+  mix = mixOf(*slow.snap(), slow.group(), {}, std::nullopt, kNow);
   CHECK(mix.used == 1 && mix.price == 100 && memberOf(mix, slow.c).state == MemberState::Stale);
   // Where none is live (all closed), the newest stands and the others are no older than it by a night: they all count.
   World closed;
   closed.say(closed.a, 100, kNow - 20 * 86400);
   closed.say(closed.b, 110, kNow - 20 * 86400 - 600);
-  CHECK(mixOf(*closed.snap(), closed.group()).used == 2);
+  CHECK(mixOf(*closed.snap(), closed.group(), {}, std::nullopt, kNow).used == 2);
 }
 
 TEST(where_no_member_is_live_the_last_prices_are_combined_and_not_the_freshest_alone) {
@@ -257,7 +257,7 @@ TEST(a_mix_combines_the_used_members_and_says_what_each_is_off_by) {
   w.say(w.a, 100);
   w.say(w.b, 102);
   w.say(w.c, 101);
-  const Mix mix = mixOf(*w.snap(), w.group());
+  const Mix mix = mixOf(*w.snap(), w.group(), {}, std::nullopt, kNow);
   CHECK(mix.used == 3 && mix.combined() && mix.price == 101);
   CHECK(mix.members.size() == 3 && std::abs(mix.members[0].offset - (100.0 / 101 - 1)) < 1e-12 && mix.members[2].offset == 0);
   CHECK(isDefined(mix.disagreement) && mix.disagreement > 0);
@@ -268,13 +268,13 @@ TEST(a_dataset_switched_off_and_a_stale_member_are_left_out) {
   w.say(w.a, 100);
   w.say(w.b, 120, kNow - 5 * 86400);  // stopped five days ago
   w.say(w.c, 104);
-  Mix mix = mixOf(*w.snap(), w.group());
+  Mix mix = mixOf(*w.snap(), w.group(), {}, std::nullopt, kNow);
   CHECK(mix.members[1].state == MemberState::Stale && mix.used == 2 && mix.price == 102);
-  mix = mixOf(*w.snap(), w.group(), [&](DatasetId d) { return d != w.a; });
+  mix = mixOf(*w.snap(), w.group(), [&](DatasetId d) { return d != w.a; }, std::nullopt, kNow);
   CHECK(mix.members[0].state == MemberState::Off && mix.used == 1 && mix.price == 104);  // the stale one never counts against the newest that is on
-  mix = mixOf(*w.snap(), w.group(), [&](DatasetId d) { return d == w.b; });
+  mix = mixOf(*w.snap(), w.group(), [&](DatasetId d) { return d == w.b; }, std::nullopt, kNow);
   CHECK(mix.used == 1 && mix.price == 120 && mix.members[1].state == MemberState::Used);  // alone, it is not stale
-  mix = mixOf(*w.snap(), w.group(), [](DatasetId) { return false; });
+  mix = mixOf(*w.snap(), w.group(), [](DatasetId) { return false; }, std::nullopt, kNow);
   CHECK(mix.used == 0 && !isDefined(mix.price));
 }
 
@@ -342,7 +342,7 @@ TEST(the_info_of_a_group_says_what_each_dataset_says_and_whether_it_counts) {
   w.say(w.a, 100);
   w.say(w.b, 102);
   w.say(w.c, 90, kNow - 6 * 86400);
-  const Mix mix = mixOf(*w.snap(), w.group());
+  const Mix mix = mixOf(*w.snap(), w.group(), {}, std::nullopt, kNow);
   const std::vector<InfoSection> info = buildInfo(*w.snap(), w.key(w.a), &mix);
   CHECK(!info.empty() && info[0].title == "Sources");
   const auto row = [&](const std::string & name) {
@@ -372,7 +372,7 @@ TEST(a_groups_high_and_low_are_the_combined_highs_and_lows_of_its_members) {
   range(w.a, 110, 90);
   range(w.b, 130, 95);
   range(w.c, 112, 92);
-  const Mix mix = mixOf(*w.snap(), w.group());
+  const Mix mix = mixOf(*w.snap(), w.group(), {}, std::nullopt, kNow);
   CHECK(groupRange(*w.snap(), mix, Period::Month, true) == 112 && groupRange(*w.snap(), mix, Period::Month, false) == 92);  // the medians
   CHECK(!isDefined(groupRange(*w.snap(), mix, Period::Week, true)));
 }
