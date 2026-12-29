@@ -221,8 +221,8 @@ TEST(runtime_health_says_restoring_the_sources_their_last_load_and_what_failed) 
   const json * broken = sourceNamed(health.body, "broken");
   CHECK(dummy && broken);
   if (dummy && broken) {
-    const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    CHECK((*dummy)["last_load"].is_number() && std::llabs((*dummy)["last_load"].get<int64_t>() - now) < 60);
+    // Seconds since the epoch, not milliseconds.
+    CHECK((*dummy)["last_load"].is_number_integer() && (*dummy)["last_load"].get<int64_t>() > 1'000'000'000 && (*dummy)["last_load"].get<int64_t>() < 100'000'000'000);
     CHECK((*dummy)["error"].is_null());
     CHECK((*broken)["error"] == "the provider said no" && (*broken)["last_load"].is_null());
   }

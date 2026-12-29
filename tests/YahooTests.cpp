@@ -385,21 +385,24 @@ TEST(the_fill_goes_with_no_market_first_then_in_decreasing_cap_obeys_the_pass_li
 }
 
 TEST(a_fresh_edge_is_not_asked_for_and_a_stale_one_is) {
-  auto store = makeMemoryStore();
+  constexpr TimestampMs start = kPlanNow * 1000;
+  TimestampMs now = start;
+  StoreOptions options;
+  options.clock = [&] { return now; };
+  auto store = makeMemoryStore(options);
   FakeHttp http;
   http.answer = chartFor;
   Listener listener;
-  TimestampMs offset = 0;
   YahooPace pace = fast();
-  pace.wall = [&] { return std::chrono::duration_cast<milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count() + offset; };
+  pace.wall = [&] { return now; };
   const InstrumentList nokia = {theList()[1]};
   YahooSource source(nokia, pace);
   source.load(*store, http, listener);
   CHECK(http.urls.size() == 1);
-  offset = 23 * 3600 * 1000;  // a day less an hour later
+  now = start + 23 * 3600 * 1000;  // a day less an hour later
   source.load(*store, http, listener);
   CHECK(http.urls.size() == 1);
-  offset = 25 * 3600 * 1000;
+  now = start + 25 * 3600 * 1000;
   source.load(*store, http, listener);
   CHECK(http.urls.size() == 2);
 }
