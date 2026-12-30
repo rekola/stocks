@@ -103,16 +103,28 @@ int main(int argc, char ** argv) {
     return 2;
   }
 
+  // The bars of the basket are collected whichever sources run. A file that is wrong is refused; a data directory without it is only said.
+  market::RuntimeOptions options;
+  if (config.collectBasket) {
+    if (const std::filesystem::path file = market::findBasketFile(); !file.empty()) {
+      options.basket = market::loadBasket(file, error);
+      options.basket_feed = sources::makeBarFeed();
+      if (!error.empty()) {
+        std::fprintf(stderr, "market-server: %s\n", error.c_str());
+        return 2;
+      }
+    }
+  }
+
   try {
     StoreOptions store = market::storeOptionsOf(config.database, say);
     store.queue_budget = static_cast<size_t>(config.queueBudgetMb) << 20;
-    market::RuntimeOptions options;
     options.listen = config.listen;
     options.port = config.port;
     options.log = say;
     options.loader.record = market::recordStoreOf(config.database, say);  // what was asked, kept beside the data: a restart plans from it
     options.loader.refusal_pause = std::chrono::hours(1);  // a provider that refused tries again after an hour, not at the next start
-    market::Runtime runtime(std::move(store), std::move(chosen), std::move(options));
+    market::Runtime runtime(std::move(store), std::move(chosen), options);
     if (!runtime.bind(error)) {
       std::fprintf(stderr, "market-server: %s\n", error.c_str());
       return 1;
@@ -120,10 +132,12 @@ int main(int argc, char ** argv) {
     std::string list;
     for (const std::string & name : names) list += (list.empty() ? "" : ",") + name;
     say("listening on " + config.listen + ":" + std::to_string(runtime.port()) + ", sources: " + (list.empty() ? "none" : list));
-    for (const char * directory : {"lists", "funds", "metals"}) {
+    for (const char * directory : {"lists", "funds", "metals", "regimes"}) {
       const std::filesystem::path found = findDataDirectory(directory);
       say(std::string("data: ") + directory + " " + (found.empty() ? "not found" : found.string()));
     }
+    if (!config.collectBasket) say("basket: not collected (server.collect_basket is false)");
+    else if (options.basket.empty()) say("basket: NOT COLLECTED, the data directory has no regimes/basket.csv: bars are being lost");
     g_runtime = &runtime;
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);

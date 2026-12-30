@@ -2,7 +2,10 @@
 
 You are implementing a feature in `rekola/stocks`, a C++20 stock browser with an optional
 market-data server. This document is the whole brief: what to build, what is already decided and
-why, and the steps in order. Nothing of it is built yet.
+why, and the steps in order.
+
+**Status:** steps 1 and 2 are built (the grids, the basket, the collecting); steps 3 to 8 are not. What
+building them showed is under "Found in steps 1 and 2", and one decision there waits for the owner.
 
 ## The task
 
@@ -143,6 +146,29 @@ only because every ETF in the basket shares the shift; the dataset's description
 - Block and class averages are over the instruments present. An empty block is 0 in that row.
 - A slot needs 80% of its expected instrument returns and at least one instrument in every
   block. Otherwise it is stored with a reason and no vector. Holidays and half days end here.
+
+### Found in steps 1 and 2
+
+Measured on 24 December 2026.
+
+- **1-minute bars go back 30 days, not 8**: 8 days is the limit of one request. The collector asks for four windows,
+  so the 1d period starts with about 20 sessions instead of 8.
+- **`range` counts trading days and `period1` calendar days**: `range=60d` gives 60 sessions of 5m bars, dates only 60 days.
+- **The currency pairs are complete in US hours**: every 5m bar of 60 sessions for all six, and every 1m bar but for AUDUSD,
+  which has one every second minute. A price carried over one missing bar covers that.
+- **To decide before step 3: the 1m period has the same problem as 1d and 1w.** Its sub-bars are 5m too, and there the currency
+  ETFs have few: FXB 10%, FXA 15%, FXC 23%, FXF 41%, FXE 54%, FXY 78%. FXB is the whole pound block, so with a
+  carry of 3 sub-bars and the rule of a present instrument in every block hardly any day would get a vector. Proposal: the pairs
+  on this grid too, as on 1d and 1w. Nothing is lost by waiting: the 5m bars of both are collected. It is a change of `basket.csv` alone.
+- **Step 3 needs the dividends themselves**, to add them back to the overnight row of intraday slots, and they are not stored. What is stored gives
+  them only roughly: the adjusted daily return less the return between the last hourly closes was off by 2 bp in the median and up to
+  154 bp for XLK, whose dividends are about 15 bp. Nothing is lost: Yahoo's daily answer has every dividend and split since the beginning, and the collector already reads
+  their days (`BarAnswer::adjustments`), so step 3 can keep the amounts too. Intraday bars stored before a split are not asked for again after it, so
+  the split's ratio has to be applied to them as well.
+- On a half day the closing print can stand as one bar at the close, with no volume (seen in Yahoo's old 1m and 5m bars). Such a slot lacks its
+  80% anyway.
+- The ISINs were checked by their check digits and by looking each one up at Yahoo, which gave the right fund for all 32, and not on the
+  issuers' pages, except FXY's.
 
 ### Slots
 

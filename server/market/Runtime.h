@@ -2,6 +2,7 @@
 
 #include "market/Api.h"
 #include "market/HistoryDriver.h"
+#include "market/regime/BasketCollector.h"
 #include "Sources.h"
 #include "history/HistoryLoader.h"
 #include "model/Store.h"
@@ -27,8 +28,9 @@
 //   SOURCES  a SourceRunner on the store: each source on a thread of its own, as in the application, and a source that throws is said and goes on
 //            with its next load, and does not stop the others. A HistoryLoader with each source's history provider (HistoryProvider, addProvider),
 //            driven by a HistoryDriver (one thread that wants the history of the edges, the largest first, for ever).
+//   BASKET   a BasketCollector, where there is a basket and a feed: it writes the bars of the basket to the database beside the Store, not through it.
 //   SAYS     one line each, through `log`, of what the sources and the loader say.
-//   STOP     stop(): the API, the driver, the runner and the loader (a request in progress ends), then store->flush(), so that what the sources last
+//   STOP     stop(): the API, the collector, the driver, the runner and the loader (a request in progress ends), then store->flush(), so that what the sources last
 //            said is in the database. A server that is killed instead comes back with what was flushed before, which is everything the stores
 //            wrote on their own threads up to then (the database is not corrupted by a kill: SQLite and MariaDB keep their transactions).
 namespace market {
@@ -39,6 +41,9 @@ struct RuntimeOptions {
   std::function<void(const std::string &)> log;  // a line, without the newline
   HistoryLoader::Options loader;
   HistoryDriver::Options driver;
+  Basket basket;                                   // whose bars are collected (into the store's `bars`); empty: none
+  std::shared_ptr<BarFeed> basket_feed;            // where from; null: nothing is collected
+  BasketCollector::Options collector;
   bool drive_history = true;                       // false: the loader is there and nothing wants history (the sources only)
   std::chrono::milliseconds realtime_period = std::chrono::seconds(20);
   // Called on the thread that starts the sources, once the store is restored and its queues are in memory, before they start (a test holds the
@@ -77,15 +82,17 @@ class Runtime {
   void start();  // the thread that waits for the restore and starts the sources
 
   RuntimeOptions options_;
+  std::shared_ptr<BarStore> bars_;  // the store's, which the collector writes too
   std::shared_ptr<Store> store_;
   std::vector<SourceRunner::Status> initial_;  // what /health says of each source before the runner is there
   std::vector<std::unique_ptr<Source>> pending_;
   std::unique_ptr<ApiServer> api_;
-  mutable std::mutex mutex_;  // the three below
+  mutable std::mutex mutex_;  // the five below
   std::unique_ptr<HistoryLoader> loader_;
   std::unique_ptr<sources::StreamHandle> stream_;  // the loader's stream adapter's connections: ended before the loader goes
   std::unique_ptr<SourceRunner> runner_;
   std::unique_ptr<HistoryDriver> driver_;
+  std::unique_ptr<BasketCollector> collector_;
   std::atomic<bool> ready_{false}, stopping_{false};
   std::once_flag stopped_;
   std::thread starter_;  // last: it starts in the constructor

@@ -420,3 +420,41 @@ TEST(runtime_after_a_restart_the_full_history_of_an_edge_is_stored_by_what_the_d
   }
   second.stop();
 }
+
+namespace {
+
+// A feed with one bar of whatever it is asked for, in the session of 9 December 2026.
+class OneBarFeed : public BarFeed {
+ public:
+  Outcome fetch(Http &, const BarRequest & r, const Wait &, BarAnswer & answer, std::string &) override {
+    const int64_t day = dayNumber(2026, 12, 9);
+    answer.bars = {{isDateResolution(r.resolution) ? day : slotOfInstant(r.resolution, usSession(day).open), 1, 1, 1, 1, 1}};
+    return Outcome::Ok;
+  }
+};
+
+}  // namespace
+
+TEST(runtime_collects_the_basket_into_the_bars_and_not_into_the_store) {
+  ScratchDb db("sqlite");
+  Lines lines;
+  RuntimeOptions options = optionsOf(lines);
+  const BasketInstrument fund{"XLK", "US81369Y8030", AssetClass::Equity, "growth", {RegimeGrid::MonthOfDays}};
+  options.basket = {fund};
+  options.basket_feed = std::make_shared<OneBarFeed>();
+  options.collector.clock = [] { return usSession(dayNumber(2026, 12, 9)).close + 3600; };
+  StoreOptions store = storeOptionsOf(db.config, [](const std::string &) {});
+  const std::shared_ptr<BarStore> bars = store.bars;
+  Runtime runtime(std::move(store), {}, options);
+  Running server(runtime);
+  CHECK(eventually([&] {
+    const auto h = server.get("/health");
+    return h.status == 200 && h.body["basket"].is_object() && h.body["basket"]["due"] == 0;
+  }));
+  const auto health = server.get("/health");
+  CHECK(health.body["basket"]["series"] == 4 && health.body["basket"]["error"].is_null() && health.body["instruments"] == 0);
+  int found = 0;
+  bars->read(fund.edge(), Resolution::Day, 0, 1000000, [&](const Candle &) { found++; });
+  CHECK(found == 1);
+  runtime.stop();
+}

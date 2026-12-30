@@ -55,7 +55,7 @@ bool loadConfig(const std::string & path, Config & config, std::string & error) 
       if (!take(*it, "cache_dir", config.histdataCacheDir, error, "datasets.histdata.")) return false;
   if (const auto * server = section("server"))
     if (!take(*server, "listen", config.listen, error, "server.") || !take(*server, "port", config.port, error, "server.") ||
-        !take(*server, "queue_budget_mb", config.queueBudgetMb, error, "server."))
+        !take(*server, "queue_budget_mb", config.queueBudgetMb, error, "server.") || !take(*server, "collect_basket", config.collectBasket, error, "server."))
       return false;
   if (const auto it = root.find("sources"); it != root.end()) {
     std::vector<std::string> names;

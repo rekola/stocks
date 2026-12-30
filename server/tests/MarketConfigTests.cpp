@@ -53,3 +53,10 @@ TEST(market_config_reads_the_sources_and_the_queue_budget) {
   CHECK(errorOf(R"({"server": {"queue_budget_mb": 0}})").find("queue_budget_mb") != std::string::npos);
   CHECK(errorOf(R"({"server": {"queue_budget_mb": "big"}})").find("queue_budget_mb") != std::string::npos);
 }
+
+TEST(market_config_collects_the_basket_unless_told_not_to) {
+  Config read;
+  CHECK(errorOf("{}", &read).empty() && read.collectBasket);
+  CHECK(errorOf(R"({"server": {"collect_basket": false}})", &read).empty() && !read.collectBasket);
+  CHECK(errorOf(R"({"server": {"collect_basket": "no"}})").find("collect_basket") != std::string::npos);
+}

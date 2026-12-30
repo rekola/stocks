@@ -14,6 +14,7 @@
 #include "source/SchemaFile.h"
 #include "source/SifterSource.h"
 #include "source/SuomenPankkiSource.h"
+#include "source/YahooBars.h"
 #include "source/YahooSource.h"
 
 #include <algorithm>
@@ -96,6 +97,8 @@ std::unique_ptr<Source> makeSource(const std::string & name, const Environment &
   if (name == "spfb") return std::make_unique<SuomenPankkiSource>();
   return nullptr;
 }
+
+std::shared_ptr<BarFeed> makeBarFeed() { return std::make_shared<YahooBars>(); }
 
 std::shared_ptr<load::StreamAdapter> makeStreamAdapter(const std::vector<std::unique_ptr<Source>> & sources, Store & store) {
   for (const std::unique_ptr<Source> & source : sources)
