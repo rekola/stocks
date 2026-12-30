@@ -107,7 +107,7 @@ class Coordinator {
   void wantWatched(const std::vector<EdgeKey> & edges, Period period);
   // What is wanted to the full (`Goal::Everything`): every resolution the adapters give for these edges, as far back as they can give it, kept gapless.
   // Replaces what was wanted that way before, and does not touch what `want()` said. Planned again as answers come, so a walk back through ranges goes on
-  // by itself until it is done. Nothing in the app calls it: the server's ingest does (plans/load-coordinator.md, step 7).
+  // by itself until it is done. Nothing in the app calls it: the server's ingest does (plans/load-coordinator.md).
   void wantEverything(const std::vector<EdgeKey> & edges);
 
   // What was asked of these edges is no longer good (their stream broke and may have lost what it was to say): what the history offers say stays good for a

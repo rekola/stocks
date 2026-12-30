@@ -1,8 +1,6 @@
 # Data model
 
-Status: built as an immutable persistent store (`src/model/`: `Types.h`, `Store.h`, `MemoryStore.cpp`, tests in
-`tests/ModelTests.cpp`). The table shows what the store holds, filled by a data source (or made-up data) on a thread of its own.
-The order book and a universal scraper are not built yet.
+Status: open work covers country and attribute keys, links, source conflicts, order books and combined bars. The graph, summary and key definitions below provide the storage contract these changes must preserve.
 
 ## Goals
 
@@ -98,7 +96,7 @@ the same keys.
 and dataset: the row's price, change, high and low and trace are made of them by `combine` (median of three or more, mean of two, the one), a member
 of the fastest kind that has a price (`Timeliness`: realtime, delayed, daily, a fact of the dataset; never mixed), and in the kind one that is behind the newest by more than its window (a minute realtime, an hour delayed) left out while the newest is live; where none is live (every market closed) they all count, within `kClosedWindow` (four days) of the newest. What a period says (change, low, high, trace) is made of the members that count and have it, and where none has, of the fastest kind of the others that does (a realtime price has no history). A dataset that says nothing of its timeliness is *unknown*: never left out for being of another kind. A preset of kinds (or none) takes the groups (Commodities not those only on XOFF); a preset that
 names a market takes the groups with a member there and only that market's members count. The quote currency is in the key: prices are not
-converted, so a share in euro and in kronor is two rows. Built (plans/instrument-rows.md).
+converted, so a share in euro and in kronor is two rows.
 
 Today a preset is one market by name (or All), the simplest selection, and it will not stay the only one. The ones to expect:
 
@@ -205,7 +203,7 @@ everything else on them are not kept, and there is no server in this step.
   an empty one started; where no file can be made the store keeps nothing and says so. Nothing throws out of `SqliteFactStore`.
 - **The user's own file** is another `FactStore`, `portfolios.sqlite` (`--portfolios FILE`, `--no-portfolios`): the facts of the portfolio
   nodes and their transactions, routed by the kind of node, never in `facts.sqlite` and with a schema version of its own; see
-  [portfolios.md](portfolios.md), "Persistence".
+  [portfolio follow-ups](portfolios.md).
 - **Where**: `--facts FILE`, else `facts.sqlite` in the user's data directory (`XDG_DATA_HOME` or `~/.local/share/stocks`;
   `%LOCALAPPDATA%\stocks` on Windows); `--no-facts` runs without. `makeMemoryStore()` with no argument keeps nothing, which
   is what the tests use.
@@ -481,12 +479,11 @@ then key; an unnamed one under its key shortened) when nothing is. What is said 
   (`Position::history`). Nothing in a file can disagree with the transactions.
 
 `removeAttribute()` and `removePortfolio()` take back what was said (only a portfolio's: a source's facts are not the user's to
-remove). It is the user's own data, so it is kept in a file of its own (`StoreOptions::portfolios`, step 4 of the plan). See
+remove). It is the user's own data, so it is kept in a file of its own (`StoreOptions::portfolios`). See
 [portfolios.md](portfolios.md).
 
 ### Not done
 
-- Any loader that writes new facts (they will be ordinary attributes through the same writes).
 - **Links between nodes**, beyond what is built (a value may be a node: see "Links" above): a validity period on a link, and the
   reverse links of a node across all predicates ("is the CEO of"), which are not indexed. See `server.md`.
 - A rule for which source stands when two disagree, beyond whose name and type stand (above); otherwise the last said stands.
@@ -650,68 +647,6 @@ resumes from, and a new run can start from none.
   provider arrives.
 - **Gaps in a series**: the store does not fill or mark missing bars; whether it
   should is decided when a source shows what its gaps look like.
-
-## Concurrency options
-
-Decided: C, with immer (built). The others are kept for the reasoning. The need: the UI reads the store while sources fill it from other
-threads, and prediction models will read long histories without freezing the
-screen or seeing half an update. Today a store belongs to one thread.
-
-**A. One owner, changes posted to it.** Sources send batches to the thread that
-owns the store (cellui's `ThreadInbox`); only that thread touches the store.
-Simplest and needs nothing new. Cost: a model on another thread cannot read,
-only get copies, and a big append blocks the UI thread while it is applied.
-
-**B. A lock around the store** (`std::shared_mutex`). Reads already return
-values, so a read is a copy made under the lock. Easy to retrofit. Cost: a long
-range read blocks the writer and the reverse; a model sees a different world on
-each call unless it holds the lock across many calls.
-
-**C. Immutable, persistent store (Clojure style).** The whole store is an
-immutable value. A write builds a new version that shares almost all of its
-structure with the old one (persistent maps and vectors, as in the `immer`
-library: header-only, Boost licence, with a persistent vector and map, and
-`flex_vector` that slices and concatenates cheaply). One writer publishes each
-new version by swapping one pointer (`std::atomic<std::shared_ptr>`); a reader
-takes the current version once and reads it for as long as it likes, with no
-locks and no waiting.
-- A model gets a consistent as-of view of everything (candles, books,
-  announcements, actions) for free, and a backtest can hold the exact version
-  it ran on.
-- Old versions are cheap, so undo, comparing versions, and "what did we know at
-  version N" cost almost nothing; reads can return slices that share storage
-  instead of copying.
-- Appending to the end of a series, the common case, is effectively constant
-  time; a correction in the middle is logarithmic (base 32), not a copy of the
-  series.
-- Costs: a dependency (or our own structure), somewhat more memory and slower
-  scans than a flat `std::vector`, and the interface splits in two: an
-  immutable `Snapshot` with all the read methods, and a `Store` that takes
-  writes and hands out snapshots. The current `Store` already separates reads
-  from writes, so that split is mechanical. The UI would take a snapshot per
-  refresh and the writer would tell it "version N exists" through the inbox.
-
-**D. Copy-on-write chunks.** The dependency-free version of C. A series is a
-list of immutable chunks (say 1024 bars) held by `shared_ptr`; an append copies
-the last chunk and the list of chunks, not the series. Readers keep the chunks
-they took. Same snapshot interface as C, less machinery, worse for corrections
-far back and for sharing between versions of a whole store.
-
-**E. Append-only series with lock-free readers.** Chunked storage that is
-never moved, plus an atomic length: readers see the bars up to the length they
-loaded. Very fast for pure appends, but corrections (the replace rule) and
-announcements arriving out of order break it, so it would need to be combined
-with one of the above.
-
-**F. A database as the store** (SQLite in WAL mode, or a columnar format).
-Snapshot reads and durability for free, and it points at the server later.
-Costs: a heavy dependency, an impedance mismatch for series of bars, and the
-model's types become a schema.
-
-Chosen: C behind a `Snapshot`/`Store` split, because the prediction models are
-the readers that most need a stable view, and the UI gets lock-free reads. A is
-still the way to tell the UI that something changed.
-
 
 ## Combined bars (not built; how they are made when they are)
 

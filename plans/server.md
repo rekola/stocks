@@ -1,77 +1,6 @@
 # Server, API and bars
 
-Status: plan; the MVP of the ingest and the API is built ("The MVP as built", below). A living document: it holds what is decided, what is
-proposed (so it can be argued with) and what is open. The desktop app's model is
-in [data-model.md](data-model.md); this is the other end of it.
-
-## The MVP as built
-
-`market-ingest` and `market-server` (`server/market/`; the HistData adapter is in `server/market/offline/`, apart from the realtime sources of
-`src/source/`); how to run them is in docs/market-server.md. Both run on the application's own `Store` (`src/model`): the ingest is a source that runs on
-request (and the server, since it runs the sources itself: "The server runs the sources", below, as built). It makes its nodes with the helpers the sources use (`currencyNode`, `quoteNode`, `addInstrumentUnlessSaid`; ISINs from
-`source/KnownIsins.h`), sets a listing and writes `appendCandles`; the store derives the summaries (quote and queues, with the retention of each
-resolution), and hands what changed to its stores. The server restores a store from the same stores and answers from its snapshot.
-
-- **The stores.** The model has three, each an interface with a SQLite implementation (the application's) and a MariaDB one (a server's, in
-  `server/market/MariaDbStores.cpp`, over a thin wrapper of libmariadb's prepared statements in `server/market/MariaDb.cpp`): `FactStore` (the node attributes),
-  `SummaryStores` (the quote and the queues of each edge, a queue as a blob) and `BarStore` (every bar, one row each; new, `StoreOptions::bars`).
-- **Resolutions, as the application's periods feed on them:** 5m (1 day), 1h (7 days), 1d (365 days) and 1w (10 years, keyed by the day number
-  of the Monday) for the day, the week, the month and the quarter, the year, 3 years and 10 years. The queues keep those windows; the bars of the
-  `BarStore` are what the ingest wrote, which is for now the same windows, and the whole history later.
-- **Instruments.** An FX pair is an edge between two currency nodes (no ISIN); gold and silver are the commodity by the ISINs the sources share;
-  oil and the indices are instruments by their ISINs (given by the owner), an index quoted in points as everywhere in the application. The
-  dataset is `HISTDATA`, the market XXXX. A pair with no data in the current year is not carried.
-- **API.** `/health`, `/instruments` and `/summary` (see `server/market/Api.h`, which has the contract), unversioned for now. An instrument is its
-  edge: `BASE/QUOTE/MARKET/DATASET`, the four keys as NodeKey text (`EUR/USD/XXXX/HISTDATA`), which is the one id the API returns and takes
-  (`?edge=ID[,ID]`, at most 100 ids, repeatable, empty items skipped; `?dataset=CODE`; `?resolution=R[,R]` on `/summary`); never its symbol, which two
-  datasets can share. Each instrument carries its edge, its dataset's code and name, its listing and what a client needs to make the base node
-  (its kind, and its name and ISIN where it is an instrument). `/summary` gives each queue the store keeps for the sparklines as it holds it: for
-  each resolution in memory ("5m", "1h", "1d", "1w") the columns `keys`, `open`, `high`, `low`, `close`, `volume`, oldest first, with null for what
-  is undefined (a bar with no open has a null open; a scalar queue is its value as `close`, `"kind": "scalar"`) and the queue's coverage
-  (`first_key`, `last_key`, `count`, `last_hash`; `fetched` is when the store last confirmed the queue, not a change marker). No quote, previous
-  close or change is sent, and the bars are not cut into the app's periods. The server does not combine datasets: every edge is under the dataset
-  that wrote it, and the median across datasets is the client's. The client reads `/instruments` for its rows and loads `/summary` in batches of the
-  edges on screen, one resolution at a time. Answers are gzip-compressed for a client that asks, where zlib was found.
-
-How to set it up (the database, the ingest, the server on the local network) is in [docs/market-server.md](../docs/market-server.md).
-
-**The server runs the sources, as built.** `market-server` is no longer a server of what the offline ingest wrote and nothing else: it runs the
-application's own sources (the one list, `src/Sources.cpp`; the server's set is the default set without `market-server` and `synthetic`; Nordnet's
-history is `Depth::Full` there, "as much as there is"), a `SourceRunner` and a `HistoryLoader` on the store it serves, so what a source says is served at
-once and kept in the database, and `store->flush()` on SIGINT and SIGTERM. The store is restored in the background and the API answers 503 until it is
-whole (`/health` says `restoring`). The history is wanted by a driver (`server/market/HistoryDriver.h`) that says to the loader, sweep after sweep, that it
-wants everything, the largest `market-cap` first: the server's use of the load coordinator (`plans/load-coordinator.md`), whose record is in the database.
-The offline ingest is unchanged and is run with the server stopped (the server does not read the database again after it starts). What is not done: the
-bar store cannot hold a bar with no open (a scalar queue's: the ECB's rates, a fund's NAV; the whole batch it is in is refused: see "Open"), and a provider
-that refuses (403, 429) stays stopped until the server is restarted.
-
-Where it differs from the plan above, and why:
-
-- **Bars are in the stores of the model, not in ClickHouse.** ClickHouse cannot run where this was built (the distribution's package is from 2018 and
-  the official one is not reachable). `BarStore` is the interface a ClickHouse store would implement.
-- **Bars are put in place of those with the same time, and nothing is added as a version**: `appendCandles` replaces a bar at a time already in the series.
-  The plan's insert-only history is a later change.
-- **Intraday bars are built from the 1-minute quotes, not loaded as the provider gives them** (the plan says nothing is derived from another
-  interval): HistData has only 1-minute data, so this is the one dataset where that is how it has to be.
-- **No `/v1` prefix and no columnar chunks yet**: the paths are the task's, and a queue is JSON columns (`keys`, `open`, `high`, `low`, `close`,
-  `volume`).
-- **An instrument is chosen by its edge id, not by `/v1/series/{base}/{quote}/{market}/{dataset}`'s path** (that is for bars, which the API does
-  not serve yet): `?edge=` and `?dataset=` on the summary, and the market is its MIC, as the model has it.
-- **The summary is the store's queues, not the plan's "latest bar, change and a short trace"**: the latest bar is the last of a queue, and the
-  change and the trace are what the client works out from the bars (the app's rule, `Period.h`); the server sends neither, nor a quote.
-- **An edge the store does not have is not an error**: a batch of 100 edges must not fail whole for one that is gone, so the answer lists the others
-  and names the id in `"missing"`. Anything else that matches nothing (a dataset with no instruments, an edge outside the dataset asked for) is a 200
-  with no instruments; only input that cannot be read is a 400.
-- **The size is bounded by the client's batches, not by the server.** The summary of all 66 HistData pairs, every queue whole, is about 6.0 MB of
-  JSON (1.8 MB gzipped), which no client asks for; a request is capped at 100 edges, and `?resolution=` takes one queue at a time. Measured (66
-  pairs, windows full, synthetic prices; bytes, plain / gzip): all resolutions 6,022,738 / 1,848,183; 5m 1,483,337 / 302,177; 1h 636,093 / 158,284;
-  1d 1,340,568 / 374,072; 1w 2,629,754 / 905,609; 1d and 1w 3,947,984 / 1,313,109; one pair, all resolutions 92,059 / 27,514; 30 pairs at 1d
-  607,987 / 170,255 and at 1w 1,189,720 / 409,409; `/instruments` 23,460 / 1,432. About 75 bytes a bar: most of it the digits of doubles that went
-  through the store's single-precision deltas (`2.2168699999558927`), which are sent as the store holds them, not rounded.
-- **The server's HTTP library is given a longer request line (16 KB, `CPPHTTPLIB_REQUEST_URI_MAX_LENGTH`)** than its 8 KB: 100 of the longest edge
-  ids, percent-encoded as a client sends them, are 10.7 KB.
-- **A bar with no open keeps that in the queue's record** (the summary schema is bumped: SQLite 6, MariaDB 3, record format 2): the open is
-  undefined, not the close, and the bar keeps its high and low.
+Status: [the deployed API and ingest](../docs/market-server.md) use the shared store with SQLite or MariaDB. The designs below concern extensions, including a possible columnar store.
 
 ## Goals and constraints
 
@@ -884,22 +813,20 @@ One machine to start, ClickHouse and the MariaDB on it. Open: the machine,
 backups (and restore tests), monitoring, upgrades, and where cold history lives
 when it outgrows the disk.
 
-## Steps (not started)
+## Remaining work
 
-1. Decide the storage (ClickHouse for bars, MariaDB for the catalog) and measure it:
+1. Benchmark ClickHouse against the current stores before adopting it:
    load a real slice (one year of minute bars for a thousand instruments, and the
    daily history of the legacy MySQL) and time the reads that matter (a table
    summary, one series, a long scan across many).
-2. The schema, in a file in this repository, and the ingest service with one
-   adapter writing to it.
-3. The discovery adapter: discovery of every list (built), then the metadata endpoints
+2. Evaluate the remaining metadata endpoints
    and the history loader with the legacy import; and, suggested, the snapshot series,
    the facts and ids kept, first and last seen, calendars for its markets and a look at
    the traffic (see "Suggested, added to the plan").
-4. The API, and `RemoteStore` in the app.
-5. Serving the legacy MariaDB data.
-6. Order books, once the policy is decided.
-7. Exports for research (Parquet), and the regime embeddings.
+3. Extend the existing API and client with history and change feeds.
+- Serving the legacy MariaDB data.
+- Order books, once the policy is decided.
+- Exports for research (Parquet), and the regime embeddings.
 
 ## Open questions
 
@@ -919,7 +846,7 @@ when it outgrows the disk.
 - Order book depth, frequency and sources (not now).
 - Adjusted prices: query-time, or derived data.
 - ClickHouse with `FINAL`, `argMax` or a "current" table, for the long scans.
-- The HTTP library and the ClickHouse client (C++ for the API is proposed).
+- Choice of ClickHouse client if the benchmarks justify a move.
 - Chunk format, authentication, who reads what.
 - Identity across providers: aliases, ISIN, FIGI.
 - What each provider's terms allow, and what the service may show to others.

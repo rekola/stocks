@@ -146,7 +146,7 @@ list is read-only for now.
 
 **Undo and redo** cover trades and new, renamed and deleted portfolios, for the current session.
 
-The portfolios are kept in `portfolios.sqlite` (see [Where data is kept](#where-data-is-kept)). The design is in
+The portfolios are kept in `portfolios.sqlite` (see [Where data is kept](#where-data-is-kept)). Remaining work is in
 [plans/portfolios.md](../plans/portfolios.md).
 
 ## Lists and the Watchlist
