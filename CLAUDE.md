@@ -59,7 +59,7 @@ typed in cannot be fetched again, and the author's own portfolio is already in u
 ## Commands and numbers
 
 - Every operation is a named command with a description, and the forms of the screen and the text commands call one shared
-  operation. A command that only changes the presentation says so where there is no screen (`plans/command-first.md`).
+  operation. A command that only changes the presentation says so where there is no screen.
 - Text becomes a floating-point number with `std::from_chars`, and back with `std::format`, never through the locale: a window
   toolkit sets it, and a decimal comma then reads "0.7" as 0 (ctest `stocks_no_locale_numbers`).
 

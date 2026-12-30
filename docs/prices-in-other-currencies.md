@@ -7,7 +7,7 @@ made by another dataset's own trading), so that it carries information the first
 
 A price that is **the first price times a rate** is not a second opinion. It is a derived value, and we do not take it in as data:
 we keep the original (the currency the source quotes in) and convert ourselves, with one rate that we choose and can show.
-A rate is never mixed with a price (see [instrument-rows](../plans/instrument-rows.md)); a conversion at the source would hide a
+A rate is never mixed with a price (see [Markets](guide.md#markets)); a conversion at the source would hide a
 rate of the source's choosing inside a price, and give the same fact twice, which a row that combines its members (`mixOf`) would
 then count as two.
 
@@ -124,8 +124,7 @@ Neither is a reason to take a euro price from the source. The rate to convert wi
 
 We have no example of it measured. Where it should be found is the listings of one share on several markets, which the model
 already keeps apart: an edge's key is `(base, quote, market, dataset)`, and a row of one instrument in one currency combines its
-markets ([instrument-rows](../plans/instrument-rows.md): "a share on XHEL in EUR and on XSTO in SEK are two rows until prices are
-converted to one currency, and converting is not done here").
+markets. A share quoted in EUR on XHEL and SEK on XSTO therefore has separate rows.
 
 Nordnet's lists have the shape. In `tests/fixtures/nordnet/etflist-2.json` one ISIN, IE00BGV5VN51 (an Xtrackers ETF), is listed on
 Nordnet's market 4 in EUR (symbol `XAIX`, last 184.42) and on market 11 in SEK (last 2080.5); `tests/NordnetTests.cpp` and

@@ -1,6 +1,6 @@
 # Quotes: bid and ask, and physical gold
 
-Status: plan, nothing built.
+Status: the [physical estimator](../docs/guide.md) uses spot prices and bid factors. Dealer quotes and bid/ask series remain open.
 
 Candles say what traded. For an instrument that trades seldom, or not at all in a period, they say nothing, while the order book or a
 dealer's price list says what someone would pay and what someone would take. This plan adds that as data of its own, and uses it for
@@ -55,48 +55,20 @@ overstates what a holder has, most for what is sold at a premium. Where there is
 
 ## Physical gold
 
-What is owned is a quantity of fine gold, bought from a dealer off any exchange. Its price is the dealer's, which differs from the spot
-price by a premium that in Finland is large for coins.
-
-**Decided: it is held on XOFF**, the market of what is traded off exchange (`kOffExchange`, today the funds). `tradable` already accepts
-it, so the buttons, the commands and the model's write need no change, and an index, a currency pair or a rate stay refused. No new market code.
-
-**The first items are two generic instruments**, each an instrument like any other (a private ISIN, `resolveInstrument`), priced in
-the unit it is held in, so the quantity typed is the quantity held:
-
-- **Gold bar, in grams** (fine gold: a 5 g or a 100 g bar of 999.9 is 5 or 100 of them);
-- **Gold coin, in troy ounces** (fine gold: a 1 oz coin of any alloy is 1 of them).
-
 Specific products (an American Eagle, a Krugerrand, a named bar) come later, and only where a dealer dataset prices them; a product is
 then one more instrument with its own edge, held beside the generic ones in one portfolio. Neither is valued at more than melt value
 plus what a dealer pays: collector value is not modelled.
-
-**Where their rates come from.** Nothing publishes a rate for "a gold bar in grams", so there are two layers, and the second wins where there is one:
-
-1. **An estimate from the spot price**, as a dataset of its own (an estimating adapter, code e.g. `GOLDEST`, never mistaken for a
-   dealer's): for each item, the gold spot edge the store has (per troy ounce, in its quote currency; the portfolio's own conversion
-   does the currency) divided by 31.1035 for the bar (grams), times a bid and an ask factor read from a data file, `data/gold.csv`
-   (item, unit, bid factor, ask factor: for example a coin sells for a few per cent under spot plus and buys for a few above, the real figures to be
-   found from dealers). It writes a daily bar (the close at the ask side) and the quote (bid and ask) each time the spot moves, on XOFF. The
-   estimate is labelled as one in the info dialog's Sources, and its factors are the one place the guess lives.
-2. **A dealer's price list**, scraped (a source of its own, its own dataset, one adapter, nothing else names it): the same two items, or a
-   product, with the dealer's real bid and ask. Where an item has an edge from a dealer dataset it is the price (`latestPrice`: a
-   dataset that gives quotes beats an estimating one; among dealers the best bid for a holding, the best ask for a purchase: open).
-
-The spot price itself has to come from a source. Nordnet's indicator lists carry some metals (a private ISIN is made for what has none,
-and zinc is one), so gold may already be among them; **not checked**, and if no source has it, a spot source for gold is the first step
-of this part.
 
 **Valuation** marks a holding at the bid (above), so a gold holding at the estimate shows what the dealer's discount costs, and the
 cost is what was paid, premium included.
 
 ## Steps
 
-1. This plan, and a look at which sources already say bid and ask (Nordnet's live answer, Yahoo's).
+1. Verify bid and ask fields in current Nordnet and Yahoo responses.
 2. The store: `Quote` and `QuoteBar`, their series and `Snapshot` reads (`quotes(key, range)`, `quoteBars(key, resolution, range)`),
    `appendQuotes`, `appendQuoteBars`, a facts-file question none (not kept between runs, like bars).
 3. Nordnet records its top of book on each reload.
-4. Valuation at the bid, and `latestPrice` for it.
+5. Extend the estimator in PhysicalSource with ask factors and quote writes. Keep estimates separate from dealer datasets and prefer actual dealer quotes.
 5. Gold: a spot source if no source has one, the two generic instruments and the estimating adapter with `data/gold.csv`.
 6. The dealer source, and the products it prices.
 
@@ -108,4 +80,4 @@ cost is what was paid, premium included.
 - Whether `bid_high` and `ask_low` are kept, and whether the sizes are.
 - Raw quotes kept for how long, and whether bars are made by the store or by the recorder.
 - Purity: 999.9 is taken as fine gold; whether a lower purity (22k) is a separate item or typed as the fine weight.
-- **Review the metal datasets for converted prices.** Check each of them (`goldprice`, `gold-api`, `kar`, and the ones to come) for whether the price in a currency other than the dollar is real market data or the dollar's price converted at an exchange rate. A converted price says nothing the dollar's does not and, if it carries a bid and an ask, shows the cost of converting a currency as if it were the metal's spread: `kar`'s euro, krone and krona rows were of this kind and are not carried. Done for `gold-api`: its other currencies are the dollar price times a constant rate at the same instant, so it is asked for dollars only (docs/prices-in-other-currencies.md); `goldprice`: gold alone has other currencies (31; silver and copper are in dollars only), all at one `computed_at`, a peg (BGN) exact to the rounding and a rate that moves, so they are conversions at a live rate (the provider says so: `fx.exchangerate.<code>`), and `goldprice` is asked for dollars only (docs/prices-in-other-currencies.md). The others are not checked yet. Some prices are expected to be dropped, the physical estimator (and the portfolio's own conversion) giving the other currencies from the dollar's. How to tell: the converted price equals the dollar's divided or multiplied by the exchange rate at the same instant, to the rounding.
+- Check new metal feeds for currency conversions using the [price provenance criteria](../docs/prices-in-other-currencies.md).
