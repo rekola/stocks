@@ -228,10 +228,10 @@ TEST(the_palette_takes_every_key_while_open_and_escape_closes_it_at_once_without
 
 TEST(the_palette_and_the_help_line_name_the_bindings_of_the_commands) {
   Fixture f(true, 200);  // wide: the info line shares its row with the link text, and the help must fit in its share
-  CHECK(f.text().find("M-x: commands") != std::string::npos && f.text().find("q: quit") != std::string::npos);
+  CHECK(f.text().find("M-x: commands") != std::string::npos && f.text().find("C-x C-c: quit") != std::string::npos);
   f.press('x', kModAlt);
   std::string text = f.text();
-  // The shortest binding of each: M-x opens the palette, q quits.
+  // The shortest binding of each: M-x opens the palette, C-x C-c quits.
   auto row = [&](const std::string & name) {
     size_t at = text.find("\n " + name);
     CHECK(at != std::string::npos);
@@ -242,7 +242,7 @@ TEST(the_palette_and_the_help_line_name_the_bindings_of_the_commands) {
   f.type("quit");  // the list is longer than the screen: look for it
   text = f.text();
   std::string quit = row("quit");
-  CHECK(quit.back() == 'q');
+  CHECK(quit.ends_with("C-x C-c"));
 }
 
 TEST(preset_commands_choose_the_tag_and_fill_the_table) {
@@ -297,16 +297,19 @@ TEST(a_value_with_no_number_or_too_large_a_one_is_written_without_breaking) {
   CHECK(fixed(9007199254740993.0, 1) == "9007199254740992.0");
 }
 
-TEST(q_and_ctrl_x_ctrl_c_quit) {
+TEST(each_keymap_quits_by_its_standard_shortcut_and_q_does_not) {
   {
     Fixture f;
-    f.backend->pushKey('q');
-    CHECK(f.app->run() == 0);  // ends because the key quit; a hang here is the failure
-  }
-  {
-    Fixture f;
+    f.press('q');
     f.backend->pushKey('x', kModCtrl);
     f.backend->pushKey('c', kModCtrl);
+    CHECK(f.app->run() == 0);  // ends because the key quit; a hang here is the failure
+    CHECK(f.app->bindingFor("quit") == "C-x C-c");
+  }
+  {
+    Fixture f(true, 110, KeymapProfile::DESKTOP);
+    CHECK(f.app->bindingFor("quit") == "Ctrl+Q");
+    f.backend->pushKey('q', kModCtrl);
     CHECK(f.app->run() == 0);
   }
 }

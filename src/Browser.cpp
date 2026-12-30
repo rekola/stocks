@@ -1417,7 +1417,6 @@ TextCommands::Environment Browser::textEnvironment() {
 
 void Browser::bindKeys() {
   Keymap & keymap = app_.keymap();
-  keymap.bind("q", Command{"quit"});
   // Tab and Shift+Tab switch the context in both profiles: what nothing takes walks the focus, so these are taken here.
   keymap.bind("Tab", Command{"next-context"});
   keymap.bind(KeymapProfile::TERMINAL, "S-Tab", Command{"previous-context"});

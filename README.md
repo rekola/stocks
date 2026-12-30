@@ -52,7 +52,7 @@ Common keys:
 | `c` or `Enter` on a trace | show the row as a large chart |
 | `i` | everything known about the row |
 | `M-x` (`Ctrl+Shift+P` in the desktop keymap) | command palette: every command, its description and key |
-| `q` (`C-x C-c`, `Ctrl+Q`) | quit |
+| `C-x C-c` (`Ctrl+Q` in the desktop keymap) | quit |
 
 The mouse works too: click a heading to sort, a tag or row to choose it, a trace to chart it, and the ≡ button at
 the end of a row for its menu (info, buy, sell, watchlist).
