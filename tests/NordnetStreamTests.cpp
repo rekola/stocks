@@ -14,6 +14,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -59,6 +60,8 @@ struct Server {
     bool closed = false, hold = false;
     int status = 200;
   };
+  std::atomic<bool> delay_cancel{false};
+  std::atomic<int> clients{0}, cancelling{0};
   std::mutex m;
   std::map<std::string, std::deque<Plan>> plans;
   std::map<std::string, std::shared_ptr<Conn>> current;
@@ -87,7 +90,8 @@ struct Server {
 
 class ScriptedHttp : public Http {
  public:
-  explicit ScriptedHttp(Server & s) : server_(s) {}
+  explicit ScriptedHttp(Server & s) : server_(s) { ++server_.clients; }
+  ~ScriptedHttp() override { --server_.clients; }
   HttpResult get(const std::string &, const HttpHeaders &) override { return failed(404); }
   HttpResult stream(const std::string & url, const HttpHeaders & h, const std::function<void(int)> & onOpen, const std::function<bool(std::string_view)> & onChunk,
                     int) override {
@@ -136,7 +140,12 @@ class ScriptedHttp : public Http {
       }
       if (!onChunk(next)) break;
     }
-    if (cancelled()) r.error = "cancelled";
+    if (cancelled()) {
+      ++server_.cancelling;
+      waitFor([&] { return !server_.delay_cancel; });
+      --server_.cancelling;
+      r.error = "cancelled";
+    }
     return r;
   }
 
@@ -558,6 +567,46 @@ TEST(the_few_instruments_looked_at_that_no_list_carries_get_a_stream_each_up_to_
   two.max_instrument_channels = 2;
   nordnet::NordnetStream limited(*rig.found.store, rig.found.source->books(), [&] { return std::make_unique<ScriptedHttp>(rig.server); }, two);
   CHECK(limited.instrumentChannelsFor(shares.edges).size() == 2);
+}
+
+TEST(scrolling_past_slowly_cancelling_streams_only_opens_the_latest_rows) {
+  Rig rig({"indices-de"}, {{"DE_INDEX", fixture("indicators-de-index.json")}});
+  Shares shares(*rig.found.store);
+  auto & server = rig.server;
+  const auto initial = rig.adapter->instrumentChannelsFor(shares.edges);
+  for (size_t i = 0; i < initial.size(); ++i) {
+    server.plan("book-" + std::to_string(i), {200, {}, true});
+    rig.adapter->connect(initial[i]);
+  }
+  CHECK(waitFor([&] {
+    std::lock_guard<std::mutex> l(server.m);
+    return server.urls.size() == initial.size();
+  }));
+  server.delay_cancel = true;
+  for (const auto & channel : initial) rig.adapter->disconnect(channel);
+  const int limit = static_cast<int>(initial.size());
+  CHECK(waitFor([&] { return server.cancelling == limit; }));
+
+  for (int i = 0; i < 200; ++i) {
+    const auto channel = rig.adapter->instrumentChannelsFor({shares.edges[7 + i % 2]}).at(0);
+    rig.adapter->connect(channel);
+    rig.adapter->disconnect(channel);
+  }
+  server.plan("book-9", {200, {}, true});
+  rig.adapter->connect(rig.adapter->instrumentChannelsFor({shares.edges[9]}).at(0));
+  CHECK(server.clients == limit);
+  CHECK(rig.adapter->connections() == 0);
+
+  // The lists still have their own capacity.
+  server.plan("DE_INDEX", {200, {}, true});
+  rig.adapter->connect("DE_INDEX");
+  CHECK(waitFor([&] { return server.connections("DE_INDEX") == 1; }));
+  CHECK(server.clients == limit + 1);
+  server.delay_cancel = false;
+  CHECK(waitFor([&] { return server.connections("book-9") == 1 && server.clients == 2; }));
+  CHECK(server.connections("book-7") == 0 && server.connections("book-8") == 0);
+  rig.adapter->closeAll();
+  CHECK(server.clients == 0);
 }
 
 TEST(the_returns_of_one_instrument_are_its_changes_and_the_days_range_and_no_price) {
