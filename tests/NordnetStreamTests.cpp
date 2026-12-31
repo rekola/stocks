@@ -587,7 +587,7 @@ TEST(scrolling_past_slowly_cancelling_streams_only_opens_the_latest_rows) {
   const int limit = static_cast<int>(initial.size());
   CHECK(waitFor([&] { return server.cancelling == limit; }));
 
-  for (int i = 0; i < 200; ++i) {
+  for (size_t i = 0; i < 200; ++i) {
     const auto channel = rig.adapter->instrumentChannelsFor({shares.edges[7 + i % 2]}).at(0);
     rig.adapter->connect(channel);
     rig.adapter->disconnect(channel);
