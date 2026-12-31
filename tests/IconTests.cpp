@@ -9,7 +9,6 @@
 #include <cellui/TestBackend.h>
 
 #include <atomic>
-#include <cstring>
 #include <filesystem>
 
 using namespace cellui;
@@ -47,13 +46,13 @@ fs::path tempDir(const char * name) {
 
 }  // namespace
 
-TEST(an_icon_is_fetched_decoded_and_then_found_in_memory) {
+TEST(an_icon_is_fetched_and_then_found_in_memory) {
   Rig rig;
   CHECK(rig.loader->get("https://cdn/a.png") == nullptr);
   rig.loader->want({"https://cdn/a.png"});
   CHECK(rig.requests() == 1);
   auto icon = rig.loader->get("https://cdn/a.png");
-  CHECK(icon && icon->width == 4 && icon->height == 4 && icon->pixels && icon->pixels->size() == 16u);  // as it came, not scaled
+  CHECK(icon && icon->width == 4 && icon->height == 4 && !icon->pixels && icon->png && *icon->png == kPngBody);  // as it came, not scaled
   CHECK(rig.loaded == 1);
 }
 
@@ -102,16 +101,14 @@ TEST(the_second_run_draws_from_the_disk_without_the_network) {
     first.loader->want({"https://cdn/a.png"});
     CHECK(first.requests() == 1);
     downloaded = first.loader->get("https://cdn/a.png");
-    CHECK(downloaded && downloaded->pixels && downloaded->pixels->size() == 16);
-    if (downloaded && downloaded->pixels && !downloaded->pixels->empty())
-      CHECK(std::memcmp(downloaded->pixels->data(), "\xc8\x1e\x1e\xff", 4) == 0);
+    CHECK(downloaded && !downloaded->pixels && downloaded->png && *downloaded->png == kPngBody);
   }
   Rig second({.cache_dir = dir}, [](const std::string &) { return failed(0); });
   second.loader->want({"https://cdn/a.png"});
   CHECK(second.requests() == 0);
   auto cached = second.loader->get("https://cdn/a.png");
   CHECK(cached && downloaded && cached->id == downloaded->id);
-  CHECK(cached && downloaded && cached->pixels && downloaded->pixels && *cached->pixels == *downloaded->pixels);
+  CHECK(cached && downloaded && !cached->pixels && cached->png && *cached->png == kPngBody);
   fs::remove_all(dir);
 }
 
@@ -129,7 +126,7 @@ TEST(truncated_and_over_dimension_icons_are_rejected) {
 }
 
 TEST(memory_keeps_the_most_recently_used_icons) {
-  Rig rig({.max_memory_bytes = 2 * 16 * 4});  // two 4 x 4 pictures
+  Rig rig({.max_memory_bytes = 2 * kPngBody.size()});  // two original files
   rig.loader->want({"https://cdn/a.png"});
   rig.requests();
   rig.loader->want({"https://cdn/b.png"});

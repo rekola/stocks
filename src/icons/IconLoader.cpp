@@ -1,7 +1,5 @@
 #include "icons/IconLoader.h"
 
-#include <cellui/ImageLoader.h>
-
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
@@ -26,21 +24,7 @@ std::string hex(uint64_t v) {
   return out;
 }
 
-std::shared_ptr<const TableIcon> makeIcon(const std::string & url, cellui::Picture picture) {
-  auto icon = std::make_shared<TableIcon>();
-  icon->id = hashOf(url);
-  icon->width = picture.width;
-  icon->height = picture.height;
-  icon->pixels = std::make_shared<const std::vector<uint32_t>>(std::move(picture.pixels));
-  return icon;
-}
-
-size_t bytesOf(const TableIcon & icon) { return icon.pixels->size() * sizeof(uint32_t); }
-
-cellui::Picture decode(const std::string & bytes) {
-  constexpr cellui::ImageLimits limits{4096, 4096, 64u * 1024 * 1024};
-  return cellui::decodeImage({reinterpret_cast<const unsigned char *>(bytes.data()), bytes.size()}, limits);
-}
+constexpr cellui::ImageLimits icon_limits{4096, 4096, 64u * 1024 * 1024};
 
 }  // namespace
 
@@ -103,11 +87,11 @@ void IconLoader::waitIdle() {
 void IconLoader::remember(const std::string & url, std::shared_ptr<const TableIcon> icon) {
   std::lock_guard lock(mutex_);
   if (in_memory_.count(url)) return;
-  memory_bytes_ += bytesOf(*icon);
+  memory_bytes_ += icon->byteSize();
   memory_.emplace_front(url, std::move(icon));
   in_memory_[url] = memory_.begin();
   while (memory_bytes_ > options_.max_memory_bytes && memory_.size() > 1) {  // the newest stays, however large
-    memory_bytes_ -= bytesOf(*memory_.back().second);
+    memory_bytes_ -= memory_.back().second->byteSize();
     in_memory_.erase(memory_.back().first);
     memory_.pop_back();
   }
@@ -153,9 +137,9 @@ bool IconLoader::load(const std::string & url, bool & used_network) {
   }
   used_network = true;
   HttpResult r = http_->get(url, {{"Accept", "image/*"}});
-  // The mutex is held only to change state: decoding and the disk are the thread's own, so get() never waits for them.
-  cellui::Picture picture;
-  if (r.ok()) picture = decode(r.body);
+  // Keep the original file for both the table and the disk cache.
+  auto file = r.ok() ? std::make_shared<const std::string>(std::move(r.body)) : nullptr;
+  auto icon = file ? TableIcon::fromEncoded(hashOf(url), file, icon_limits) : nullptr;
   {
     std::lock_guard lock(mutex_);
     if (r.status == 403 || r.status == 429) {
@@ -166,13 +150,13 @@ bool IconLoader::load(const std::string & url, bool & used_network) {
       offline_until_ = std::chrono::steady_clock::now() + options_.offline_pause;
       return false;
     }
-    if (picture.pixels.empty()) {  // a 404 or other refusal, or no image
+    if (!icon) {  // a 404 or other refusal, or no image
       failed_.insert(url);
       return false;
     }
   }
-  toDisk(url, r.body);  // the file as it came: nothing is lost to the cache
-  remember(url, makeIcon(url, std::move(picture)));
+  toDisk(url, *file);  // the file as it came: nothing is lost to the cache
+  remember(url, std::move(icon));
   return true;
 }
 
@@ -185,11 +169,11 @@ std::shared_ptr<const TableIcon> IconLoader::fromDisk(const std::string & url) {
     if (!in) return nullptr;
     bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
-  cellui::Picture picture = decode(bytes);
-  if (picture.pixels.empty()) return nullptr;  // damaged: fetched again
+  auto icon = TableIcon::fromEncoded(hashOf(url), std::make_shared<const std::string>(std::move(bytes)), icon_limits);
+  if (!icon) return nullptr;  // damaged: fetched again
   std::error_code ec;
   fs::last_write_time(path, fs::file_time_type::clock::now(), ec);  // used now: the last to be trimmed
-  return makeIcon(url, std::move(picture));
+  return icon;
 }
 
 // Only the loader's thread touches the disk.
