@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <nlohmann/json.hpp>
 
 using nlohmann::json;
@@ -41,7 +42,7 @@ void NordnetStream::attach(load::StreamEvents & events, Hooks hooks) {
   std::lock_guard<std::mutex> lock(mutex_);
   events_ = &events;
   hooks_ = std::move(hooks);
-  attached_.notify_all();
+  work_.notify_all();
 }
 
 load::StreamOffer NordnetStream::offer() const {
@@ -83,7 +84,7 @@ std::vector<std::string> NordnetStream::instrumentChannelsFor(const std::vector<
 
 size_t NordnetStream::connections() const {
   std::lock_guard<std::mutex> lock(mutex_);
-  return static_cast<size_t>(std::count_if(live_.begin(), live_.end(), [](const auto & c) { return !c.second->stopped; }));
+  return static_cast<size_t>(std::count_if(live_.begin(), live_.end(), [](const auto & c) { return c.second->http && !c.second->stopped; }));
 }
 
 void NordnetStream::say(const std::string & text) const {
@@ -100,70 +101,83 @@ std::string NordnetStream::urlOf(const std::string & channel, const Connection *
   return c && plainId(c->order_book) ? options_.returns_url + c->order_book : std::string();
 }
 
-void NordnetStream::reap() {
-  const auto finished = [](const std::shared_ptr<Connection> & c) {
-    if (!c->done) return false;
-    if (c->thread.joinable()) c->thread.join();  // it has finished: no wait
-    return true;
-  };
-  std::erase_if(retired_, finished);
-  for (auto & [name, c] : live_)
-    if (c->done && c->thread.joinable()) c->thread.join();
-}
-
 void NordnetStream::connect(const std::string & channel) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (closing_) return;
   auto c = std::make_shared<Connection>();
   c->channel = channel;
-  c->http = make_http_();
-  std::lock_guard<std::mutex> lock(mutex_);
-  reap();
-  if (const auto old = live_.find(channel); old != live_.end()) {  // a connection still there: it is over, whatever its thread is doing
-    old->second->stopped = true;
-    old->second->http->cancel();
-    attached_.notify_all();
-    retired_.push_back(old->second);
-    live_.erase(old);
-  }
-  if (isInstrumentChannel(channel)) {
+  const bool instrument = isInstrumentChannel(channel);
+  if (instrument) {
     if (const auto chosen = instruments_.find(channel); chosen != instruments_.end()) {
       c->instrument_edge = chosen->second;
       if (const auto listing = store_.snapshot()->listing(chosen->second)) c->order_book = listing->orderBook;
     }
   }
-  live_[channel] = c;
-  c->thread = std::thread([this, c] { run(c); });
+  auto & slot = live_[channel];
+  if (slot) slot->stop();
+  slot = std::move(c);
+
+  // Grow only to the number wanted at once. A worker cancelling an old stream still counts.
+  auto & workers = instrument ? instrument_workers_ : list_workers_;
+  const size_t limit = instrument ? options_.max_instrument_channels : std::size(kListChannels);
+  const auto wanted = std::count_if(live_.begin(), live_.end(), [instrument](const auto & entry) {
+    return isInstrumentChannel(entry.first) == instrument && !entry.second->stopped;
+  });
+  if (workers.size() < std::min(limit, static_cast<size_t>(wanted)))
+    workers.emplace_back([this, instrument] { serve(instrument); });
+  work_.notify_all();
 }
 
 void NordnetStream::disconnect(const std::string & channel) {
   std::lock_guard<std::mutex> lock(mutex_);
-  const auto it = live_.find(channel);
-  if (it != live_.end()) {
-    it->second->stopped = true;  // before the cancel: nothing it was in the middle of is told
-    it->second->http->cancel();
-    attached_.notify_all();
-    retired_.push_back(it->second);
+  if (const auto it = live_.find(channel); it != live_.end()) {
+    it->second->stop();
     live_.erase(it);
   }
-  reap();
+}
+
+void NordnetStream::serve(bool instrument) {
+  for (;;) {
+    std::shared_ptr<Connection> c;
+    {
+      std::unique_lock<std::mutex> lock(mutex_);
+      work_.wait(lock, [&] {
+        if (closing_) return true;
+        if (!events_) return false;
+        // The current subscriptions are the queue. A row scrolled away while waiting has already disappeared.
+        for (const auto & [name, candidate] : live_) {
+          if (isInstrumentChannel(name) == instrument && !candidate->stopped && !candidate->http) {
+            c = candidate;
+            return true;
+          }
+        }
+        return false;
+      });
+      if (closing_) return;
+      c->http = make_http_();
+    }
+    run(c);
+    // Release the client outside the session lock, before claiming another channel.
+    std::unique_ptr<Http> finished;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      finished = std::move(c->http);
+    }
+  }
 }
 
 void NordnetStream::closeAll() {
-  std::vector<std::shared_ptr<Connection>> all;
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    for (auto & [name, c] : live_) all.push_back(c);
-    for (auto & c : retired_) all.push_back(c);
-    live_.clear();
-    retired_.clear();
+    if (closing_) return;
+    closing_ = true;
     events_ = nullptr;
-    for (auto & c : all) {
-      c->stopped = true;
-      c->http->cancel();
-    }
-    attached_.notify_all();
+    for (auto & entry : live_) entry.second->stop();
+    live_.clear();
+    work_.notify_all();
   }
-  for (auto & c : all)
-    if (c->thread.joinable()) c->thread.join();
+  for (auto & worker : list_workers_) worker.join();
+  for (auto & worker : instrument_workers_) worker.join();
   {  // every connection is gone: what they said is written, and the flusher ends
     std::lock_guard<std::mutex> lock(queue_mutex_);
     flush_stop_ = true;
@@ -188,14 +202,7 @@ void NordnetStream::tell(Connection & c, const std::function<void(load::StreamEv
 }
 
 void NordnetStream::run(const std::shared_ptr<Connection> & c) {
-  {  // nothing is opened that nobody is to hear
-    std::unique_lock<std::mutex> lock(mutex_);
-    attached_.wait(lock, [&] { return events_ || c->stopped; });
-  }
-  if (c->stopped) {
-    c->done = true;
-    return;
-  }
+  if (c->stopped) return;
   const std::string url = urlOf(c->channel, c.get());
   HttpResult result;
   if (url.empty()) {
@@ -222,7 +229,6 @@ void NordnetStream::run(const std::shared_ptr<Connection> & c) {
     std::lock_guard<std::mutex> guard(mutex_);
     return hooks_.wake;
   }();
-  c->done = true;
   if (wake) wake();
 }
 

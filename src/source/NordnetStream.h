@@ -25,9 +25,8 @@
 // CHANNELS. One connection each, a server-sent-events stream, kept by its own thread and its own `Http` (so that it can be cancelled alone):
 //   - the lists, the names in `kListChannels` (WORLDMAP, COMMODITIES, the five countries' indices and the global and five countries' currencies): 13
 //     connections, declared by `offer()` and followed all the time the program wants the stream;
-//   - a single instrument, "returns:<orderBookId>": at most `kMaxInstrumentChannels`, for the few the person looks at that no list carries. Not in
-//     `offer()` (its channels are fixed): `instrumentChannelsFor()` chooses and names them, and `connect()`/`disconnect()`/`carries()` serve them like
-//     any other, so the day `Streams` can add and remove a channel nothing here changes. See the report that came with this file for what that needs.
+//   - a single instrument, "returns:<orderBookId>": at most `kMaxInstrumentChannels`, for the few the person looks at that no list carries. The two groups
+//     have separate worker limits. Cancelling a subscription keeps its worker busy until the HTTP client has been released.
 //
 // WHAT THE SERVER SENDS (read from the live endpoints): `id:N`, `event:`, `data:` and a blank line, ids from 1 on each connection, no comments, no
 // `retry:`. On connecting, one `price` event for every order book of the list (the snapshot: so a reconnect closes its own gap), then a `price` event
@@ -41,7 +40,7 @@
 // written, `heartbeat` for a heartbeat, for a message of an order book discovery has not found or that is not written (a delayed price for a
 // realtime dataset), and for any other event or comment (it is alive), `dropped` when the answer ends, fails or is refused. A connection that
 // `disconnect()` closed says nothing more, whatever its thread was doing. `connect()` and `disconnect()` never wait for a thread (a thread may
-// be waiting for the lock their caller holds): the closed one winds down by itself and is joined later.
+// be waiting for the lock their caller holds): the worker finishes the cancelled request before taking another.
 //
 // DATA ARRIVES FROM THE PROVIDER and is treated as such: an event that is not JSON, not an object, or that names no known order book is ignored.
 namespace nordnet {
@@ -115,9 +114,11 @@ class NordnetStream : public load::StreamAdapter {
   struct Connection {
     std::string channel;
     std::unique_ptr<Http> http;
-    std::thread thread;
+    void stop() {  // mutex_ held, including when a pending subscription has no client yet
+      stopped = true;
+      if (http) http->cancel();
+    }
     std::atomic<bool> stopped{false};  // told to stop (disconnect()), or ended on its own: nothing more is said of it
-    std::atomic<bool> done{false};     // the thread has finished (it may be joined without waiting)
     // The thread's own:
     sse::Parser parser;
     EdgeKey instrument_edge{};  // of a single-instrument channel
@@ -129,7 +130,7 @@ class NordnetStream : public load::StreamAdapter {
   bool take(Connection &, std::string_view chunk);
   void tell(Connection &, const std::function<void(load::StreamEvents &)> &);
   std::string urlOf(const std::string & channel, const Connection * = nullptr) const;
-  void reap();  // joins the threads that have finished (mutex_ held)
+  void serve(bool instrument);
   void say(const std::string &) const;
 
   // What is to be written at the next flush, in the order it was said (a range or a change a message leaves undefined keeps what is there, so each message is
@@ -152,11 +153,12 @@ class NordnetStream : public load::StreamAdapter {
   Options options_;
 
   mutable std::mutex mutex_;
-  std::condition_variable attached_;  // events_ was set, or a connection was stopped (mutex_)
+  std::condition_variable work_;
+  bool closing_ = false;
+  std::vector<std::thread> list_workers_, instrument_workers_;
   load::StreamEvents * events_ = nullptr;
   Hooks hooks_;
   std::map<std::string, std::shared_ptr<Connection>> live_;  // by channel
-  std::vector<std::shared_ptr<Connection>> retired_;        // told to stop, their threads not yet joined
   std::map<std::string, EdgeKey> instruments_;               // the single-instrument channels chosen, by name
 
   std::mutex queue_mutex_;  // never held with mutex_, or while writing
