@@ -1,11 +1,9 @@
 #include "icons/IconLoader.h"
 
-#include <canvas/Image.h>
-#include <canvas/ImageLoadingException.h>
+#include <cellui/ImageLoader.h>
 
 #include <algorithm>
 #include <cstdlib>
-#include <cstring>
 #include <fstream>
 
 namespace fs = std::filesystem;
@@ -28,13 +26,7 @@ std::string hex(uint64_t v) {
   return out;
 }
 
-// A picture as it came, straight RGBA at its own size.
-struct Decoded {
-  int width = 0, height = 0;
-  std::vector<uint32_t> pixels;
-};
-
-std::shared_ptr<const TableIcon> makeIcon(const std::string & url, Decoded picture) {
+std::shared_ptr<const TableIcon> makeIcon(const std::string & url, cellui::Picture picture) {
   auto icon = std::make_shared<TableIcon>();
   icon->id = hashOf(url);
   icon->width = picture.width;
@@ -45,32 +37,9 @@ std::shared_ptr<const TableIcon> makeIcon(const std::string & url, Decoded pictu
 
 size_t bytesOf(const TableIcon & icon) { return icon.pixels->size() * sizeof(uint32_t); }
 
-// The bytes of an image file as RGBA at its own size; empty (no pixels) if it is no image.
-Decoded decode(const std::string & bytes) {
-  std::unique_ptr<canvas::ImageData> source;
-  try {
-    canvas::Image image(1.0f);
-    image.decode(bytes.data(), bytes.size());
-    source = image.moveDataPtr();
-  } catch (...) {
-    return {};
-  }
-  if (!source || !source->isValid() || source->getPixelType() != canvas::PixelType::UINT8) return {};
-  const unsigned w = source->getWidth(), h = source->getHeight(), channels = source->getNumChannels();
-  if (w > 4096 || h > 4096 || channels > 4) return {};
-  Decoded out;
-  out.width = static_cast<int>(w);
-  out.height = static_cast<int>(h);
-  out.pixels.resize(static_cast<size_t>(w) * h);
-  const unsigned char * in = source->getData();
-  for (size_t i = 0; i < out.pixels.size(); i++) {
-    const unsigned char * p = in + i * channels;
-    unsigned char q[4];
-    if (channels >= 3) q[0] = p[0], q[1] = p[1], q[2] = p[2], q[3] = channels == 4 ? p[3] : 255;  // grey, grey and alpha, colour
-    else q[0] = q[1] = q[2] = p[0], q[3] = channels == 2 ? p[1] : 255;
-    std::memcpy(&out.pixels[i], q, 4);
-  }
-  return out;
+cellui::Picture decode(const std::string & bytes) {
+  constexpr cellui::ImageLimits limits{4096, 4096, 64u * 1024 * 1024};
+  return cellui::decodeImage({reinterpret_cast<const unsigned char *>(bytes.data()), bytes.size()}, limits);
 }
 
 }  // namespace
@@ -185,7 +154,7 @@ bool IconLoader::load(const std::string & url, bool & used_network) {
   used_network = true;
   HttpResult r = http_->get(url, {{"Accept", "image/*"}});
   // The mutex is held only to change state: decoding and the disk are the thread's own, so get() never waits for them.
-  Decoded picture;
+  cellui::Picture picture;
   if (r.ok()) picture = decode(r.body);
   {
     std::lock_guard lock(mutex_);
@@ -216,7 +185,7 @@ std::shared_ptr<const TableIcon> IconLoader::fromDisk(const std::string & url) {
     if (!in) return nullptr;
     bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
-  Decoded picture = decode(bytes);
+  cellui::Picture picture = decode(bytes);
   if (picture.pixels.empty()) return nullptr;  // damaged: fetched again
   std::error_code ec;
   fs::last_write_time(path, fs::file_time_type::clock::now(), ec);  // used now: the last to be trimmed

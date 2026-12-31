@@ -2,7 +2,7 @@
 
 stocks fetches its dependencies at pinned versions when it is built (see `CMakeLists.txt`). This file keeps the licences of
 those that need their notice to travel with the program; it starts with the ones that are built into it. cellui's own
-dependencies (fast_float, canvas, utf8proc) come after the ones stocks names itself.
+dependencies (fast_float, stb_image, canvas, utf8proc) come after the ones stocks names itself.
 
 ## SQLiteCpp
 
@@ -204,9 +204,33 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## stb_image
+
+Cellui vendors [stb_image 2.30](https://github.com/nothings/stb/blob/f0569113c93ad095470c54bf34a17b36646bbbb5/stb_image.h)
+under the MIT option for its image loader.
+
+```
+Copyright (c) 2017 Sean Barrett
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## canvas
 
-MIT licence. <https://github.com/rekola/canvas>, fetched by cellui at a pinned commit and compiled in: the 2D drawing behind the charts. It carries `stb_image` and `stb_image_resize` (public domain / MIT, Sean Barrett), which are part of that source.
+MIT licence. <https://github.com/rekola/canvas>, fetched by cellui at a pinned commit and compiled in: a temporary transitive dependency for drawing. Stocks uses cellui for logo decoding and has no direct canvas dependency. It carries `stb_image` and `stb_image_resize` (public domain / MIT, Sean Barrett), which are part of that source.
 
 ```
 The MIT License (MIT)
