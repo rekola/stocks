@@ -112,6 +112,59 @@ TEST(the_second_run_draws_from_the_disk_without_the_network) {
   fs::remove_all(dir);
 }
 
+TEST(an_oversized_download_is_skipped_without_pausing_or_caching_it) {
+  const fs::path dir = tempDir("download-limit");
+  Rig rig({.cache_dir = dir}, [](const std::string & url) {
+    // A valid image followed by padding would decode if the byte cap were ignored.
+    auto body = kPngBody;
+    body.resize(2u * 1024 * 1024 + (url.ends_with("large") ? 1u : 0u));
+    return ok(std::move(body));
+  });
+  rig.loader->want({"https://cdn/large", "https://cdn/exact"});
+  CHECK(rig.requests() == 2);
+  CHECK(!rig.loader->get("https://cdn/large") && rig.loader->get("https://cdn/exact"));
+  CHECK(!rig.loader->refused() && rig.loaded == 1);
+  rig.loader->want({"https://cdn/large"});
+  CHECK(rig.requests() == 2);
+  int files = 0;
+  if (fs::exists(dir))
+    for (const auto & file : fs::directory_iterator(dir)) {
+      CHECK(file.file_size() == 2u * 1024 * 1024);
+      ++files;
+    }
+  CHECK(files == 1);
+  fs::remove_all(dir);
+}
+
+TEST(an_oversized_disk_icon_is_replaced_by_a_fresh_download) {
+  const fs::path dir = tempDir("disk-limit");
+  {
+    Rig first({.cache_dir = dir});
+    first.loader->want({"https://cdn/a.png"});
+    CHECK(first.requests() == 1);
+  }
+  for (const auto & file : fs::directory_iterator(dir)) fs::resize_file(file.path(), 2u * 1024 * 1024 + 1);
+  Rig second({.cache_dir = dir});
+  second.loader->want({"https://cdn/a.png"});
+  CHECK(second.requests() == 1);
+  auto icon = second.loader->get("https://cdn/a.png");
+  CHECK(icon && icon->png && *icon->png == kPngBody);
+  for (const auto & file : fs::directory_iterator(dir)) CHECK(file.file_size() == kPngBody.size());
+  fs::remove_all(dir);
+}
+
+TEST(the_dimension_limit_is_independent_of_the_encoded_file_size) {
+  Rig rig({}, [](const std::string & url) {
+    const int width = url.ends_with("wide") ? 2049 : 2048;
+    return ok("P5\n" + std::to_string(width) + " 1\n255\n" + std::string(static_cast<size_t>(width), 'a'));
+  });
+  rig.loader->want({"https://cdn/wide", "https://cdn/exact"});
+  CHECK(rig.requests() == 2);
+  CHECK(!rig.loader->get("https://cdn/wide"));
+  auto icon = rig.loader->get("https://cdn/exact");
+  CHECK(icon && icon->width == 2048 && icon->height == 1);
+}
+
 TEST(truncated_and_over_dimension_icons_are_rejected) {
   Rig rig({}, [](const std::string & url) {
     auto body = kPngBody;

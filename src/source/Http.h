@@ -38,6 +38,16 @@ class Http {
  public:
   virtual ~Http() = default;
   virtual HttpResult get(const std::string & url, const HttpHeaders & headers = {}) = 0;
+  // Like get(), but stop before buffering more than max_bytes. An oversized
+  // response keeps its HTTP status and returns no body. Fakes can supply it whole.
+  virtual HttpResult getLimited(const std::string & url, const HttpHeaders & headers, size_t max_bytes) {
+    auto result = get(url, headers);
+    if (result.body.size() > max_bytes) {
+      result.body.clear();
+      result.error = "response too large";
+    }
+    return result;
+  }
   // A blocking POST of a form (`body` is already form-encoded; the content type is application/x-www-form-urlencoded). The answer's body
   // is whatever bytes came, a zip included. An Http that does not post says so in the error, so the sources that only read still use fakes
   // that only get.
