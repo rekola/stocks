@@ -26,7 +26,7 @@ struct IconsLoaded {};
 std::filesystem::path defaultIconCacheDir();
 
 // Loads instrument icons on a thread of its own, by URL: the same logo is shared by many instruments, so it is
-// fetched, decoded and kept once. A caller says which URLs it needs (want(), the rows on screen and a margin) and asks
+// fetched and kept once. A caller says which URLs it needs (want(), the rows on screen and a margin) and asks
 // what has arrived (get()); neither waits. An icon comes from memory, else from the disk cache, else from the network
 // (one request at a time with a pause between them, and none after a 403 or 429).
 //   Failures: a 404 (any other 4xx) and a body that is no image are remembered for the session. A refusal (403, 429)
@@ -36,7 +36,7 @@ class IconLoader {
  public:
   struct Options {
     std::filesystem::path cache_dir;                       // empty: no disk cache
-    size_t max_memory_bytes = 128u * 1024 * 1024;          // decoded pixels; least recently used leave first (disk serves the rest)
+    size_t max_memory_bytes = 128u * 1024 * 1024;          // icon data; least recently used leave first (disk serves the rest)
     uintmax_t max_disk_bytes = 512u * 1024 * 1024;         // the files as fetched; least recently used go first
     size_t burst = 100;                                    // requests in a row, then a pause (each burst 80-120 % of this)
     std::chrono::milliseconds burst_pause{2000};           // between bursts (each 50-150 % of this)

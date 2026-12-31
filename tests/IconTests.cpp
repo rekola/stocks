@@ -46,13 +46,13 @@ fs::path tempDir(const char * name) {
 
 }  // namespace
 
-TEST(an_icon_is_fetched_decoded_and_then_found_in_memory) {
+TEST(an_icon_is_fetched_and_then_found_in_memory) {
   Rig rig;
   CHECK(rig.loader->get("https://cdn/a.png") == nullptr);
   rig.loader->want({"https://cdn/a.png"});
   CHECK(rig.requests() == 1);
   auto icon = rig.loader->get("https://cdn/a.png");
-  CHECK(icon && icon->width == 4 && icon->height == 4 && icon->pixels && icon->pixels->size() == 16u);  // as it came, not scaled
+  CHECK(icon && icon->width == 4 && icon->height == 4 && !icon->pixels && icon->png && *icon->png == kPngBody);  // as it came, not scaled
   CHECK(rig.loaded == 1);
 }
 
@@ -95,20 +95,38 @@ TEST(no_network_pauses_requests_without_remembering_a_failure) {
 
 TEST(the_second_run_draws_from_the_disk_without_the_network) {
   const fs::path dir = tempDir("second-run");
+  std::shared_ptr<const TableIcon> downloaded;
   {
     Rig first({.cache_dir = dir});
     first.loader->want({"https://cdn/a.png"});
     CHECK(first.requests() == 1);
+    downloaded = first.loader->get("https://cdn/a.png");
+    CHECK(downloaded && !downloaded->pixels && downloaded->png && *downloaded->png == kPngBody);
   }
   Rig second({.cache_dir = dir}, [](const std::string &) { return failed(0); });
   second.loader->want({"https://cdn/a.png"});
   CHECK(second.requests() == 0);
-  CHECK(second.loader->get("https://cdn/a.png") != nullptr);
+  auto cached = second.loader->get("https://cdn/a.png");
+  CHECK(cached && downloaded && cached->id == downloaded->id);
+  CHECK(cached && downloaded && !cached->pixels && cached->png && *cached->png == kPngBody);
   fs::remove_all(dir);
 }
 
+TEST(truncated_and_over_dimension_icons_are_rejected) {
+  Rig rig({}, [](const std::string & url) {
+    auto body = kPngBody;
+    if (url.ends_with("wide")) body[18] = 16;  // 4100 pixels
+    else body.pop_back();
+    return ok(body);
+  });
+  rig.loader->want({"https://cdn/wide", "https://cdn/short"});
+  CHECK(rig.requests() == 2);
+  CHECK(!rig.loader->get("https://cdn/wide") && !rig.loader->get("https://cdn/short"));
+  CHECK(rig.loaded == 0);
+}
+
 TEST(memory_keeps_the_most_recently_used_icons) {
-  Rig rig({.max_memory_bytes = 2 * 16 * 4});  // two 4 x 4 pictures
+  Rig rig({.max_memory_bytes = 2 * kPngBody.size()});  // two original files
   rig.loader->want({"https://cdn/a.png"});
   rig.requests();
   rig.loader->want({"https://cdn/b.png"});
