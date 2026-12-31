@@ -24,7 +24,8 @@ std::string hex(uint64_t v) {
   return out;
 }
 
-constexpr cellui::ImageLimits icon_limits{4096, 4096, 64u * 1024 * 1024};
+constexpr size_t max_file_bytes = 2u * 1024 * 1024;
+constexpr cellui::ImageLimits icon_limits{2048, 2048, 16u * 1024 * 1024};
 
 }  // namespace
 
@@ -136,9 +137,9 @@ bool IconLoader::load(const std::string & url, bool & used_network) {
     if (refused_ || std::chrono::steady_clock::now() < offline_until_) return false;
   }
   used_network = true;
-  HttpResult r = http_->get(url, {{"Accept", "image/*"}});
+  HttpResult r = http_->getLimited(url, {{"Accept", "image/*"}}, max_file_bytes);
   // Keep the original file for both the table and the disk cache.
-  auto file = r.ok() ? std::make_shared<const std::string>(std::move(r.body)) : nullptr;
+  auto file = r.ok() && !r.body.empty() ? std::make_shared<const std::string>(std::move(r.body)) : nullptr;
   auto icon = file ? TableIcon::fromEncoded(hashOf(url), file, icon_limits) : nullptr;
   {
     std::lock_guard lock(mutex_);
@@ -165,9 +166,17 @@ std::shared_ptr<const TableIcon> IconLoader::fromDisk(const std::string & url) {
   const fs::path path = options_.cache_dir / (hex(hashOf(url)) + ".img");
   std::string bytes;
   {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return nullptr;
-    bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    const std::streamoff size = in.tellg();
+    if (size <= 0) return nullptr;
+    if (size > static_cast<std::streamoff>(max_file_bytes)) {
+      in.close();
+      std::error_code ignored;
+      fs::remove(path, ignored);
+      return nullptr;
+    }
+    bytes.resize(static_cast<size_t>(size));
+    if (!in.seekg(0).read(bytes.data(), size) || in.peek() != std::char_traits<char>::eof()) return nullptr;
   }
   auto icon = TableIcon::fromEncoded(hashOf(url), std::make_shared<const std::string>(std::move(bytes)), icon_limits);
   if (!icon) return nullptr;  // damaged: fetched again

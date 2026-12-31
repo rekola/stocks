@@ -74,9 +74,13 @@ class HttpClientHttp : public Http {
   }
 
   HttpResult get(const std::string & url, const HttpHeaders & headers) override {
+    return getLimited(url, headers, SIZE_MAX);
+  }
+
+  HttpResult getLimited(const std::string & url, const HttpHeaders & headers, size_t max_bytes) override {
     httpclient::HTTPRequest request(httpclient::Method::GET, url);
     request.setFollowLocation(true);
-    return send(request, headers);
+    return send(request, headers, max_bytes);
   }
 
   HttpResult stream(const std::string & url, const HttpHeaders & headers, const std::function<void(int)> & onOpen,
@@ -104,15 +108,18 @@ class HttpClientHttp : public Http {
   }
 
  private:
-  HttpResult send(httpclient::HTTPRequest & request, const HttpHeaders & headers) {
+  HttpResult send(httpclient::HTTPRequest & request, const HttpHeaders & headers, size_t max_bytes = SIZE_MAX) {
     if (cancelled()) return cancelledResult();
     request.setConnectTimeout(client_->getConnectTimeout());
     request.setReadTimeout(client_->getReadTimeout());
     request.setConnectionTimeout(client_->getConnectionTimeout());
     for (const auto & [name, value] : headers) request.addHeader(name, value);
-    Response response(*this);
+    Response response(*this, max_bytes);
     client_->request(request, client_->noAuth, response);
     if (cancelled()) return cancelledResult();  // what came before is not an answer: it may be cut short
+    // A stopped transfer can reset the status to zero. Preserve the status
+    // seen by the callback so a size refusal never looks like a network outage.
+    if (response.too_large) return {response.status, {}, "response too large"};
     HttpResult r;
     r.status = response.getResultCode();
     r.body = response.getContent();
@@ -124,15 +131,24 @@ class HttpClientHttp : public Http {
   // (connecting, or for data), and a chunk that is not taken ends it at once.
   class Response : public httpclient::HTTPResponse {
    public:
-    explicit Response(const Http & http) : http_(http) {}
+    Response(const Http & http, size_t max_bytes) : http_(http), max_bytes_(max_bytes) {}
+    bool too_large = false;
+    int status = 0;
     bool onIdle() override { return !http_.cancelled(); }
     bool handleChunk(std::string_view chunk) override {
       g_downloaded += chunk.size();
-      return !http_.cancelled() && HTTPResponse::handleChunk(chunk);
+      if (http_.cancelled()) return false;
+      if (chunk.size() > max_bytes_ - getContent().size()) {
+        too_large = true;
+        status = getResultCode();
+        return false;
+      }
+      return HTTPResponse::handleChunk(chunk);
     }
 
    private:
     const Http & http_;
+    const size_t max_bytes_;
   };
   // The same for an answer that is read as it comes: the first bytes say it has begun, and a 2xx answer's chunks go on to the caller, never kept.
   class StreamResponse : public httpclient::HTTPResponse {
