@@ -49,6 +49,7 @@ key. There are two keymaps: the terminal one (Emacs-like) and the desktop one.
 | `undo` | take back your last change: a trade, a new, renamed or deleted portfolio | `C-x u`, `C-/` | `Ctrl+Z` |
 | `redo` | make it again | `C-M-_` | `Ctrl+Y` |
 | `toggle-fullscreen` | the window fills the screen, or goes back (not in a terminal) | | `F11` |
+| `about` | what the program is and where its licences are (`Esc` closes it) | | |
 | `quit` | leave | `C-x C-c` | `Ctrl+Q` |
 
 ## Markets
@@ -330,6 +331,7 @@ is quoted (`"Retirement fund"`), and an option is `name=value`.
 | `buy`/`sell PORTFOLIO INSTRUMENT QUANTITY PRICE date=DATE [fee=] [note=] [quote=] [market=]` | records a transaction in the ledger (no order is placed anywhere); the date is `YYYY-MM-DD` or `today` and is never assumed |
 | `add-to-watchlist INSTRUMENT`, `remove-from-watchlist INSTRUMENT` | |
 | `undo`, `redo` | take back or make again the last change |
+| `about` | what the program is and where its licences are |
 
 An INSTRUMENT is an ISIN, a ticker, a market's symbol or the exact name. A word that names several instruments is refused with the
 candidates listed; `quote=CURRENCY` or `market=MIC` picks one. Nothing is chosen by order.

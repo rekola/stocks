@@ -39,6 +39,7 @@ class TextCommands {
   void showInfo(const std::string & args);
   void showHistory(const std::string & args);
   void showSourceStatus(const std::string & args);
+  void showAbout(const std::string & args);
   void showNews(const std::string & title, const std::function<bool(const NewsItem &)> & keep, const std::string & args);
   void newPortfolio(const std::string & args);
   void renamePortfolio(const std::string & args);

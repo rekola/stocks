@@ -165,6 +165,7 @@ class Browser {
   void showTransactions();
   // The data source adapters and whether each is working, as a dialog.
   void showSourceStatus();
+  void showAbout();
   // The selected row's trace of the period shown as a large chart over the dimmed screen: the line, its values and dates, and a cursor
   // to read it with. A click on a trace cell opens it for that row, and so does Enter on one.
   void showChart();

@@ -3128,3 +3128,11 @@ TEST(enter_and_a_click_on_a_card_open_the_chart_of_its_period_and_i_its_info) {
   CHECK(f.inModal([&] { f.press('i'); }, {[&] { shown = f.text(); }, [&] { f.press(Key::Escape); }}));
   CHECK(shown.find("Info:") != std::string::npos);
 }
+
+TEST(the_about_command_opens_a_dialog_that_escape_closes) {
+  Fixture f(false);
+  std::string shown;
+  const bool closed = f.inModal([&] { f.app->execute("about"); }, {[&] { shown = f.text(); }, [&] { f.press(Key::Escape); }});
+  CHECK(closed);
+  CHECK(shown.find("stock data browser") != std::string::npos);
+}

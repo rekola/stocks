@@ -1,6 +1,7 @@
 #include <cstring>
 #include "source/Http.h"
 #include "Browser.h"
+#include "About.h"
 #include "load/Watched.h"
 
 #include "AttributeView.h"
@@ -19,6 +20,7 @@
 
 #include <cellui/ChartModal.h>
 #include <cellui/FormModal.h>
+#include <cellui/InfoModal.h>
 #include <cellui/PopupMenu.h>
 #include <cellui/Layout.h>
 
@@ -954,6 +956,15 @@ void Browser::showTopInfo(const EdgeKey & edge) {
   app_.requestFrame();
 }
 
+void Browser::showAbout() {
+  InfoModal modal(app_.widgets(), app_.root(), app_.backend().eventLoop(), about::kTitle, about::kMarkdown);
+  app_.requestFrame();
+  app_.backend().setNativeSelection(modal.wantsNativeSelection());
+  modal.showModal();
+  app_.backend().setNativeSelection(false);
+  app_.requestFrame();
+}
+
 void Browser::showSourceStatus() {
   if (!source_status_) {
     say("No data sources are running");
@@ -1377,6 +1388,8 @@ void Browser::defineCommands() {
          [this](const std::string & args) { text_.showTransactions(args); });
   define("show-portfolios", "List the portfolios: currency, positions, transactions and value", nullptr, [this](const std::string & args) { text_.showPortfolios(args); });
   define("show-portfolio", "Show what a portfolio holds, a row to a position", nullptr, [this](const std::string & args) { text_.showPortfolio(args); });
+  define("about", "Show what this program is and where its licences are", [this] { showAbout(); },
+         [this](const std::string & args) { text_.showAbout(args); });
   commands.define(Command{"row-menu"}, "Open the menu of the selected row: its info, buy and sell, and the lists it can be put on", [this] {
     if (!needsScreen("row-menu")) openMenu(actionRow());
   });
