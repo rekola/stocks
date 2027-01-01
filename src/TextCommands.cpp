@@ -1,4 +1,5 @@
 #include "TextCommands.h"
+#include "About.h"
 
 #include "AttributeView.h"
 #include "InstrumentLookup.h"
@@ -204,6 +205,12 @@ void TextCommands::showHistory(const std::string & text) {
   const auto target = resolve(*snapshot, args.words.empty() ? "" : args.words[0], args, u);
   if (!target) return;
   if (env_.lines) env_.lines(reports::history(*snapshot, target->group, period, env_.clock, rows, layout()));
+}
+
+void TextCommands::showAbout(const std::string & text) {
+  CommandArguments args;
+  if (!read(text, args, 0, {}, "about")) return;
+  if (env_.say) env_.say(about::kText);
 }
 
 void TextCommands::showSourceStatus(const std::string & text) {

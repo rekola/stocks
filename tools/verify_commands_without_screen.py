@@ -95,7 +95,7 @@ with tempfile.TemporaryDirectory() as TMP:
         "buy", "buy Nobody ACME 1 1", "buy Nobody ACME 1 1 date=today",
         "new-portfolio", "new-portfolio \"Open quote EUR", "new-portfolio Retire XXX",
         "delete-portfolio Nobody", "undo", "redo", "show-history", "show-info",
-        "add-to-watchlist", "show-all-news", ""])
+        "add-to-watchlist", "show-all-news", "about", ""])
     code, out, err = pipe("line", script)
     check(code == 0, "line pipe: EOF exits 0 (got %r)" % code)
     check("\x1b" not in out and "\r" not in out, "line pipe: no ESC or CR in the output: %r" % out[:200])
@@ -108,6 +108,7 @@ with tempfile.TemporaryDirectory() as TMP:
     check("Data sources" in out and "physical" in out, "line pipe: show-source-status prints a table")
     check("Showing 1 year" in out, "line pipe: a period command says what it shows")
     check("chart" in out and "show-history" in out, "line pipe: show-chart points to show-history")
+    check("THIRD_PARTY_LICENSES.md" in out, "line pipe: about prints its text")
     check(portfolio_rows() == 0, "line pipe: invalid and missing arguments recorded nothing")
 
     code, out, err = pipe("line", "quit\nhelp\n")
