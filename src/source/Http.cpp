@@ -127,7 +127,7 @@ class HttpClientHttp : public Http {
     return r;
   }
 
-  // A response that ends the transfer when the Http is cancelled: httpclient asks onIdle() about once a second while it waits
+  // A response that ends the transfer when the Http is cancelled: httpclient asks onIdle() a few times a second while it waits
   // (connecting, or for data), and a chunk that is not taken ends it at once.
   class Response : public httpclient::HTTPResponse {
    public:
