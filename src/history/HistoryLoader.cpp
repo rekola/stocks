@@ -35,14 +35,17 @@ HistoryLoader::HistoryLoader(std::shared_ptr<Store> store, std::unique_ptr<Http>
 }
 
 HistoryLoader::~HistoryLoader() {
+  requestStop();
+  if (thread_.joinable()) thread_.join();
+  keepRecord(true);
+}
+void HistoryLoader::requestStop() {
   {
     std::lock_guard lock(mutex_);
     stop_ = true;
   }
   if (http_) http_->cancel();  // a request in progress ends too
   wake_.notify_all();
-  if (thread_.joinable()) thread_.join();
-  keepRecord(true);
 }
 
 void HistoryLoader::keepRecord(bool force) {

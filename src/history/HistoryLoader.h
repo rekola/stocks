@@ -56,6 +56,8 @@ class HistoryLoader {
   HistoryLoader(std::shared_ptr<Store> store, std::unique_ptr<Http> http, Options options, std::function<void()> changed,
                 std::function<void(std::string)> message = {});
   ~HistoryLoader();
+  // Tells the thread to stop and cancels its request, without waiting (the destructor waits).
+  void requestStop();
   HistoryLoader(const HistoryLoader &) = delete;
   HistoryLoader & operator=(const HistoryLoader &) = delete;
 

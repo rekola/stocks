@@ -45,6 +45,8 @@ class IconLoader {
   // `loaded` runs on the loader's thread after icons have arrived; a program hands it to the UI thread.
   IconLoader(std::unique_ptr<Http> http, Options options, std::function<void()> loaded);
   ~IconLoader();
+  // Tells the thread to stop and cancels its request, without waiting (the destructor waits).
+  void requestStop();
   IconLoader(const IconLoader &) = delete;
   IconLoader & operator=(const IconLoader &) = delete;
 

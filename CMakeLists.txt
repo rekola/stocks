@@ -86,7 +86,7 @@ FetchContent_MakeAvailable(immer)
 # names with utf8proc, the installed one or a fetched copy, as cellui does. Pinned.
 FetchContent_Declare(httpclient
   GIT_REPOSITORY https://github.com/rekola/httpclient
-  GIT_TAG 0a6e6a3fd26059b69413f640bc36c27f6dd63f17)
+  GIT_TAG a7e6a68af7b86795c49c413ed66f72f454c6d1bd)
 FetchContent_MakeAvailable(httpclient)
 
 # nlohmann/json: reads the providers' answers. Header-only; pinned.
