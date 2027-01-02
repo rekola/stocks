@@ -25,6 +25,9 @@ class SourceRunner {
   SourceRunner(const SourceRunner &) = delete;
   SourceRunner & operator=(const SourceRunner &) = delete;
 
+  // Tells every source to stop and cancels its request, without waiting: a program with more to stop asks each before it joins any.
+  void requestStop();
+
   // Blocks until every source has finished: which is never while one of them refreshes, so then only the destructor
   // ends it.
   void wait();

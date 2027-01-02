@@ -316,7 +316,11 @@ TEST(each_keymap_quits_by_its_standard_shortcut_and_q_does_not) {
 
 TEST(a_prefix_says_it_waits_and_an_unbound_sequence_says_so) {
   Fixture f;
+  auto clock = std::make_shared<cellui::ManualClock>();
+  f.app->setClock(clock);
   f.press('x', kModCtrl);
+  clock->advance(std::chrono::seconds(1));
+  f.app->settle();
   CHECK(f.text().find("C-x-") != std::string::npos);
   f.press('z', kModCtrl);
   CHECK(f.text().find("C-x C-z is undefined") != std::string::npos);

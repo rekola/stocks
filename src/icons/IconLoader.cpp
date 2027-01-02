@@ -47,13 +47,16 @@ IconLoader::IconLoader(std::unique_ptr<Http> http, Options options, std::functio
 }
 
 IconLoader::~IconLoader() {
+  requestStop();
+  thread_.join();
+}
+void IconLoader::requestStop() {
   {
     std::lock_guard lock(mutex_);
     stop_ = true;
   }
   if (http_) http_->cancel();  // a request in progress ends too
   wake_.notify_all();
-  thread_.join();
 }
 
 std::shared_ptr<const TableIcon> IconLoader::get(const std::string & url) {

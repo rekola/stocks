@@ -151,11 +151,15 @@ void SourceRunner::wait() {
 }
 
 SourceRunner::~SourceRunner() {
+  requestStop();
+  wait();
+}
+
+void SourceRunner::requestStop() {
   {
     std::lock_guard lock(mutex_);
     stop_ = true;
   }
   for (auto & http : https_) http->cancel();  // a request in progress ends too
   wake_.notify_all();
-  wait();
 }
